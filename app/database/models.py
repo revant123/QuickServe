@@ -5,6 +5,7 @@ not imported anywhere, SQLAlchemy never sees it, and autogenerate silently
 produces a migration without that table.
 """
 
+from app.modules.cart.model import Cart, CartItem  # noqa: F401
 from app.modules.coupons.model import Coupon, CouponRedemption  # noqa: F401
 from app.modules.menu.model import InventoryCycle, MenuItem  # noqa: F401
 from app.modules.notifications.model import Notification  # noqa: F401

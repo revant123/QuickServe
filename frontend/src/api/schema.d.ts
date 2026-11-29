@@ -128,6 +128,113 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cart": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Cart
+         * @description Your cart, with every line checked against the menu right now (stock, switches, prices).
+         */
+        get: operations["get_cart_api_v1_cart_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Clear Cart
+         * @description Empty the cart. Logging out does NOT do this: the cart waits for you.
+         */
+        delete: operations["clear_cart_api_v1_cart_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cart/items": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Item
+         * @description Add `quantity` of a dish (added to what's there). Nothing is reserved:
+         *     409 if it can't be ordered right now, or if the cart holds another restaurant.
+         */
+        post: operations["add_item_api_v1_cart_items_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cart/items/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Item */
+        delete: operations["remove_item_api_v1_cart_items__item_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Item
+         * @description Set a line's quantity. Lowering always works; raising checks the stock.
+         */
+        patch: operations["update_item_api_v1_cart_items__item_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/cart/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Merge Guest Cart
+         * @description Right after logging in: fold the cart built as a guest into the saved one.
+         */
+        post: operations["merge_guest_cart_api_v1_cart_merge_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/cart/validate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Validate Cart
+         * @description Check stock and prices now (on the way into checkout). With
+         *     acknowledge_prices=true, the new prices stop being flagged as changed.
+         */
+        post: operations["validate_cart_api_v1_cart_validate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/coupons": {
         parameters: {
             query?: never;
@@ -1004,6 +1111,181 @@ export interface components {
             /** Reason */
             reason: string;
         };
+        /** CartItemAdd */
+        CartItemAdd: {
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /**
+             * Quantity
+             * @description How many to ADD to what's already in the cart.
+             * @default 1
+             */
+            quantity: number;
+            /**
+             * Replace Restaurant
+             * @default false
+             */
+            replace_restaurant: boolean;
+        };
+        /** CartItemUpdate */
+        CartItemUpdate: {
+            /**
+             * Quantity
+             * @description The new quantity. To remove a line, DELETE it.
+             */
+            quantity: number;
+        };
+        /** CartLineOut */
+        CartLineOut: {
+            /**
+             * Added At
+             * Format: date-time
+             */
+            added_at: string;
+            /**
+             * Available
+             * @description Units left now; null when the dish isn't stock-tracked.
+             */
+            available: number | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Veg */
+            is_veg: boolean;
+            /** Line Total */
+            line_total: string;
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /**
+             * Message
+             * @description What to tell the customer about this line, if anything.
+             */
+            message: string | null;
+            /** Name */
+            name: string;
+            /** Price Changed */
+            price_changed: boolean;
+            /** Price When Added */
+            price_when_added: string;
+            /** Quantity */
+            quantity: number;
+            status: components["schemas"]["LineStatus"];
+            /**
+             * Unit Price
+             * @description The menu's price right now.
+             */
+            unit_price: string;
+        };
+        /**
+         * CartMerge
+         * @description The cart built before logging in (kept in the browser), to fold into the saved one.
+         *
+         *     Only ids and quantities: names and prices from the browser are never trusted.
+         */
+        CartMerge: {
+            /** Items */
+            items: components["schemas"]["GuestLine"][];
+            /**
+             * On Conflict
+             * @default ask
+             * @enum {string}
+             */
+            on_conflict: "ask" | "keep_saved" | "use_guest";
+            /**
+             * Restaurant Id
+             * Format: uuid
+             */
+            restaurant_id: string;
+        };
+        /** CartMergeOut */
+        CartMergeOut: {
+            /**
+             * Capped
+             * @description Dishes stopped at 20.
+             */
+            capped?: string[];
+            cart: components["schemas"]["CartOut"];
+            /**
+             * Combined
+             * @description Dishes in both carts: quantities added up.
+             */
+            combined?: string[];
+            /**
+             * Conflict
+             * @description True: different restaurants and on_conflict=ask, so nothing changed.
+             */
+            conflict: boolean;
+            /** Guest Restaurant */
+            guest_restaurant?: string | null;
+            /** Saved Restaurant */
+            saved_restaurant?: string | null;
+            /**
+             * Skipped
+             * @description Guest lines that couldn't be used, and why.
+             */
+            skipped?: string[];
+        };
+        /** CartOut */
+        CartOut: {
+            /** Can Checkout */
+            can_checkout: boolean;
+            /**
+             * Checked At
+             * Format: date-time
+             * @description When stock and prices were checked (the database's clock).
+             */
+            checked_at: string;
+            /**
+             * Item Count
+             * @description Units of every line, orderable or not (the badge).
+             */
+            item_count: number;
+            /** Items */
+            items: components["schemas"]["CartLineOut"][];
+            /**
+             * Problems
+             * @description Why checkout is blocked, in order. Empty when it isn't.
+             */
+            problems: string[];
+            restaurant: components["schemas"]["CartRestaurantOut"] | null;
+            /**
+             * Subtotal
+             * @description Current prices x quantities of the lines that can be ordered.
+             */
+            subtotal: string;
+            /** Version */
+            version: number;
+        };
+        /** CartRestaurantOut */
+        CartRestaurantOut: {
+            /** Cuisines */
+            cuisines: string[];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Is Open */
+            is_open: boolean;
+            /** Name */
+            name: string;
+        };
+        /** CartValidate */
+        CartValidate: {
+            /**
+             * Acknowledge Prices
+             * @default false
+             */
+            acknowledge_prices: boolean;
+        };
         /** CouponCreate */
         CouponCreate: {
             /**
@@ -1132,6 +1414,16 @@ export interface components {
              */
             lng: number;
         };
+        /** GuestLine */
+        GuestLine: {
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Quantity */
+            quantity: number;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1177,6 +1469,11 @@ export interface components {
             short_id: string;
             status: components["schemas"]["OrderStatus"];
         };
+        /**
+         * LineStatus
+         * @enum {string}
+         */
+        LineStatus: "AVAILABLE" | "LIMITED" | "OUT_OF_STOCK" | "UNAVAILABLE";
         /**
          * LocationUpdate
          * @description For restaurants created before Phase 11, which have no location yet.
@@ -2211,6 +2508,211 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    get_cart_api_v1_cart_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartOut"];
+                };
+            };
+        };
+    };
+    clear_cart_api_v1_cart_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartOut"];
+                };
+            };
+        };
+    };
+    add_item_api_v1_cart_items_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CartItemAdd"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_item_api_v1_cart_items__item_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_item_api_v1_cart_items__item_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CartItemUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    merge_guest_cart_api_v1_cart_merge_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CartMerge"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartMergeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    validate_cart_api_v1_cart_validate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CartValidate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CartOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
             };
         };
     };
