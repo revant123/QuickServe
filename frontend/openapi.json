@@ -210,6 +210,352 @@
         "title": "CancelRequest",
         "type": "object"
       },
+      "CartItemAdd": {
+        "properties": {
+          "menu_item_id": {
+            "format": "uuid",
+            "title": "Menu Item Id",
+            "type": "string"
+          },
+          "quantity": {
+            "default": 1,
+            "description": "How many to ADD to what's already in the cart.",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "replace_restaurant": {
+            "default": false,
+            "title": "Replace Restaurant",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "menu_item_id"
+        ],
+        "title": "CartItemAdd",
+        "type": "object"
+      },
+      "CartItemUpdate": {
+        "properties": {
+          "quantity": {
+            "description": "The new quantity. To remove a line, DELETE it.",
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "quantity"
+        ],
+        "title": "CartItemUpdate",
+        "type": "object"
+      },
+      "CartLineOut": {
+        "properties": {
+          "added_at": {
+            "format": "date-time",
+            "title": "Added At",
+            "type": "string"
+          },
+          "available": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Units left now; null when the dish isn't stock-tracked.",
+            "title": "Available"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_veg": {
+            "title": "Is Veg",
+            "type": "boolean"
+          },
+          "line_total": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Line Total",
+            "type": "string"
+          },
+          "menu_item_id": {
+            "format": "uuid",
+            "title": "Menu Item Id",
+            "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What to tell the customer about this line, if anything.",
+            "title": "Message"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "price_changed": {
+            "title": "Price Changed",
+            "type": "boolean"
+          },
+          "price_when_added": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Price When Added",
+            "type": "string"
+          },
+          "quantity": {
+            "title": "Quantity",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/LineStatus"
+          },
+          "unit_price": {
+            "description": "The menu's price right now.",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Unit Price",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "menu_item_id",
+          "name",
+          "is_veg",
+          "quantity",
+          "unit_price",
+          "price_when_added",
+          "price_changed",
+          "line_total",
+          "status",
+          "available",
+          "message",
+          "added_at"
+        ],
+        "title": "CartLineOut",
+        "type": "object"
+      },
+      "CartMerge": {
+        "description": "The cart built before logging in (kept in the browser), to fold into the saved one.\n\nOnly ids and quantities: names and prices from the browser are never trusted.",
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/GuestLine"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Items",
+            "type": "array"
+          },
+          "on_conflict": {
+            "default": "ask",
+            "enum": [
+              "ask",
+              "keep_saved",
+              "use_guest"
+            ],
+            "title": "On Conflict",
+            "type": "string"
+          },
+          "restaurant_id": {
+            "format": "uuid",
+            "title": "Restaurant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "restaurant_id",
+          "items"
+        ],
+        "title": "CartMerge",
+        "type": "object"
+      },
+      "CartMergeOut": {
+        "properties": {
+          "capped": {
+            "description": "Dishes stopped at 20.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Capped",
+            "type": "array"
+          },
+          "cart": {
+            "$ref": "#/components/schemas/CartOut"
+          },
+          "combined": {
+            "description": "Dishes in both carts: quantities added up.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Combined",
+            "type": "array"
+          },
+          "conflict": {
+            "description": "True: different restaurants and on_conflict=ask, so nothing changed.",
+            "title": "Conflict",
+            "type": "boolean"
+          },
+          "guest_restaurant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guest Restaurant"
+          },
+          "saved_restaurant": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Saved Restaurant"
+          },
+          "skipped": {
+            "description": "Guest lines that couldn't be used, and why.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Skipped",
+            "type": "array"
+          }
+        },
+        "required": [
+          "cart",
+          "conflict"
+        ],
+        "title": "CartMergeOut",
+        "type": "object"
+      },
+      "CartOut": {
+        "properties": {
+          "can_checkout": {
+            "title": "Can Checkout",
+            "type": "boolean"
+          },
+          "checked_at": {
+            "description": "When stock and prices were checked (the database's clock).",
+            "format": "date-time",
+            "title": "Checked At",
+            "type": "string"
+          },
+          "item_count": {
+            "description": "Units of every line, orderable or not (the badge).",
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/CartLineOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "problems": {
+            "description": "Why checkout is blocked, in order. Empty when it isn't.",
+            "items": {
+              "type": "string"
+            },
+            "title": "Problems",
+            "type": "array"
+          },
+          "restaurant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/CartRestaurantOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "subtotal": {
+            "description": "Current prices x quantities of the lines that can be ordered.",
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Subtotal",
+            "type": "string"
+          },
+          "version": {
+            "title": "Version",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "restaurant",
+          "items",
+          "item_count",
+          "subtotal",
+          "can_checkout",
+          "problems",
+          "checked_at"
+        ],
+        "title": "CartOut",
+        "type": "object"
+      },
+      "CartRestaurantOut": {
+        "properties": {
+          "cuisines": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Cuisines",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "is_open": {
+            "title": "Is Open",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "cuisines",
+          "is_open"
+        ],
+        "title": "CartRestaurantOut",
+        "type": "object"
+      },
+      "CartValidate": {
+        "properties": {
+          "acknowledge_prices": {
+            "default": false,
+            "title": "Acknowledge Prices",
+            "type": "boolean"
+          }
+        },
+        "title": "CartValidate",
+        "type": "object"
+      },
       "CouponCreate": {
         "properties": {
           "code": {
@@ -604,6 +950,27 @@
         "title": "GeoPoint",
         "type": "object"
       },
+      "GuestLine": {
+        "properties": {
+          "menu_item_id": {
+            "format": "uuid",
+            "title": "Menu Item Id",
+            "type": "string"
+          },
+          "quantity": {
+            "maximum": 20.0,
+            "minimum": 1.0,
+            "title": "Quantity",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "menu_item_id",
+          "quantity"
+        ],
+        "title": "GuestLine",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -726,6 +1093,16 @@
         ],
         "title": "KitchenOrder",
         "type": "object"
+      },
+      "LineStatus": {
+        "enum": [
+          "AVAILABLE",
+          "LIMITED",
+          "OUT_OF_STOCK",
+          "UNAVAILABLE"
+        ],
+        "title": "LineStatus",
+        "type": "string"
       },
       "LocationUpdate": {
         "description": "For restaurants created before Phase 11, which have no location yet.",
@@ -3240,6 +3617,304 @@
         "summary": "Logout",
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/cart": {
+      "delete": {
+        "description": "Empty the cart. Logging out does NOT do this: the cart waits for you.",
+        "operationId": "clear_cart_api_v1_cart_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Clear Cart",
+        "tags": [
+          "cart"
+        ]
+      },
+      "get": {
+        "description": "Your cart, with every line checked against the menu right now (stock, switches, prices).",
+        "operationId": "get_cart_api_v1_cart_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Get Cart",
+        "tags": [
+          "cart"
+        ]
+      }
+    },
+    "/api/v1/cart/items": {
+      "post": {
+        "description": "Add `quantity` of a dish (added to what's there). Nothing is reserved:\n409 if it can't be ordered right now, or if the cart holds another restaurant.",
+        "operationId": "add_item_api_v1_cart_items_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartItemAdd"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Add Item",
+        "tags": [
+          "cart"
+        ]
+      }
+    },
+    "/api/v1/cart/items/{item_id}": {
+      "delete": {
+        "operationId": "remove_item_api_v1_cart_items__item_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Remove Item",
+        "tags": [
+          "cart"
+        ]
+      },
+      "patch": {
+        "description": "Set a line's quantity. Lowering always works; raising checks the stock.",
+        "operationId": "update_item_api_v1_cart_items__item_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "item_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Item Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartItemUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Update Item",
+        "tags": [
+          "cart"
+        ]
+      }
+    },
+    "/api/v1/cart/merge": {
+      "post": {
+        "description": "Right after logging in: fold the cart built as a guest into the saved one.",
+        "operationId": "merge_guest_cart_api_v1_cart_merge_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartMerge"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartMergeOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Merge Guest Cart",
+        "tags": [
+          "cart"
+        ]
+      }
+    },
+    "/api/v1/cart/validate": {
+      "post": {
+        "description": "Check stock and prices now (on the way into checkout). With\nacknowledge_prices=true, the new prices stop being flagged as changed.",
+        "operationId": "validate_cart_api_v1_cart_validate_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CartValidate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CartOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Validate Cart",
+        "tags": [
+          "cart"
         ]
       }
     },

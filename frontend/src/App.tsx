@@ -13,6 +13,7 @@ import { ArtDefs } from './theme/Art'
 // Browsing screens load with the app. Checkout, orders and login are fetched
 // the first time someone opens them, so the first visit downloads less.
 const CartPage = lazy(() => import('./pages/CartPage').then((m) => ({ default: m.CartPage })))
+const CheckoutPage = lazy(() => import('./pages/CheckoutPage').then((m) => ({ default: m.CheckoutPage })))
 const OrderPage = lazy(() => import('./pages/OrderPage').then((m) => ({ default: m.OrderPage })))
 const OrdersPage = lazy(() => import('./pages/OrdersPage').then((m) => ({ default: m.OrdersPage })))
 const LoginPage = lazy(() => import('./pages/AuthPages').then((m) => ({ default: m.LoginPage })))
@@ -83,6 +84,14 @@ export function App() {
         <Route path="search" element={<SearchPage />} />
         <Route path="r/:id" element={<RestaurantPage />} />
         <Route path="cart" element={<CartPage />} />
+        <Route
+          path="checkout"
+          element={
+            <RequireAuth>
+              <CheckoutPage />
+            </RequireAuth>
+          }
+        />
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
         <Route path="profile" element={<ProfilePage />} />

@@ -1022,6 +1022,160 @@ select {
   font-weight: 700;
 }
 
+/* ---------- Persistent cart: what changed while the cart waited ---------- */
+.cart-line.blocked .grow > span:first-child,
+.summary-table tr.blocked td:first-child span:first-child {
+  color: var(--muted);
+}
+
+.line-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.line-badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.line-badges:empty {
+  display: none;
+}
+
+.stock-label {
+  display: inline-block;
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+/* Red and impossible to miss: white on --danger is 6.5:1. */
+.stock-label.out {
+  background: var(--danger);
+  color: #fff;
+}
+
+.stock-label.limited {
+  background: #fff4dc;
+  color: #7a4a00;
+  border: 1px solid #e3c47a;
+}
+
+.stock-label.price {
+  background: transparent;
+  color: var(--gold-text);
+  border: 1px solid var(--gold);
+}
+
+.link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  color: var(--maroon);
+  font: inherit;
+  font-weight: 700;
+  text-decoration: underline;
+  cursor: pointer;
+  align-self: flex-start;
+}
+
+.icon-button {
+  background: none;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.icon-button:hover,
+.icon-button:focus-visible {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.cart-subtotal {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 1.6rem;
+  color: var(--maroon);
+}
+
+.problems {
+  margin: 4px 0;
+  padding-left: 18px;
+  color: var(--danger);
+  font-size: 0.92rem;
+}
+
+/* The compact "Your order" summary at checkout: a table, not cards, to stay short. */
+.summary-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.92rem;
+}
+
+.summary-table th {
+  text-align: left;
+  font-size: 0.75rem;
+  color: var(--muted);
+  font-weight: 500;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.summary-table td {
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--line);
+  vertical-align: middle;
+}
+
+.summary-table .num {
+  text-align: right;
+  padding-left: 8px;
+  white-space: nowrap;
+}
+
+.summary-table tfoot th,
+.summary-table tfoot td {
+  border: none;
+  padding-top: 8px;
+  font-size: 0.95rem;
+  color: var(--ink);
+}
+
+.summary-table td:last-child {
+  width: 36px;
+  text-align: right;
+}
+
+.summary-dish {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.summary-dish > div:last-child {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.summary-dish .dish-picture {
+  flex: none;
+  border-radius: 6px;
+}
+
 .bill-lines {
   margin: 0;
   display: flex;

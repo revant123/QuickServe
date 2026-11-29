@@ -14,7 +14,7 @@ It is built to learn three things properly:
 
 The business logic is modelled on how Zomato and Swiggy behave: restaurants must accept orders within a time limit, items can be switched off "until 6 pm", every bill is itemised with fees and GST, and payments are safe to retry. The centrepiece is the **stock / consumed / cycle** inventory design, which makes best sellers, sell-through, waste tracking and restock suggestions possible.
 
-**Stack:** Python 3.11+, FastAPI, SQLAlchemy 2.x (2.0-style API, pinned at 2.1.9), PostgreSQL 16, Redis 7, Alembic, pytest, Docker, Kubernetes (Gateway API, Envoy Gateway, cert-manager), Terraform, Prometheus, Grafana, OpenTelemetry and Jaeger, GitHub Actions (deploying every merge to AWS through OIDC), Caddy with Let's Encrypt; React + TypeScript apps for customers, restaurants and riders (Vite, TanStack Query) served by nginx. **290 backend tests**, all run against real PostgreSQL and Redis, including concurrency tests with real threads, attacks on the login system and Redis outages, plus **52 frontend tests** and end-to-end browser journeys.
+**Stack:** Python 3.11+, FastAPI, SQLAlchemy 2.x (2.0-style API, pinned at 2.1.9), PostgreSQL 16, Redis 7, Alembic, pytest, Docker, Kubernetes (Gateway API, Envoy Gateway, cert-manager), Terraform, Prometheus, Grafana, OpenTelemetry and Jaeger, GitHub Actions (deploying every merge to AWS through OIDC), Caddy with Let's Encrypt; React + TypeScript apps for customers, restaurants and riders (Vite, TanStack Query) served by nginx. **317 backend tests**, all run against real PostgreSQL and Redis, including concurrency tests with real threads, attacks on the login system and Redis outages, plus **65 frontend tests** and end-to-end browser journeys.
 
 ---
 
@@ -42,6 +42,7 @@ The business logic is modelled on how Zomato and Swiggy behave: restaurants must
    - [Restaurant and rider apps (Phase 14)](#restaurant-and-rider-apps-phase-14)
    - [Tracing (Phase 15)](#tracing-phase-15)
    - [Live on AWS (Phase 16)](#live-on-aws-phase-16)
+   - [Persistent Shopping Cart Architecture](#persistent-shopping-cart-architecture)
 9. [DevOps already in the project](#9-devops-already-in-the-project)
 10. [FinOps: thinking in cost per order](#10-finops-thinking-in-cost-per-order)
 11. [Bugs the tests caught while building this](#11-bugs-the-tests-caught-while-building-this)
@@ -247,6 +248,7 @@ Set `SQL_ECHO=true` in `.env` and restart uvicorn to see every SQL statement in 
 | Restaurant and rider apps (Phase 14) | [Partner and rider Q&A](#restaurant-and-rider-apps-phase-14); `app/modules/orders/dispatch.py` (pool, claim, rider's day), `app/modules/orders/kitchen.py` (order board, sales and payout), the delivery code in `app/modules/orders/service.py`, `frontend/src/partner/`, `frontend/src/rider/`, `tests/test_partners.py` |
 | Tracing (Phase 15) | [Tracing Q&A](#tracing-phase-15); `app/core/tracing.py` (setup, SQL spans, N+1 detector, trace helpers), `trace_parent` in `app/modules/outbox/`, `app/notifier.py`, `infra/k8s/tracing/` (Jaeger v2 and its config), `scripts/trace_check.py`, `tests/test_tracing.py` |
 | Live on AWS with continuous deployment (Phase 16) | [Live on AWS Q&A](#live-on-aws-phase-16); [infra/README.md](infra/README.md#phase-16-live-with-https-and-automatic-deploys) (step by step); `infra/modules/app_server/templates/` (Caddyfile, boot script with blue/green `deploy.sh`), `infra/modules/github_deploy/` (OIDC role), the `deploy` job in `.github/workflows/ci.yml`, `scripts/live_deploy.sh`, `scripts/live_check.py` |
+| Persistent shopping cart (Amazon/Flipkart-style) | [Persistent Shopping Cart Architecture](#persistent-shopping-cart-architecture); `app/modules/cart/` (model, service, router), the `carts` / `cart_items` migration, `remove_ordered` in `app/modules/orders/service.py`, `frontend/src/cart/CartProvider.tsx`, `frontend/src/pages/CheckoutPage.tsx`, `tests/test_cart.py` |
 | Customer app (Phase 13) | [Customer app Q&A](#customer-app-phase-13); `frontend/` (React + TypeScript, types generated from `frontend/openapi.json`, nginx with CSP and cache headers), `infra/k8s/base/web.yaml`, the `web` route in `infra/k8s/gateway/routes.yaml`, `GET /orders` and `GET /restaurants/{id}`, `tests/test_openapi_contract.py`, `tests/test_app_endpoints.py`, the `frontend` job in CI |
 | Discovery: near me, search, ratings (Phase 12) | [Discovery Q&A](#discovery-near-me-search-and-ratings-phase-12); `app/modules/discovery/` (near me, ETA, Bayesian rating, search), `app/modules/reviews/`, `app/modules/pricing/geo.py` (bounding box), `tests/test_discovery.py`, `tests/test_reviews.py` |
 | Pricing, coupons and surge (Phase 11) | [Pricing Q&A](#pricing-like-zomato-and-swiggy-phase-11); `app/modules/pricing/` (calculator, geo, rain switch), `app/modules/coupons/`, `POST /orders/quote`, `tests/test_pricing.py`, `tests/test_checkout.py` |
@@ -2837,7 +2839,7 @@ The cost is easy to count: one small `GET` every 5 seconds per customer watching
 
 ### Q: Where does the cart live, and can it get the price wrong?
 
-The cart lives in the browser (`localStorage`), like Swiggy's and Zomato's: one restaurant at a time, at most 20 of each dish. Adding a dish from a second restaurant asks whether to start a new cart.
+The cart lives in the browser (`localStorage`): one restaurant at a time, at most 20 of each dish. (Since the persistent cart, a logged-in customer's cart lives in PostgreSQL instead; see [Persistent Shopping Cart Architecture](#persistent-shopping-cart-architecture).) Adding a dish from a second restaurant asks whether to start a new cart.
 
 The cart shows an **estimate** while you shop, calculated in whole paise so ₹0.10 + ₹0.20 is exactly ₹0.30, not 0.30000000000000004. The estimate never becomes the bill. The checkout screen asks the server for a quote (`POST /orders/quote`) and shows only that: item total, fees, discount and GST, exactly as Phase 11 calculates them. When you tap "Place order", the app sends back the total you saw as `expected_total`. If the server's own calculation differs (a price changed, surge started, a coupon ran out), it refuses with `409`, and the app shows the new total and asks you to confirm again. The general rule from Phase 11, applied: **never trust a price that came from the client.**
 
@@ -3690,6 +3692,245 @@ Step by step in [infra/README.md](infra/README.md#phase-16-live-with-https-and-a
 
 ---
 
+### Persistent Shopping Cart Architecture
+
+The cart used to live only in the browser. Now a logged-in customer's cart lives in **PostgreSQL**: the same on the phone and the laptop, still there after logging out, still there next week. Each time it's read, it's checked against the menu as it is **now**. This section starts with how the old cart worked, because the reason for the change is in its details.
+
+![The cart after logging in: the guest cart has been merged](docs/screenshots/cart-after-login.png)
+
+#### 1–3. How the old cart worked, where it was stored, and why it got lost
+
+I read this from the code rather than assuming it:
+
+| Piece | What it did |
+|---|---|
+| `frontend/src/cart/cart.ts` | A pure reducer: `add`, `remove`, `clear`; one restaurant per cart; at most 20 of a dish |
+| `frontend/src/cart/CartProvider.tsx` | Held the reducer's state and copied it to **`localStorage["qs.cart"]`** after every change |
+| `frontend/src/pages/CartPage.tsx` | One page: the dishes, address, coupon, the bill from `POST /orders/quote`, then `POST /orders` |
+| Backend | **No cart at all**: no table, no endpoint. The server only saw dishes when asked for a quote or an order |
+
+The login token lives in `sessionStorage`, while the cart lived in `localStorage`. That difference explains what was and wasn't lost:
+- **Closing the browser did not lose the cart.** MDN notes that `localStorage` persists even when the browser is closed and reopened [157]. What closing the browser lost was the **login**: `sessionStorage` is per tab and is discarded when the page session ends.
+- **Logging out did not lose it either.** Logout cleared the token and cached API data, but not `qs.cart`. That was itself a bug: **the next person who logged in on the same browser got your cart.**
+- **What really went wrong:** the cart belonged to a **browser**, not a **person**. It never reached your phone or a second browser. Clearing site data, or using a private window, threw it away. Nothing on the server knew it existed.
+
+Is it worth fixing? Baymard Institute's average of 50 studies puts online cart abandonment at **70.22%** [156]. Many people build a cart now and buy later, often on another device, and a cart tied to one browser loses those orders.
+
+#### 4. How the new cart works
+
+```mermaid
+flowchart TB
+    subgraph Browser
+      G[Guest cart<br/>localStorage qs.cart] -->|log in| M[POST /cart/merge<br/>ids + quantities only]
+      S[Customer cart screen] -->|tap + / − / ×| Q[Queue: one call at a time<br/>optimistic update]
+    end
+    M --> API
+    Q --> API[/api/v1/cart/*/]
+    API -->|SELECT ... FOR UPDATE<br/>on the customer's cart row| DB[(carts / cart_items)]
+    API -->|every read: check each line| MENU[(menu_items<br/>stock, switch, price)]
+    API -->|CartOut: status per line,<br/>problems, can_checkout, version| S
+    CO[Checkout page] -->|POST /cart/validate on entry| API
+    CO -->|POST /orders| ORD[place_order:<br/>conditional UPDATE reserves stock]
+    ORD -->|same transaction| DEL[remove ordered dishes<br/>from the cart]
+```
+
+Who keeps the cart depends on who you are:
+
+| You are | Where your cart lives | Source of truth |
+|---|---|---|
+| Not logged in, or a restaurant/rider/admin account | `localStorage["qs.cart"]`, as before | this browser |
+| A logged-in customer | `carts` + `cart_items` in PostgreSQL | **the server**; the browser keeps no copy |
+
+How each requirement is met:
+- **Every change is an API call** that commits before it answers. Add, change quantity, remove and empty all persist immediately.
+- **Refreshing, closing the browser, logging out, or opening another device** all fetch the same cart from `GET /api/v1/cart`.
+- **Logout doesn't touch the server cart.** It also leaves nothing behind in the browser: a guest cart is emptied once it's merged.
+- **There's no expiry job.** A cart stays until it's ordered or emptied.
+
+**Adding to the cart reserves nothing.** That rule was already there, and it stays. Stock is reserved only by `place_order`, in one conditional `UPDATE` per dish (Section 4). So a cart left for two weeks never holds dishes back from other customers.
+
+#### 5. Database schema and relationships
+
+New migration `migrations/versions/2026_11_29_0139-5daa42040d91_persistent_cart.py`:
+
+```
+users 1 ──── 0..1 carts 1 ──── 0..* cart_items *──── 1 menu_items
+                    │
+                    └── restaurant_id ──► restaurants   (NULL when empty: one kitchen per order)
+```
+
+| Table | Columns | Rules the database enforces |
+|---|---|---|
+| `carts` | `id`, `user_id`, `restaurant_id`, `version`, `created_at`, `updated_at` | `UNIQUE (user_id)`: one cart per customer. `user_id` → users `ON DELETE CASCADE`. Index on `restaurant_id` |
+| `cart_items` | `id`, `cart_id`, `menu_item_id`, `quantity`, `price_when_added`, `added_at`, `updated_at` | `UNIQUE (cart_id, menu_item_id)`: no duplicate dish lines. `CHECK (quantity BETWEEN 1 AND 20)`: no zero or negative quantities. `cart_id` → carts `ON DELETE CASCADE`. Index on `menu_item_id` |
+
+Three details are worth explaining:
+- **`price_when_added` is never used to charge.** Orders always take the menu's price at the moment of ordering. The column exists only so the app can say "the price changed since you added this".
+- **`version` goes up by one on every change.** The app uses it to ignore answers that are older than what it already shows (see section 12).
+- **There's no separate index on `cart_items.cart_id`.** Autogenerate added one, and I removed it: the unique index on `(cart_id, menu_item_id)` starts with `cart_id`, so it already serves "all lines of this cart". An extra index would slow every write for no gain.
+
+#### 6. Guest cart and logged-in cart: merging at login
+
+Shopping without logging in still works, exactly as before. When a guest logs in, `CartProvider` sends `POST /api/v1/cart/merge` with the guest restaurant and the guest lines, **ids and quantities only**. The browser's names and prices are never sent, so a tampered `qs.cart` can't set a price.
+
+The server, in one transaction holding the cart's lock:
+1. **Checks every guest line.** A dish that doesn't exist, or belongs to another restaurant, is skipped and reported in `skipped`.
+2. **Same restaurant, or an empty saved cart:** quantities of the same dish **add up** (`combined`), and stop at 20 (`capped`).
+3. **Keeps lines that stock can't cover**, and marks them limited or sold out like any other line. Merging never deletes anything.
+4. **Different restaurants:** with `on_conflict: "ask"` (the default) nothing changes, and the answer says `conflict: true` with both restaurant names. The app asks *"Which cart do you want?"*, then calls merge again with `keep_saved` or `use_guest`.
+
+The guest cart is removed from the browser **only after the server confirms** the merge. If the call fails, it stays and is retried on the next load. Neither cart is lost along the way: a test makes the merge fail with a 503 and checks that the guest cart is still there.
+
+#### 7–8. Revalidating stock and price
+
+Every cart read (`GET /cart`, `POST /cart/validate`, and the answer to each change) checks each line against `menu_items`, using the database's clock:
+
+| What changed | `status` | What the customer sees | Can check out? |
+|---|---|---|---|
+| Nothing | `AVAILABLE` | — | yes |
+| Restaurant switched it off (for now or until later) | `UNAVAILABLE` | red **UNAVAILABLE** label and why | no |
+| None left in this stock cycle | `OUT_OF_STOCK` | red **OUT OF STOCK** label, "Sold out. Remove it to order the rest of your cart." | no |
+| Fewer left than the cart asks for | `LIMITED` | "Only 2 left", and a **Change to 2** button | no, until lowered |
+| New price | `price_changed: true` | **PRICE CHANGED** label, "Now ₹240 each (was ₹220)" | yes |
+| Restaurant closed | — (cart-level `problems`) | "X isn't taking orders right now. Your cart is saved." | no |
+
+![Two days later: one dish sold out, one price changed](docs/screenshots/cart-two-days-later.png)
+
+Rules that apply throughout:
+- **Nothing is deleted silently.** A sold-out dish stays in the cart, and stays in the badge count, until the customer removes it. The subtotal counts only lines that can be ordered.
+- **A new price informs, it doesn't block.** The subtotal is recalculated with today's prices. The notice stays until the customer taps **Got it** (`POST /cart/validate {"acknowledge_prices": true}`). That makes today's price the new reference, and nothing else.
+- **The customer's own changes are checked too.** Adding a dish that's switched off, or more than is left, gets a `409` with the reason. Lowering a quantity always works, even for a sold-out dish.
+
+**When the checks happen:**
+1. When the cart is read.
+2. When the customer comes back to the tab or the network returns (`refetchOnWindowFocus` / `refetchOnReconnect: 'always'`).
+3. On the way into checkout (`POST /cart/validate`).
+4. When the order is placed, which is the check that counts.
+
+`place_order` doesn't trust the cart at all. Its conditional `UPDATE ... WHERE consumed + :qty <= stock`, under PostgreSQL's row lock, refuses a dish that sold out between checkout and the tap. Two tests prove it:
+- `test_12` places an order from a cart that looked fine;
+- `test_15` drops the stock after `validate` said yes.
+
+Paying happens later, for an order whose stock is already reserved. So there's nothing left to re-check at payment, and the payment flow is unchanged.
+
+#### 9. The compact cart summary at checkout
+
+QuickServe's checkout used to be one page: dishes, address, coupon, bill and "Place order". Payment happens afterwards, on the order page. QuickServe has **no delivery slots and no saved-address book**; the address is a text box. So I split the page in two, reusing the existing sections rather than redesigning them:
+- **Cart** (`/cart`) is for editing: steppers, remove, empty, status labels, and the subtotal.
+- **Checkout** (`/checkout`, logged in only) has the address, coupon and bill (the same code as before), plus a new **Your order (N items)** summary:
+  - a small table: dish picture (the app's drawing), name, unit price, quantity, line price;
+  - status labels and a × to remove a dish;
+  - the subtotal, and an **Edit cart** link.
+
+| Laptop: the summary sits above the bill in the right column | Phone: folded to one line ("Show · ₹240"), so the address and Place order stay close |
+|---|---|
+| ![Checkout on a laptop](docs/screenshots/checkout-desktop.png) | ![Checkout on a phone, folded and open](docs/screenshots/checkout-phone.png) |
+
+The checkout page calls `POST /cart/validate` as it opens. If any line can't be ordered, it lists what to fix, doesn't ask for a bill, and disables **Place order**. After a successful order, the server has already taken the ordered dishes out of the cart, in the **same transaction** as the order. So there can never be both an order and a cart that would order the same food again.
+
+#### 10. API endpoints
+
+All of them are customers only (`401` without a token, `403` for other roles). None of them takes a cart id: each one works on **the caller's own cart**, so there's no other customer's cart to ask for.
+
+| Method | Path | Body | What it does |
+|---|---|---|---|
+| GET | `/api/v1/cart` | — | Your cart, revalidated. Creates nothing if you have no cart yet |
+| POST | `/api/v1/cart/items` | `{menu_item_id, quantity: 1..20, replace_restaurant}` | Adds to what's there. `409` if it can't be ordered now, or (with the restaurant's name) if the cart holds another restaurant |
+| PATCH | `/api/v1/cart/items/{item_id}` | `{quantity: 1..20}` | Sets a line's quantity. Raising it checks the stock; lowering always works |
+| DELETE | `/api/v1/cart/items/{item_id}` | — | Removes a line |
+| DELETE | `/api/v1/cart` | — | Empties the cart (logging out never does this) |
+| POST | `/api/v1/cart/merge` | `{restaurant_id, items: [{menu_item_id, quantity}], on_conflict}` | Folds a guest cart in. Answer: `{cart, conflict, combined, capped, skipped, ...}` |
+| POST | `/api/v1/cart/validate` | `{acknowledge_prices}` | Re-checks now. With `true`, the new prices stop being flagged |
+
+Every answer that returns a cart is a `CartOut`:
+- `version`, `restaurant`, `items[]`;
+- for each line: `status`, `available`, `unit_price`, `price_when_added`, `price_changed` and `message`;
+- `item_count`, `subtotal`, `can_checkout`, `problems[]` and `checked_at`.
+
+The routes are in `app/modules/cart/router.py`, and the rules in `service.py`.
+
+#### 11. The data flow of one tap
+
+1. The customer taps **+** on Dal Makhani.
+2. `CartProvider` updates the screen at once (optimistic) and queues `POST /cart/items {quantity: 1}`.
+3. The API locks the customer's `carts` row (`SELECT ... FOR UPDATE`), checks the dish (switched on? enough left? at most 20?), adds 1 to the line, bumps `version`, revalidates every line, commits, and returns `CartOut`.
+4. If no newer tap is still waiting, the app shows the server's cart (the authoritative status, prices and subtotal). If the API refused (say "Only 1 left of Dal Makhani"), the app shows the reason and re-fetches the real cart.
+
+#### 12. Security and concurrency
+
+- **Ownership.**
+  - The cart is found by the logged-in user's id, never by an id from the request.
+  - A line id is looked up *inside* the caller's cart. Another customer's line id is **404 Not Found**, which doesn't even confirm that it exists (`test_14`).
+- **Never trust the browser.**
+  - Prices come from `menu_items` on every read and in every order. The merge accepts ids and quantities only; a `price` field is ignored (`test_7c`).
+  - Quantities are validated three times: Pydantic (`1..20`, `422`), the service (stock, switch), and the database (`CHECK`).
+- **One cart per customer, one line per dish.**
+  - The first cart is created with `INSERT ... ON CONFLICT DO NOTHING` on the unique `user_id`, then locked with `SELECT ... FOR UPDATE`. PostgreSQL's `ON CONFLICT DO NOTHING` simply skips inserting the row when it would break the unique index [158]. So two first adds at the same instant make one cart.
+  - `test_13b` writes duplicates straight to the database, bypassing the service, and the constraints refuse them.
+- **No lost updates.**
+  - The classic bug is two requests each reading quantity 1 and writing 2 [161].
+  - Every change locks the customer's cart row first, so concurrent changes to one cart **take turns**. PostgreSQL's `FOR UPDATE` makes other transactions that want to lock those rows wait until this one ends [159].
+  - `test_13` starts **12 threads at once on a customer with no cart**. Each adds one, and the result is exactly one cart, quantity 12, version 12.
+- **No deadlocks with orders.**
+  - Cart changes lock only the cart row.
+  - `place_order` locks dishes (in sorted order, as before) and then the cart row.
+  - No two transactions ever take the same two locks in opposite orders.
+- **Fast taps in the browser.**
+  - TanStack Query runs mutations with the same `scope.id` one after another, instead of in parallel [160]. The cart's calls run **in tap order, never two at once**: a test with a slowed-down network checks that at most one is in flight.
+  - Each answer carries `version`, and the app ignores any answer older than the cart on screen. Say a refresh started before your tap returns after it: it can't put the old count back (tested).
+- **One browser, two people.** The server cart is cached under the user's id, and dropped on logout with everything else that customer fetched. The guest cart is emptied once it's merged. The next person on the device starts clean (tested).
+
+#### 13. Database migration
+
+```bash
+alembic upgrade head        # creates carts and cart_items; changes no existing table
+alembic downgrade -1        # drops only those two tables
+```
+
+- **The migration only adds.** No existing table or row is touched, so nothing can be lost.
+- **It was checked against the real schema.** I ran upgrade, then `alembic check` ("No new upgrade operations detected"), downgrade and upgrade again, on a database at the previous head. The test suite also runs every migration down and up at the start.
+- **Existing carts aren't lost either.** They're in customers' browsers (`qs.cart`), so the server can't copy them during the migration. The app moves each one the next time that customer logs in, through the merge. In Docker Compose and Kubernetes the migration job runs before the new API starts, as for every migration.
+
+#### 14. How to test it
+
+**Automated:**
+- `pytest tests/test_cart.py`: 27 tests, named after the 15 scenarios.
+- `cd frontend && npx vitest run src/cart src/pages`: the cart, provider and checkout tests.
+
+| # | Scenario | Test |
+|---|---|---|
+| 1–3 | add, update quantity (and 0, −1, 21 refused), remove, clear | `test_1_…`, `test_2_…`, `test_2b_…`, `test_3_…` |
+| 4 | survives a refresh | `test_4_…` |
+| 5 | survives logout and login (old token refused, cart kept) | `test_5_…` |
+| 6 | on another device | `test_6_…` (two clients, two tokens) |
+| 7 | guest cart merges (add up, cap, skip, conflict choices, prices ignored) | `test_7_…`, `test_7b_…`, `test_7c_…`, `CartProvider.test.tsx` |
+| 8 | still there two days later | `test_8_…` |
+| 9 | sold out after adding: kept, labelled, blocks checkout | `test_9_…`, `test_9b_…`, `CartPage.test.tsx`, `CheckoutPage.test.tsx` |
+| 10 | price changed | `test_10_…`, `CartPage.test.tsx` |
+| 11 | fewer left than asked | `test_11_…` |
+| 12 | can't buy what's sold out | `test_12_…` |
+| 13 | concurrent requests | `test_13_…` (12 threads), `test_13b_…`, the fast-taps test in `CartProvider.test.tsx` |
+| 14 | another customer's cart | `test_14_…`, `test_14b_…` |
+| 15 | the order re-checks stock | `test_15_…`, `test_15b_…` |
+
+**By hand** (Docker Compose, `customer@quickserve.dev`):
+1. Log out, add two dishes as a guest, then log in. The cart says *"The dishes you picked before logging in are in your cart now."*
+2. Open the site in a second browser and log in: it's the same cart.
+3. As `owner@quickserve.dev`, in the partner app's Menu tab, switch one of those dishes off. Back in the cart, refresh: the red **UNAVAILABLE** label appears. (There's no API for changing a price, so to see the price notice, change one in SQL: `UPDATE menu_items SET price = price + 20 WHERE name = 'Dal Makhani';`)
+4. Remove the dish, then **Proceed to checkout**, then **Place order**. The cart is empty on both browsers.
+
+**Verified end to end:** before writing this, I ran the API, PostgreSQL and the Vite app, and Playwright drove a real browser through the steps above, including "two days later" (timestamps moved back in SQL, one dish sold out, one price raised). The screenshots in this section come from that run.
+
+#### What's not built (limitations)
+
+- **The cart doesn't come back if payment fails.** The ordered dishes leave the cart when the order is placed. If the payment then fails or times out, the order is cancelled and its stock released, but the dishes don't return to the cart. That's the same as before this change.
+- **One restaurant per cart.** The Swiggy/Zomato rule stays. A multi-restaurant cart would need split orders and riders.
+- **No delivery slots and no saved addresses.** These don't exist in QuickServe yet. The summary sits beside the address and bill, and would sit beside slots once they exist.
+- **No "save for later" or wishlist,** and no reminder when a carted dish comes back in stock or drops in price. The `version` and `price_when_added` columns make the second one easy to add.
+- **Staff accounts keep a browser-only cart,** because only customers can order.
+
+---
+
 ## 9. DevOps already in the project
 
 ### Q: Why do the tests use a real PostgreSQL instead of SQLite?
@@ -3918,6 +4159,7 @@ quickserve/
 │       │                         dispatch (rider pool and claims), kitchen (order board, sales) (Phase 14)
 │       ├── pricing/              calculator (pure: every fee, GST, the itemised bill), geo (distance),
 │       │                         rain switch (SurgeFlag), GET /pricing (Phase 11)
+│       ├── cart/                 persistent cart: Cart, CartItem; locked changes, merge, revalidation
 │       ├── coupons/              model (Coupon, CouponRedemption), race-safe redeem/release, router (Phase 11)
 │       ├── payments/             model, service, refunds (public interface), schema, router
 │       ├── outbox/               OutboxEvent model; record(), claim_batch(), retry backoff, retention
@@ -3935,7 +4177,7 @@ quickserve/
 ├── tests/                        290 tests, real PostgreSQL and Redis
 ├── frontend/                     the apps (Phases 13-14): React + TypeScript (Vite)
 │   ├── src/api/                  openapi-fetch client, generated schema.d.ts, TanStack Query hooks
-│   ├── src/pages/                customer: home, search, menu, cart, order, my orders, login
+│   ├── src/pages/                customer: home, search, menu, cart, checkout, order, my orders, login
 │   ├── src/partner/              restaurant partner app: order board, menu, sales, offers (Phase 14)
 │   ├── src/rider/                rider app: pool, delivery with the code, earnings (Phase 14)
 │   ├── src/theme/                regional borders and dish drawings (SVG), region picker
@@ -3997,6 +4239,12 @@ quickserve/
 | GET | `/menu/{id}/cycles` | owner | Cycle history |
 | GET | `/menu/{id}/restock-suggestion` | owner | Suggested quantity, with reasons |
 | GET | `/restaurants/{id}/best-sellers?days=7` | owner | Ranked report |
+| GET | `/cart` | customer | Your saved cart, every line re-checked (stock, switch, price) |
+| POST | `/cart/items` | customer | Add a dish (adds to the line); `409` if it can't be ordered or the cart is another restaurant's |
+| PATCH / DELETE | `/cart/items/{id}` | customer | Set a line's quantity (1–20) / remove it |
+| DELETE | `/cart` | customer | Empty the cart (logout never does) |
+| POST | `/cart/merge` | customer | Fold the guest cart in after login; reports combined, capped, skipped, or a restaurant conflict |
+| POST | `/cart/validate` | customer | Re-check now (checkout does this); `acknowledge_prices` clears price notices |
 | POST | `/orders` | customer | Place an order (reserves stock, all or nothing) |
 | GET | `/orders?limit=&offset=` | customer | Your orders, newest first, with restaurant name and item count (one query) |
 | GET | `/orders/{id}`, `/orders/{id}/timeline` | its customer, owner, its rider, admin | Order with bill (the delivery code only for its customer); status history |
@@ -4055,6 +4303,8 @@ Each phase ends with something you can show: a passing CI run, a live URL, a das
 **How does CI deploy to AWS without storing AWS keys?** OIDC. GitHub signs a short-lived token naming the repository and environment, and AWS exchanges it for credentials that expire within the hour, but only if the claims match the role's trust policy exactly (`sub = repo:owner@id/name@id:environment:production`, since GitHub's July 2026 format). The role can run one SSM document whose only parameter must match `^(sha-[0-9a-f]{7,40}|rollback)$`.
 
 **How do you change a database schema without downtime?** Expand, then contract. Add the new column or table in a way the old code ignores, deploy the code that uses it, and drop the old one in a later deploy. Then old and new code can run side by side during a blue/green swap, and a rollback needs no schema downgrade (a downgrade could destroy data written since the deploy).
+
+**How would you build a persistent cart like Amazon's?** Server-side cart per user (unique user_id, unique cart+product line, quantity CHECK) as the source of truth; a guest cart in localStorage merged at login with ids and quantities only. Adding reserves nothing; every read re-checks stock and price and labels lines instead of deleting them; the order's own atomic stock update is the check that counts. Concurrency: lock the cart row per change, `INSERT ... ON CONFLICT DO NOTHING` for the first cart, and a version number so the client ignores stale answers.
 
 **How do you notify another service reliably when data changes?** The transactional outbox. Write the event to an `outbox_events` table in the same transaction as the change, so both commit or neither does. A separate relay delivers it later. Delivery is at-least-once, so the consumer must be idempotent: QuickServe uses a unique `(event_id, user_id)` constraint with `ON CONFLICT DO NOTHING`. Keep per-entity order by claiming only the oldest waiting event per order. Failures are retried with backoff and dead-lettered after 5 attempts.
 
@@ -4315,3 +4565,9 @@ Business and tax figures change often; the dates show when each was reported.
 153. Jeff Barr, *New – AWS Public IPv4 Address Charge + Public IP Insights*, AWS News Blog (USD 0.005 per IP per hour from 1 February 2024). https://aws.amazon.com/blogs/aws/new-aws-public-ipv4-address-charge-public-ip-insights/
 154. AWS, *Run commands when you launch an EC2 instance with user data input* (16 KB limit). https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/user-data.html
 155. cloud-init documentation, *User-Data Formats* (gzip-compressed content). https://docs.cloud-init.io/en/19.4/topics/format.html
+156. Baymard Institute, *Cart Abandonment Rate Statistics* (70.22% average of 50 studies, list updated 22 September 2025). https://baymard.com/lists/cart-abandonment-rate
+157. MDN Web Docs, *Web Storage API* (localStorage persists when the browser is closed and reopened; sessionStorage lasts for the page session). https://developer.mozilla.org/en-US/docs/Web/API/Web_Storage_API
+158. PostgreSQL documentation, *INSERT*, the ON CONFLICT clause. https://www.postgresql.org/docs/current/sql-insert.html
+159. PostgreSQL documentation, *Explicit Locking*, row-level locks (`FOR UPDATE`). https://www.postgresql.org/docs/current/explicit-locking.html
+160. TanStack Query documentation, *Mutations*: mutation scopes (same `scope.id` runs in serial). https://tanstack.com/query/latest/docs/framework/react/guides/mutations
+161. Martin Kleppmann, *Designing Data-Intensive Applications* (O'Reilly, 2017), chapter 7, "Preventing Lost Updates".
