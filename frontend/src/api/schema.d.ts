@@ -21,6 +21,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/dispatch-config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Config */
+        get: operations["read_config_api_v1_admin_dispatch_config_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Config
+         * @description Slots, batching, riders and the default kitchen limit. Send only the fields that change.
+         */
+        patch: operations["change_config_api_v1_admin_dispatch_config_patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/jobs/dispatch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Dispatch
+         * @description One dispatch pass by hand, without waiting for batch partners (the worker
+         *     runs a normal pass every few seconds).
+         */
+        post: operations["run_dispatch_api_v1_admin_jobs_dispatch_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/jobs/order-timeouts": {
         parameters: {
             query?: never;
@@ -59,6 +101,86 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restaurants/{restaurant_id}/kitchen-capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Restaurant Capacity
+         * @description Orders per slot for this restaurant (null: the platform default). Returns the upcoming slots.
+         */
+        put: operations["restaurant_capacity_api_v1_admin_restaurants__restaurant_id__kitchen_capacity_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restaurants/{restaurant_id}/slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Restaurant Slots
+         * @description Internal: each upcoming slot's kitchen limit, bookings and whether it's closed.
+         */
+        get: operations["restaurant_slots_api_v1_admin_restaurants__restaurant_id__slots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/restaurants/{restaurant_id}/slots/{slot_start}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Restaurant Slot
+         * @description One slot: a different limit, or open/close it. slot_start like 2026-11-29T19:30:00+05:30.
+         */
+        put: operations["restaurant_slot_api_v1_admin_restaurants__restaurant_id__slots__slot_start__put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/riders/{rider_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Rider Profile
+         * @description Rider eligibility and capacity: vehicle and orders per trip (1-4).
+         */
+        patch: operations["rider_profile_api_v1_admin_riders__rider_id__patch"];
         trace?: never;
     };
     "/api/v1/admin/surge/rain": {
@@ -422,7 +544,7 @@ export interface paths {
         };
         /**
          * Get Order
-         * @description Visible to: the customer who placed it, the restaurant's owner, the rider who claimed it, admins.
+         * @description Visible to: the customer who placed it, the restaurant's owner, the rider carrying it, admins.
          */
         get: operations["get_order_api_v1_orders__order_id__get"];
         put?: never;
@@ -453,27 +575,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/orders/{order_id}/claim": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Claim Order
-         * @description Riders. Take an order from the pool. 409 if someone else got it first, or if you
-         *     already have a delivery in progress.
-         */
-        post: operations["claim_order_api_v1_orders__order_id__claim_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/orders/{order_id}/payments": {
         parameters: {
             query?: never;
@@ -489,26 +590,6 @@ export interface paths {
          * @description Pay for your own order. Retrying with the same Idempotency-Key returns the first result.
          */
         post: operations["pay_api_v1_orders__order_id__payments_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/orders/{order_id}/release": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Release Order
-         * @description Riders. Give your order back to the pool, before you've picked it up.
-         */
-        post: operations["release_order_api_v1_orders__order_id__release_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -712,6 +793,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/restaurants/{restaurant_id}/delivery-slots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Delivery Slots
+         * @description Delivery windows for this restaurant and address, each AVAILABLE or not.
+         *
+         *     The first is "as soon as possible". Availability may be a few seconds old;
+         *     placing the order re-checks it (409 if it has just gone).
+         */
+        get: operations["delivery_slots_api_v1_restaurants__restaurant_id__delivery_slots_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/restaurants/{restaurant_id}/location": {
         parameters: {
             query?: never;
@@ -876,6 +980,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rider/batch/give-back": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Give Back
+         * @description Riders. Hand back the batch you accepted, before pickup.
+         */
+        post: operations["give_back_api_v1_rider_batch_give_back_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rider/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rider Location
+         * @description Riders. The app's heartbeat while online (every ~30 s). Silent for 20 minutes = offline.
+         */
+        post: operations["rider_location_api_v1_rider_location_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rider/me": {
         parameters: {
             query?: never;
@@ -885,7 +1029,7 @@ export interface paths {
         };
         /**
          * Rider Day
-         * @description Riders. Your delivery in progress, and today's deliveries and earnings.
+         * @description Riders. Online or not, an offer waiting for an answer, the batch you're delivering, today's earnings.
          */
         get: operations["rider_day_api_v1_rider_me_get"];
         put?: never;
@@ -896,19 +1040,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/rider/pool": {
+    "/api/v1/rider/offers/{assignment_id}/accept": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /**
-         * Rider Pool
-         * @description Riders. Accepted orders nobody has claimed yet, food closest to ready first.
-         */
-        get: operations["rider_pool_api_v1_rider_pool_get"];
+        get?: never;
         put?: never;
+        /**
+         * Accept Offer
+         * @description Riders. Take the offered batch. 409 if the offer expired first.
+         */
+        post: operations["accept_offer_api_v1_rider_offers__assignment_id__accept_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rider/offers/{assignment_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reject Offer
+         * @description Riders. Turn the offer down; it goes to the next rider.
+         */
+        post: operations["reject_offer_api_v1_rider_offers__assignment_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rider/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rider Status
+         * @description Riders. Go online (offers start coming) or offline (409 while you hold a delivery).
+         */
+        put: operations["rider_status_api_v1_rider_status_put"];
         post?: never;
         delete?: never;
         options?: never;
@@ -1384,6 +1568,32 @@ export interface components {
             /** Units Wasted */
             units_wasted: number;
         };
+        /**
+         * DeliverySlotOut
+         * @description One delivery window as a customer sees it. Deliberately no counts, no
+         *     reasons: never how many riders, how much kitchen room, or why it's full.
+         */
+        DeliverySlotOut: {
+            /** Asap */
+            asap: boolean;
+            /** Available */
+            available: boolean;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+            /**
+             * Label
+             * @example 7:00 PM - 7:30 PM
+             */
+            label: string;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+        };
         /** DishHit */
         DishHit: {
             /** Description */
@@ -1400,6 +1610,98 @@ export interface components {
             /** Price */
             price: string;
             restaurant: components["schemas"]["RestaurantCard"];
+        };
+        /**
+         * DispatchConfigIn
+         * @description Send only what changes. Ranges mirror the database CHECKs.
+         */
+        DispatchConfigIn: {
+            /** Assumed Rider Distance Km */
+            assumed_rider_distance_km?: number | string | null;
+            /** Batch Radius Km */
+            batch_radius_km?: number | string | null;
+            /** Batching Window Seconds */
+            batching_window_seconds?: number | null;
+            /** Booking Horizon Minutes */
+            booking_horizon_minutes?: number | null;
+            /** Default Kitchen Capacity */
+            default_kitchen_capacity?: number | null;
+            /** Enforce Rider Capacity */
+            enforce_rider_capacity?: boolean | null;
+            /** Handover Minutes */
+            handover_minutes?: number | null;
+            /** Max Batch Orders */
+            max_batch_orders?: number | null;
+            /** Max Extra Minutes */
+            max_extra_minutes?: number | null;
+            /** Max Route Minutes */
+            max_route_minutes?: number | null;
+            /** Offer Timeout Seconds */
+            offer_timeout_seconds?: number | null;
+            /** Rider Speed Kmph */
+            rider_speed_kmph?: number | string | null;
+            /** Rider Stale Minutes */
+            rider_stale_minutes?: number | null;
+            /** Service End Minute */
+            service_end_minute?: number | null;
+            /** Service Start Minute */
+            service_start_minute?: number | null;
+            /**
+             * Slot Minutes
+             * @description 15, 20, 30 or 60
+             */
+            slot_minutes?: number | null;
+        };
+        /** DispatchConfigOut */
+        DispatchConfigOut: {
+            /** Assumed Rider Distance Km */
+            assumed_rider_distance_km: string;
+            /** Batch Radius Km */
+            batch_radius_km: string;
+            /** Batching Window Seconds */
+            batching_window_seconds: number;
+            /** Booking Horizon Minutes */
+            booking_horizon_minutes: number;
+            /** Default Kitchen Capacity */
+            default_kitchen_capacity: number;
+            /** Enforce Rider Capacity */
+            enforce_rider_capacity: boolean;
+            /** Handover Minutes */
+            handover_minutes: number;
+            /** Max Batch Orders */
+            max_batch_orders: number;
+            /** Max Extra Minutes */
+            max_extra_minutes: number;
+            /** Max Route Minutes */
+            max_route_minutes: number;
+            /** Offer Timeout Seconds */
+            offer_timeout_seconds: number;
+            /** Rider Speed Kmph */
+            rider_speed_kmph: string;
+            /** Rider Stale Minutes */
+            rider_stale_minutes: number;
+            /** Service End Minute */
+            service_end_minute: number;
+            /** Service Start Minute */
+            service_start_minute: number;
+            /** Slot Minutes */
+            slot_minutes: number;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /** DispatchReportOut */
+        DispatchReportOut: {
+            /** Batches Created */
+            batches_created: number;
+            /** Offers Expired */
+            offers_expired: number;
+            /** Offers Made */
+            offers_made: number;
+            /** Ran */
+            ran: boolean;
         };
         /** GeoPoint */
         GeoPoint: {
@@ -1429,6 +1731,11 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** KitchenCapacityIn */
+        KitchenCapacityIn: {
+            /** Per Slot */
+            per_slot: number | null;
+        };
         /** KitchenItem */
         KitchenItem: {
             /** Name */
@@ -1457,6 +1764,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Is Asap
+             * @default true
+             */
+            is_asap: boolean;
             /** Item Total */
             item_total: string;
             /** Items */
@@ -1467,6 +1779,10 @@ export interface components {
             rider_name: string | null;
             /** Short Id */
             short_id: string;
+            /** Slot End */
+            slot_end?: string | null;
+            /** Slot Start */
+            slot_start?: string | null;
             status: components["schemas"]["OrderStatus"];
         };
         /**
@@ -1628,6 +1944,8 @@ export interface components {
             /** Delivery Address */
             delivery_address: string;
             delivery_location: components["schemas"]["GeoPoint"];
+            /** Delivery Slot Start */
+            delivery_slot_start?: string | null;
             /** Expected Total */
             expected_total?: number | string | null;
             /** Items */
@@ -1705,6 +2023,8 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /** Is Asap */
+            is_asap: boolean;
             /** Item Total */
             item_total: string;
             /** Items */
@@ -1727,6 +2047,10 @@ export interface components {
             restaurant_id: string;
             /** Rider Name */
             rider_name?: string | null;
+            /** Slot End */
+            slot_end: string | null;
+            /** Slot Start */
+            slot_start: string | null;
             /** Small Order Fee */
             small_order_fee: string;
             status: components["schemas"]["OrderStatus"];
@@ -1800,33 +2124,6 @@ export interface components {
          * @enum {string}
          */
         PaymentStatus: "SUCCESS" | "FAILED" | "REFUNDED";
-        /**
-         * PoolOrder
-         * @description An order waiting for a rider. No customer address until it's claimed.
-         */
-        PoolOrder: {
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Distance Km */
-            distance_km: string | null;
-            /**
-             * Id
-             * Format: uuid
-             */
-            id: string;
-            /** Item Count */
-            item_count: number;
-            /** Restaurant Address */
-            restaurant_address: string;
-            /** Restaurant Name */
-            restaurant_name: string;
-            /** Rider Pay */
-            rider_pay: string;
-            status: components["schemas"]["OrderStatus"];
-        };
         /**
          * PricingInfo
          * @description What the app shows on a "why am I paying this?" screen.
@@ -1908,6 +2205,8 @@ export interface components {
              * Format: uuid
              */
             restaurant_id: string;
+            /** Slot Available */
+            slot_available: boolean;
             /** Surge Reasons */
             surge_reasons: string[];
         };
@@ -1929,6 +2228,11 @@ export interface components {
             restaurants_checked: number;
             /** Restaurants Corrected */
             restaurants_corrected: number;
+        };
+        /** RejectIn */
+        RejectIn: {
+            /** Reason */
+            reason?: string | null;
         };
         /**
          * RestaurantCard
@@ -2133,17 +2437,58 @@ export interface components {
         };
         /** RiderDay */
         RiderDay: {
-            active: components["schemas"]["RiderOrder"] | null;
+            /** Active */
+            active: components["schemas"]["RiderStop"][];
             /** Delivered Today */
             delivered_today: components["schemas"]["RiderOrder"][];
             /** Deliveries Today */
             deliveries_today: number;
             /** Earnings Today */
             earnings_today: string;
+            /** Max Orders */
+            max_orders: number;
+            offer: components["schemas"]["RiderOffer"] | null;
+            /** Online */
+            online: boolean;
+            vehicle: components["schemas"]["Vehicle"];
+        };
+        /**
+         * RiderOffer
+         * @description A batch offered to this rider. Pickup details and pay, but no customer
+         *     addresses until they accept (the same privacy rule as Phase 14's pool).
+         */
+        RiderOffer: {
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
+            /**
+             * Deliver By
+             * Format: date-time
+             */
+            deliver_by: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Item Count */
+            item_count: number;
+            /** Order Count */
+            order_count: number;
+            /** Restaurant Address */
+            restaurant_address: string;
+            /** Restaurant Name */
+            restaurant_name: string;
+            /** Rider Pay */
+            rider_pay: string;
+            /** Total Distance Km */
+            total_distance_km: string;
         };
         /**
          * RiderOrder
-         * @description A claimed order, as its rider sees it: both addresses, no prices except their pay.
+         * @description An order in a rider's accepted batch, as its rider sees it: both addresses, no prices except their pay.
          */
         RiderOrder: {
             /** Assigned At */
@@ -2178,6 +2523,73 @@ export interface components {
             restaurant_name: string;
             /** Rider Pay */
             rider_pay: string | null;
+            status: components["schemas"]["OrderStatus"];
+        };
+        /** RiderProfileIn */
+        RiderProfileIn: {
+            /** Max Orders */
+            max_orders?: number | null;
+            vehicle?: components["schemas"]["Vehicle"] | null;
+        };
+        /** RiderProfileOut */
+        RiderProfileOut: {
+            /** Is Online */
+            is_online: boolean;
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /** Max Orders */
+            max_orders: number;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            vehicle: components["schemas"]["Vehicle"];
+        };
+        /** RiderStatusIn */
+        RiderStatusIn: {
+            location?: components["schemas"]["GeoPoint"] | null;
+            /** Online */
+            online: boolean;
+        };
+        /** RiderStop */
+        RiderStop: {
+            /** Assigned At */
+            assigned_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deliver By */
+            deliver_by: string | null;
+            /** Delivery Address */
+            delivery_address: string;
+            /** Delivery Latitude */
+            delivery_latitude: string | null;
+            /** Delivery Longitude */
+            delivery_longitude: string | null;
+            /** Distance Km */
+            distance_km: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Item Count */
+            item_count: number;
+            /** Restaurant Address */
+            restaurant_address: string;
+            /** Restaurant Latitude */
+            restaurant_latitude: string | null;
+            /** Restaurant Longitude */
+            restaurant_longitude: string | null;
+            /** Restaurant Name */
+            restaurant_name: string;
+            /** Rider Pay */
+            rider_pay: string | null;
+            /** Sequence */
+            sequence: number;
             status: components["schemas"]["OrderStatus"];
         };
         /**
@@ -2238,6 +2650,39 @@ export interface components {
          * @enum {string}
          */
         SimulatedOutcome: "success" | "failure";
+        /** SlotCapacityIn */
+        SlotCapacityIn: {
+            /** Is Closed */
+            is_closed?: boolean | null;
+            /** Max Orders */
+            max_orders?: number | null;
+        };
+        /**
+         * SlotCapacityOut
+         * @description Internal view of one kitchen slot (admins only).
+         */
+        SlotCapacityOut: {
+            /** Booked Orders */
+            booked_orders: number;
+            /** Is Closed */
+            is_closed: boolean;
+            /** Is Override */
+            is_override: boolean;
+            /** Label */
+            label: string;
+            /** Max Orders */
+            max_orders: number;
+            /**
+             * Slot End
+             * Format: date-time
+             */
+            slot_end: string;
+            /**
+             * Slot Start
+             * Format: date-time
+             */
+            slot_start: string;
+        };
         /**
          * SortBy
          * @enum {string}
@@ -2338,6 +2783,11 @@ export interface components {
             /** Error Type */
             type: string;
         };
+        /**
+         * Vehicle
+         * @enum {string}
+         */
+        Vehicle: "BICYCLE" | "BIKE";
     };
     responses: never;
     parameters: never;
@@ -2363,6 +2813,79 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+        };
+    };
+    read_config_api_v1_admin_dispatch_config_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispatchConfigOut"];
+                };
+            };
+        };
+    };
+    change_config_api_v1_admin_dispatch_config_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DispatchConfigIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispatchConfigOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_dispatch_api_v1_admin_jobs_dispatch_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DispatchReportOut"];
                 };
             };
         };
@@ -2403,6 +2926,143 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RatingsReport"];
+                };
+            };
+        };
+    };
+    restaurant_capacity_api_v1_admin_restaurants__restaurant_id__kitchen_capacity_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KitchenCapacityIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotCapacityOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restaurant_slots_api_v1_admin_restaurants__restaurant_id__slots_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotCapacityOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    restaurant_slot_api_v1_admin_restaurants__restaurant_id__slots__slot_start__put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+                slot_start: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SlotCapacityIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlotCapacityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rider_profile_api_v1_admin_riders__rider_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiderProfileIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderProfileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -3139,37 +3799,6 @@ export interface operations {
             };
         };
     };
-    claim_order_api_v1_orders__order_id__claim_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                order_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RiderOrder"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
     list_payments_api_v1_orders__order_id__payments_get: {
         parameters: {
             query?: never;
@@ -3223,37 +3852,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaymentOut"];
-                };
-            };
-            /** @description Validation Error */
-            422: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HTTPValidationError"];
-                };
-            };
-        };
-    };
-    release_order_api_v1_orders__order_id__release_post: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                order_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RiderOrder"];
                 };
             };
             /** @description Validation Error */
@@ -3606,6 +4204,40 @@ export interface operations {
             };
         };
     };
+    delivery_slots_api_v1_restaurants__restaurant_id__delivery_slots_get: {
+        parameters: {
+            query: {
+                lat: number;
+                lng: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeliverySlotOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_location_api_v1_restaurants__restaurant_id__location_put: {
         parameters: {
             query?: never;
@@ -3909,6 +4541,59 @@ export interface operations {
             };
         };
     };
+    give_back_api_v1_rider_batch_give_back_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderDay"];
+                };
+            };
+        };
+    };
+    rider_location_api_v1_rider_location_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeoPoint"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderProfileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     rider_day_api_v1_rider_me_get: {
         parameters: {
             query?: never;
@@ -3929,11 +4614,13 @@ export interface operations {
             };
         };
     };
-    rider_pool_api_v1_rider_pool_get: {
+    accept_offer_api_v1_rider_offers__assignment_id__accept_post: {
         parameters: {
             query?: never;
             header?: never;
-            path?: never;
+            path: {
+                assignment_id: string;
+            };
             cookie?: never;
         };
         requestBody?: never;
@@ -3944,7 +4631,84 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PoolOrder"][];
+                    "application/json": components["schemas"]["RiderDay"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_offer_api_v1_rider_offers__assignment_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RejectIn"] | null;
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderDay"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rider_status_api_v1_rider_status_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiderStatusIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderProfileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

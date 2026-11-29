@@ -1,21 +1,33 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { Suspense, useState, type FormEvent } from 'react'
+import { Suspense, useEffect, useState, type FormEvent } from 'react'
 import { Outlet } from 'react-router'
-import { api, ApiError, unwrap, type Schemas } from '../api/client'
-import { usePool, useRiderDay } from '../api/partner'
+import { api, unwrap, type Schemas } from '../api/client'
+import { useRiderDay } from '../api/partner'
 import { useAuth } from '../auth/AuthProvider'
 import { RequireRole } from '../auth/RequireRole'
 import { BottomNav, ErrorBox, Loading, type NavItem } from '../components/ui'
 import { rupees } from '../lib/money'
-import { ago, clock, useNow } from '../lib/time'
+import { clock, countdown, secondsLeft, useNow } from '../lib/time'
 import { ArtDefs, RegionStrip } from '../theme/Art'
 
-type Job = Schemas['RiderOrder']
+type Stop = Schemas['RiderStop']
+type Offer = Schemas['RiderOffer']
+type Point = { lat: number; lng: number }
 
 const NAV: NavItem[] = [
-  { to: '/rider', label: 'Deliveries', icon: 'M5 17a2 2 0 1 0 0 .01M19 17a2 2 0 1 0 0 .01M5 17h2l3-7h5l4 7M10 10l-2-4H5' },
-  { to: '/rider/earnings', label: 'Earnings', icon: 'M6 4h12M6 9h12M8 4c5 0 5 9 0 9l8 7' },
+  {
+    to: '/rider',
+    label: 'Deliveries',
+    icon: 'M5 17a2 2 0 1 0 0 .01M19 17a2 2 0 1 0 0 .01M5 17h2l3-7h5l4 7M10 10l-2-4H5',
+  },
+  {
+    to: '/rider/earnings',
+    label: 'Earnings',
+    icon: 'M6 4h12M6 9h12M8 4c5 0 5 9 0 9l8 7',
+  },
 ]
+// The server treats a rider it hasn't heard from in 20 minutes as offline.
+const HEARTBEAT_MS = 30_000
 
 export function RiderApp() {
   const { user, logout } = useAuth()
@@ -50,167 +62,293 @@ function mapsLink(lat: string | null | undefined, lng: string | null | undefined
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`
 }
 
+/** The phone's position, or null (no GPS, permission refused, or too slow).
+ * Without it the server assumes the rider is a couple of km from any restaurant. */
+function here(): Promise<Point | null> {
+  if (typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve(null)
+  return new Promise((resolve) =>
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => resolve(null),
+      { enableHighAccuracy: true, timeout: 8_000, maximumAge: 20_000 },
+    ),
+  )
+}
+
+/** While online, tell the server where we are every 30 s. That's also how it
+ * knows the app is still open: no heartbeat for 20 minutes counts as offline. */
+function useHeartbeat(online: boolean) {
+  useEffect(() => {
+    if (!online) return
+    const beat = async () => {
+      const at = await here()
+      if (at) await api.POST('/api/v1/rider/location', { body: at })
+    }
+    const t = setInterval(() => void beat(), HEARTBEAT_MS)
+    return () => clearInterval(t)
+  }, [online])
+}
+
 export function RiderHome() {
   const day = useRiderDay()
-  const pool = usePool(day.isSuccess && !day.data.active)
+  useHeartbeat(day.data?.online ?? false)
 
   if (day.isPending) return <Loading label="Checking your deliveries" />
   if (day.isError) return <ErrorBox error={day.error} onRetry={() => day.refetch()} />
-  if (day.data.active) return <ActiveDelivery job={day.data.active} />
-
+  const d = day.data
+  if (d.active.length > 0) return <ActiveBatch stops={d.active} />
+  if (!d.online) return <Offline />
   return (
     <main className="stack">
-      <h2 className="section-title">Orders near you</h2>
-      <p className="muted small">Accept one and ride to the restaurant while it's cooked. You see the customer's address after you accept.</p>
-      {pool.isPending ? (
-        <Loading label="Looking for orders" />
-      ) : pool.isError ? (
-        <ErrorBox error={pool.error} onRetry={() => pool.refetch()} />
-      ) : pool.data.length === 0 ? (
-        <p className="empty">No orders waiting right now. This list refreshes every 10 seconds.</p>
+      {d.offer ? (
+        <OfferCard offer={d.offer} />
       ) : (
-        <ul className="plain-list job-grid" aria-label="Orders waiting for a rider">
-          {pool.data.map((p) => (
-            <li key={p.id}>
-              <PoolCard order={p} />
-            </li>
-          ))}
-        </ul>
+        <section className="panel" aria-labelledby="waiting-title">
+          <div className="panel-body">
+            <h2 id="waiting-title" className="section-title">
+              You're online
+            </h2>
+            <p className="muted small">
+              When food near you is packed, it's offered to the nearest free rider. Two orders going the same way can come as one trip. This screen checks every
+              few seconds.
+            </p>
+          </div>
+        </section>
       )}
+      <OnlineSwitch online />
     </main>
   )
 }
 
-function PoolCard({ order: p }: { order: Schemas['PoolOrder'] }) {
+function OnlineSwitch({ online }: { online: boolean }) {
   const queryClient = useQueryClient()
-  const now = useNow(30_000)
-  const claim = useMutation({
-    mutationFn: async () => unwrap(await api.POST('/api/v1/orders/{order_id}/claim', { params: { path: { order_id: p.id } } })),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['rider'] }),
-    // Someone else was faster (409): refresh the list so the order disappears.
-    onError: (err) => {
-      if (err instanceof ApiError && err.status === 409) queryClient.invalidateQueries({ queryKey: ['rider', 'pool'] })
+  const change = useMutation({
+    mutationFn: async () => {
+      const location = online ? null : await here()
+      return unwrap(
+        await api.PUT('/api/v1/rider/status', {
+          body: { online: !online, location },
+        }),
+      )
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['rider'] }),
   })
   return (
-    <article className="job-card" aria-labelledby={`p-${p.id}`}>
+    <>
+      {change.isError && <ErrorBox error={change.error} />}
+      <button type="button" className={online ? 'link-btn small' : 'btn big'} onClick={() => change.mutate()} disabled={change.isPending}>
+        {change.isPending ? (online ? 'Going offline…' : 'Going online…') : online ? 'Go offline' : 'Go online'}
+      </button>
+    </>
+  )
+}
+
+function Offline() {
+  return (
+    <main className="stack">
+      <section className="panel" aria-labelledby="offline-title">
+        <div className="panel-body">
+          <h2 id="offline-title" className="section-title">
+            You're offline
+          </h2>
+          <p className="muted small">Go online to get delivery offers. Your location is shared only while you're online, to offer you orders close by.</p>
+          <OnlineSwitch online={false} />
+        </div>
+      </section>
+    </main>
+  )
+}
+
+function OfferCard({ offer }: { offer: Offer }) {
+  const queryClient = useQueryClient()
+  const now = useNow(1_000)
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['rider'] })
+  const answer = useMutation({
+    mutationFn: async (yes: boolean) => {
+      const params = {
+        params: { path: { assignment_id: offer.assignment_id } },
+      }
+      return yes
+        ? unwrap(await api.POST('/api/v1/rider/offers/{assignment_id}/accept', params))
+        : unwrap(
+            await api.POST('/api/v1/rider/offers/{assignment_id}/reject', {
+              ...params,
+              body: { reason: null },
+            }),
+          )
+    },
+    onSuccess: refresh,
+    onError: refresh, // expired or taken: show the screen as it is now
+  })
+  const left = secondsLeft(offer.expires_at, now)
+  const two = offer.order_count > 1
+  return (
+    <article className="job-card" aria-labelledby="offer-title">
+      <p className="eyebrow">{two ? `New trip · ${offer.order_count} orders` : 'New order'}</p>
       <div className="row between nowrap">
-        <h3 id={`p-${p.id}`} className="dish-name">
-          {p.restaurant_name}
-        </h3>
-        <strong className="pay">{rupees(p.rider_pay)}</strong>
+        <h2 id="offer-title" className="dish-name">
+          {offer.restaurant_name}
+        </h2>
+        <strong className="pay">{rupees(offer.rider_pay)}</strong>
       </div>
-      <p className="muted small">{p.restaurant_address}</p>
+      <p className="muted small">{offer.restaurant_address}</p>
       <p className="small">
-        <span className={`status-chip ${p.status === 'READY' ? 'go' : ''}`}>{p.status === 'READY' ? 'Food ready' : 'Being cooked'}</span> {p.distance_km} km to the customer ·{' '}
-        {p.item_count} item{p.item_count === 1 ? '' : 's'} · {ago(p.created_at, now)}
+        {offer.item_count} item{offer.item_count === 1 ? '' : 's'} · {offer.total_distance_km} km to {two ? 'the customers' : 'the customer'} · deliver by{' '}
+        {clock(offer.deliver_by)}
       </p>
-      {claim.isError && <ErrorBox error={claim.error} />}
-      <button type="button" className="btn big" onClick={() => claim.mutate()} disabled={claim.isPending}>
-        {claim.isPending ? 'Accepting…' : `Accept · ${rupees(p.rider_pay)}`}
+      <p className="muted small">You see the address{two ? 'es' : ''} after you accept.</p>
+      {answer.isError && <ErrorBox error={answer.error} />}
+      <button type="button" className="btn big" onClick={() => answer.mutate(true)} disabled={answer.isPending || left <= 0}>
+        {left > 0 ? `Accept · ${countdown(offer.expires_at, now)}` : 'Offer expired'}
+      </button>
+      <button type="button" className="link-btn small" onClick={() => answer.mutate(false)} disabled={answer.isPending}>
+        Not this one
       </button>
     </article>
   )
 }
 
-function ActiveDelivery({ job }: { job: Job }) {
+function ActiveBatch({ stops }: { stops: Stop[] }) {
   const queryClient = useQueryClient()
   const refresh = () => queryClient.invalidateQueries({ queryKey: ['rider'] })
-  const [code, setCode] = useState('')
-  const pickedUp = job.status === 'OUT_FOR_DELIVERY'
+  const first = stops[0]
+  const toCollect = stops.filter((s) => s.status !== 'OUT_FOR_DELIVERY')
+  const pickedUp = toCollect.length === 0
+  const allReady = toCollect.every((s) => s.status === 'READY')
+  const next = stops.find((s) => s.status === 'OUT_FOR_DELIVERY')
 
-  const status = useMutation({
-    mutationFn: async (body: { status: 'OUT_FOR_DELIVERY' | 'DELIVERED'; delivery_code?: string }) =>
-      unwrap(await api.PATCH('/api/v1/orders/{order_id}/status', { params: { path: { order_id: job.id } }, body })),
-    onSuccess: () => {
-      setCode('')
-      refresh()
+  const pickUp = useMutation({
+    mutationFn: async () => {
+      // One tap for the whole bag: each order moves to OUT_FOR_DELIVERY.
+      for (const s of toCollect)
+        unwrap(
+          await api.PATCH('/api/v1/orders/{order_id}/status', {
+            params: { path: { order_id: s.id } },
+            body: { status: 'OUT_FOR_DELIVERY' },
+          }),
+        )
     },
+    onSuccess: refresh,
+    onError: refresh,
   })
-  const release = useMutation({
-    mutationFn: async () => unwrap(await api.POST('/api/v1/orders/{order_id}/release', { params: { path: { order_id: job.id } } })),
+  const giveBack = useMutation({
+    mutationFn: async () => unwrap(await api.POST('/api/v1/rider/batch/give-back')),
     onSuccess: refresh,
   })
-
-  function deliver(e: FormEvent) {
-    e.preventDefault()
-    status.mutate({ status: 'DELIVERED', delivery_code: code })
-  }
+  if (!first) return null
 
   return (
     <main className="stack">
       <ol className="steps" aria-label="Delivery progress">
         <li className={pickedUp ? 'done' : 'now'} aria-current={pickedUp ? undefined : 'step'}>
-          Pick up from {job.restaurant_name}
+          Pick up from {first.restaurant_name}
         </li>
-        <li className={pickedUp ? 'now' : ''} aria-current={pickedUp ? 'step' : undefined}>
-          Deliver to the customer
-        </li>
+        {stops.map((s) => (
+          <li key={s.id} className={s === next ? 'now' : ''} aria-current={s === next ? 'step' : undefined}>
+            {stops.length > 1 ? `Stop ${s.sequence}` : 'Deliver to the customer'}
+          </li>
+        ))}
       </ol>
 
       {!pickedUp ? (
         <section className="panel job-step" aria-labelledby="pickup-title">
           <div className="panel-body">
             <h2 id="pickup-title" className="section-title">
-              {job.restaurant_name}
+              {first.restaurant_name}
             </h2>
-            <p>{job.restaurant_address}</p>
-            <a className="btn ghost" href={mapsLink(job.restaurant_latitude, job.restaurant_longitude, job.restaurant_address)} target="_blank" rel="noopener noreferrer">
+            <p>{first.restaurant_address}</p>
+            <a
+              className="btn ghost"
+              href={mapsLink(first.restaurant_latitude, first.restaurant_longitude, first.restaurant_address)}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
               Directions to the restaurant
             </a>
             <p className="small">
-              {job.item_count} item{job.item_count === 1 ? '' : 's'} · you earn <strong>{rupees(job.rider_pay)}</strong>
+              {stops.length > 1 ? `${stops.length} orders · ` : ''}
+              {stops.reduce((n, s) => n + s.item_count, 0)} items · you earn <strong>{rupees(stops.reduce((n, s) => n + Number(s.rider_pay ?? 0), 0))}</strong>
             </p>
-            {job.status === 'READY' ? (
-              <p className="notice small">The food is packed and waiting.</p>
+            {allReady ? (
+              <p className="notice small">{stops.length > 1 ? 'Both orders are packed and waiting.' : 'The food is packed and waiting.'}</p>
             ) : (
-              <p className="muted small">The kitchen is still {job.status === 'ACCEPTED' ? 'starting' : 'cooking'}. You can pick up once it's marked ready.</p>
+              <p className="muted small">The kitchen is still finishing. You can pick up once it's marked ready.</p>
             )}
-            {status.isError && <ErrorBox error={status.error} />}
-            <button type="button" className="btn big" disabled={job.status !== 'READY' || status.isPending} onClick={() => status.mutate({ status: 'OUT_FOR_DELIVERY' })}>
-              I've picked it up
+            {pickUp.isError && <ErrorBox error={pickUp.error} />}
+            <button type="button" className="btn big" disabled={!allReady || pickUp.isPending} onClick={() => pickUp.mutate()}>
+              {stops.length > 1 ? "I've picked up both" : "I've picked it up"}
             </button>
-            <button type="button" className="link-btn small" onClick={() => release.mutate()} disabled={release.isPending}>
-              I can't take this order
+            <button type="button" className="link-btn small" onClick={() => giveBack.mutate()} disabled={giveBack.isPending}>
+              I can't do this delivery
             </button>
-            {release.isError && <ErrorBox error={release.error} />}
+            {giveBack.isError && <ErrorBox error={giveBack.error} />}
           </div>
         </section>
       ) : (
-        <section className="panel job-step" aria-labelledby="drop-title">
-          <div className="panel-body">
-            <h2 id="drop-title" className="section-title">
-              Deliver to
-            </h2>
-            <p>{job.delivery_address}</p>
-            <a className="btn ghost" href={mapsLink(job.delivery_latitude, job.delivery_longitude, job.delivery_address)} target="_blank" rel="noopener noreferrer">
-              Directions to the customer
-            </a>
-            <form className="form" onSubmit={deliver}>
-              <label htmlFor="delivery-code">Customer's 4-digit delivery code</label>
-              <input
-                id="delivery-code"
-                className="code-input"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9]{4}"
-                maxLength={4}
-                value={code}
-                onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
-                aria-describedby="code-hint"
-              />
-              <p id="code-hint" className="muted small">
-                Ask for it at the door, after you hand over the food. A wrong code is counted; 5 wrong codes lock the order.
-              </p>
-              {status.isError && <ErrorBox error={status.error} />}
-              <button type="submit" className="btn big" disabled={code.length !== 4 || status.isPending}>
-                {status.isPending ? 'Checking…' : 'Mark delivered'}
-              </button>
-            </form>
-          </div>
-        </section>
+        next && <DropOff key={next.id} stop={next} total={stops.length} onDone={refresh} />
       )}
     </main>
+  )
+}
+
+function DropOff({ stop, total, onDone }: { stop: Stop; total: number; onDone: () => void }) {
+  const [code, setCode] = useState('')
+  const status = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.PATCH('/api/v1/orders/{order_id}/status', {
+          params: { path: { order_id: stop.id } },
+          body: { status: 'DELIVERED', delivery_code: code },
+        }),
+      ),
+    onSuccess: () => {
+      setCode('')
+      onDone()
+    },
+  })
+  function deliver(e: FormEvent) {
+    e.preventDefault()
+    status.mutate()
+  }
+  return (
+    <section className="panel job-step" aria-labelledby="drop-title">
+      <div className="panel-body">
+        <h2 id="drop-title" className="section-title">
+          {total > 1 ? `Stop ${stop.sequence} of ${total}: deliver to` : 'Deliver to'}
+        </h2>
+        <p>{stop.delivery_address}</p>
+        {stop.deliver_by && <p className="muted small">Promised by {clock(stop.deliver_by)}</p>}
+        <a
+          className="btn ghost"
+          href={mapsLink(stop.delivery_latitude, stop.delivery_longitude, stop.delivery_address)}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Directions to the customer
+        </a>
+        <form className="form" onSubmit={deliver}>
+          <label htmlFor="delivery-code">Customer's 4-digit delivery code</label>
+          <input
+            id="delivery-code"
+            className="code-input"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            pattern="[0-9]{4}"
+            maxLength={4}
+            value={code}
+            onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+            aria-describedby="code-hint"
+          />
+          <p id="code-hint" className="muted small">
+            Ask for it at the door, after you hand over the food. A wrong code is counted; 5 wrong codes lock the order.
+          </p>
+          {status.isError && <ErrorBox error={status.error} />}
+          <button type="submit" className="btn big" disabled={code.length !== 4 || status.isPending}>
+            {status.isPending ? 'Checking…' : 'Mark delivered'}
+          </button>
+        </form>
+      </div>
+    </section>
   )
 }
 
@@ -227,7 +365,8 @@ export function EarningsPage() {
             {rupees(day.data.earnings_today)}
           </h2>
           <p className="muted">
-            {day.data.deliveries_today} deliver{day.data.deliveries_today === 1 ? 'y' : 'ies'}
+            {day.data.deliveries_today} deliver
+            {day.data.deliveries_today === 1 ? 'y' : 'ies'}
           </p>
         </div>
       </section>
