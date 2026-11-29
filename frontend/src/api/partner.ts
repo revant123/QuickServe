@@ -7,7 +7,8 @@
  * How fresh each needs to be is a business choice:
  * - the order board refetches every 10 s: a new order has 4 minutes to be
  *   accepted, so 10 s of delay is a few percent of that window;
- * - a rider's current delivery refetches every 5 s: the "food is ready" moment matters;
+ * - a rider's screen refetches every 5 s: an offer lasts 45 s (Phase 18), and
+ *   the "food is ready" moment matters;
  * - sales and menu counters refresh when the screen is opened or refocused.
  */
 import { useQuery } from '@tanstack/react-query'
@@ -112,14 +113,5 @@ export function useRiderDay() {
     queryKey: ['rider', 'me'],
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/rider/me', { signal })),
     refetchInterval: 5_000,
-  })
-}
-
-export function usePool(enabled: boolean) {
-  return useQuery({
-    queryKey: ['rider', 'pool'],
-    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/rider/pool', { signal })),
-    enabled,
-    refetchInterval: enabled ? 10_000 : false,
   })
 }

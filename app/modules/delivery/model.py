@@ -1,0 +1,226 @@
+"""Delivery slots, riders, batches and assignments (Phase 18).
+
+Five small tables, each with the rule the database must guarantee:
+
+  dispatch_config          ONE row (CHECK id = 1): every tunable number, editable by an admin
+  rider_profiles           one per rider: online?, where?, how many orders fit on the vehicle
+  restaurant_slot_capacity one per (restaurant, slot): orders the kitchen takes in that window;
+                           CHECK booked_orders <= max_orders makes overbooking impossible
+  delivery_batches         1-2 READY orders from one restaurant that travel together
+  delivery_batch_orders    which order is in which batch, in stop order; a partial UNIQUE
+                           index lets an order be in only ONE live batch
+  rider_assignments        a batch offered to / accepted by a rider; partial UNIQUE indexes:
+                           one live assignment per batch AND one per rider
+
+None of this is ever shown to customers. They see AVAILABLE or NOT AVAILABLE.
+"""
+
+import enum
+import uuid
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    DateTime,
+    Enum,
+    ForeignKey,
+    Index,
+    Integer,
+    Numeric,
+    SmallInteger,
+    String,
+    UniqueConstraint,
+    func,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.database.base import Base, Timestamps, UUIDPrimaryKey
+
+
+class DispatchConfig(Base):
+    """The operations team's dials. One row; the migration inserts the defaults."""
+
+    __tablename__ = "dispatch_config"
+
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, default=1)
+    # --- slots ---
+    slot_minutes: Mapped[int] = mapped_column(SmallInteger, default=30, server_default=text("30"))
+    # Minutes after midnight (business time zone) of the first slot's start and the last slot's end.
+    # Default: all day. Each restaurant's own open/closed switch still decides
+    # whether it takes orders; these bound the platform's delivery hours.
+    service_start_minute: Mapped[int] = mapped_column(SmallInteger, default=0, server_default=text("0"))
+    service_end_minute: Mapped[int] = mapped_column(SmallInteger, default=1440, server_default=text("1440"))
+    # How far ahead customers may book: 6 hours of slots.
+    booking_horizon_minutes: Mapped[int] = mapped_column(SmallInteger, default=360, server_default=text("360"))
+    # --- factor 1: riders ---
+    enforce_rider_capacity: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    rider_speed_kmph: Mapped[Decimal] = mapped_column(Numeric(4, 1), default=Decimal("20"), server_default=text("20"))
+    handover_minutes: Mapped[int] = mapped_column(SmallInteger, default=3, server_default=text("3"))
+    # A rider whose app hasn't reported for this long counts as offline.
+    rider_stale_minutes: Mapped[int] = mapped_column(SmallInteger, default=20, server_default=text("20"))
+    # Where an online rider with no known location is assumed to be: this far from any restaurant.
+    assumed_rider_distance_km: Mapped[Decimal] = mapped_column(
+        Numeric(4, 2), default=Decimal("2"), server_default=text("2")
+    )
+    offer_timeout_seconds: Mapped[int] = mapped_column(SmallInteger, default=45, server_default=text("45"))
+    # --- factor 2: batching ---
+    max_batch_orders: Mapped[int] = mapped_column(SmallInteger, default=2, server_default=text("2"))
+    batch_radius_km: Mapped[Decimal] = mapped_column(Numeric(4, 2), default=Decimal("1.5"), server_default=text("1.5"))
+    max_extra_minutes: Mapped[int] = mapped_column(SmallInteger, default=8, server_default=text("8"))
+    max_route_minutes: Mapped[int] = mapped_column(SmallInteger, default=45, server_default=text("45"))
+    batching_window_seconds: Mapped[int] = mapped_column(SmallInteger, default=75, server_default=text("75"))
+    # --- factor 3: kitchens ---
+    default_kitchen_capacity: Mapped[int] = mapped_column(SmallInteger, default=10, server_default=text("10"))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (
+        CheckConstraint("id = 1", name="single_row"),
+        CheckConstraint("slot_minutes IN (15, 20, 30, 60)", name="slot_minutes_allowed"),
+        CheckConstraint(
+            "0 <= service_start_minute AND service_start_minute < service_end_minute AND service_end_minute <= 1440",
+            name="service_hours_sane",
+        ),
+        CheckConstraint("max_batch_orders BETWEEN 1 AND 4", name="batch_size_sane"),
+        CheckConstraint("default_kitchen_capacity >= 0", name="kitchen_capacity_non_negative"),
+        CheckConstraint("rider_speed_kmph > 0", name="speed_positive"),
+    )
+
+
+class Vehicle(str, enum.Enum):
+    BICYCLE = "BICYCLE"
+    BIKE = "BIKE"  # motorcycle / scooter
+
+
+class RiderProfile(Base):
+    __tablename__ = "rider_profiles"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    is_online: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    vehicle: Mapped[Vehicle] = mapped_column(Enum(Vehicle, name="rider_vehicle"), default=Vehicle.BIKE)
+    # How many orders fit on this vehicle at once (the delivery bag). An admin sets it.
+    max_orders: Mapped[int] = mapped_column(SmallInteger, default=2, server_default=text("2"))
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    # The rider app's last heartbeat (location or going online). Older than
+    # rider_stale_minutes = offline, whatever is_online says (the app was killed).
+    last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (
+        CheckConstraint("max_orders BETWEEN 1 AND 4", name="max_orders_sane"),
+        Index("ix_rider_profiles_online", "last_seen_at", postgresql_where=text("is_online")),
+    )
+
+
+class RestaurantSlotCapacity(UUIDPrimaryKey, Timestamps, Base):
+    """How many orders one kitchen takes for one delivery window. Created the
+    first time someone books the slot (or an admin sets it), from the
+    restaurant's default; an admin can change max_orders or close the slot."""
+
+    __tablename__ = "restaurant_slot_capacity"
+
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("restaurants.id", ondelete="CASCADE"))
+    slot_start: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    max_orders: Mapped[int] = mapped_column(Integer)
+    booked_orders: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    is_closed: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    # True once an admin set max_orders for this one slot. Changing the
+    # restaurant's default then leaves this slot alone.
+    is_override: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+
+    __table_args__ = (
+        UniqueConstraint("restaurant_id", "slot_start", name="uq_restaurant_slot_capacity_restaurant_slot"),
+        CheckConstraint("booked_orders >= 0", name="booked_non_negative"),
+        # The guarantee: whatever the code does, a kitchen is never booked past its limit.
+        CheckConstraint("booked_orders <= max_orders", name="never_overbooked"),
+    )
+
+
+class BatchStatus(str, enum.Enum):
+    PENDING = "PENDING"  # finalized, waiting for a rider to accept
+    ASSIGNED = "ASSIGNED"  # a rider accepted it
+    COMPLETED = "COMPLETED"  # every order delivered
+    CANCELLED = "CANCELLED"
+
+
+class DeliveryBatch(UUIDPrimaryKey, Timestamps, Base):
+    __tablename__ = "delivery_batches"
+
+    restaurant_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("restaurants.id"), index=True)
+    status: Mapped[BatchStatus] = mapped_column(Enum(BatchStatus, name="batch_status"), default=BatchStatus.PENDING)
+    # The plan the batch was built with (minutes from pickup), for ops dashboards.
+    route_minutes: Mapped[Decimal] = mapped_column(Numeric(6, 1))
+    extra_minutes: Mapped[Decimal] = mapped_column(Numeric(6, 1), default=Decimal("0"))
+    # The earliest promise in the batch: offers go out by this, most urgent first.
+    deliver_by: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (Index("ix_delivery_batches_pending", "deliver_by", postgresql_where=text("status = 'PENDING'")),)
+
+
+class DeliveryBatchOrder(UUIDPrimaryKey, Base):
+    __tablename__ = "delivery_batch_orders"
+
+    batch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("delivery_batches.id", ondelete="CASCADE"))
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id"))
+    sequence: Mapped[int] = mapped_column(SmallInteger)  # 1 = first drop
+    eta_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # planned arrival at the door
+    # Set if the order leaves the batch (the batch is cancelled). NULL = live membership.
+    released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        UniqueConstraint("batch_id", "sequence", name="uq_delivery_batch_orders_batch_sequence"),
+        # One order, one live batch: two dispatchers can't both put it in a batch.
+        Index(
+            "uq_delivery_batch_orders_one_live_batch",
+            "order_id",
+            unique=True,
+            postgresql_where=text("released_at IS NULL"),
+        ),
+    )
+
+
+class AssignmentStatus(str, enum.Enum):
+    OFFERED = "OFFERED"
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"
+    EXPIRED = "EXPIRED"  # no answer within offer_timeout_seconds
+    COMPLETED = "COMPLETED"
+    CANCELLED = "CANCELLED"  # the rider gave it back before pickup
+
+
+LIVE_ASSIGNMENT = "status IN ('OFFERED', 'ACCEPTED')"
+
+
+class RiderAssignment(UUIDPrimaryKey, Base):
+    __tablename__ = "rider_assignments"
+
+    rider_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    batch_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("delivery_batches.id", ondelete="CASCADE"))
+    status: Mapped[AssignmentStatus] = mapped_column(
+        Enum(AssignmentStatus, name="assignment_status"), default=AssignmentStatus.OFFERED
+    )
+    offered_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    responded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str | None] = mapped_column(String(200))
+
+    __table_args__ = (
+        # One live assignment per batch: a batch is never with two riders.
+        Index(
+            "uq_rider_assignments_one_live_per_batch", "batch_id", unique=True, postgresql_where=text(LIVE_ASSIGNMENT)
+        ),
+        # One live assignment per rider: a rider gets the next batch after this one.
+        Index(
+            "uq_rider_assignments_one_live_per_rider", "rider_id", unique=True, postgresql_where=text(LIVE_ASSIGNMENT)
+        ),
+        Index("ix_rider_assignments_batch", "batch_id"),
+    )

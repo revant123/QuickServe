@@ -14,8 +14,13 @@ import { RegionStrip } from '../theme/Art'
 import { LineBadges } from './CartPage'
 
 const ADDRESS_KEY = 'qs.address'
+// The server's wording (Phase 18). The same sentence whatever the reason: the
+// customer is never told whether riders or the kitchen ran out.
+export const SLOT_GONE = 'This delivery slot is currently unavailable. Please select another delivery slot.'
 
-function orderBody(cart: CartState, place: Place, address: string, coupon: string): Schemas['OrderCreate'] {
+type Slot = Schemas['DeliverySlotOut']
+
+function orderBody(cart: CartState, place: Place, address: string, coupon: string, slot: string | null): Schemas['OrderCreate'] {
   return {
     restaurant_id: cart.restaurant!.id,
     delivery_address: address.trim(),
@@ -23,7 +28,48 @@ function orderBody(cart: CartState, place: Place, address: string, coupon: strin
     // The quantities come from the server's cart; the prices never come from here at all.
     items: cart.lines.filter(orderable).map((l) => ({ menu_item_id: l.menuItemId, quantity: l.qty })),
     coupon_code: coupon.trim() || null,
+    // null = as soon as possible
+    delivery_slot_start: slot,
   }
+}
+
+/** The slot the customer means: a chosen start time, or the ASAP slot (null). */
+function chosenSlot(slots: Slot[] | undefined, start: string | null): Slot | undefined {
+  return start === null ? slots?.find((s) => s.asap) : slots?.find((s) => s.start === start)
+}
+
+/**
+ * Delivery time: each window is just AVAILABLE or NOT AVAILABLE. No counts,
+ * no reasons (the server doesn't send any). Unavailable windows are shown,
+ * greyed out and disabled, so the customer sees the day's shape.
+ */
+export function SlotPicker({ slots, value, onChange }: { slots: Slot[]; value: string | null; onChange: (start: string | null) => void }) {
+  return (
+    <fieldset className="slot-picker">
+      <legend className="section-title">Delivery time</legend>
+      <div className="slot-grid">
+        {slots.map((s) => {
+          const key = s.asap ? 'asap' : s.start
+          const checked = s.asap ? value === null : value === s.start
+          return (
+            <label key={key} className={`slot${s.available ? '' : ' unavailable'}${checked ? ' chosen' : ''}`}>
+              <input
+                type="radio"
+                name="delivery-slot"
+                value={key}
+                checked={checked}
+                disabled={!s.available}
+                onChange={() => onChange(s.asap ? null : s.start)}
+              />
+              <span className="slot-time">{s.asap ? 'As soon as possible' : s.label}</span>
+              {s.asap && <span className="slot-sub">by {s.label.split(' - ')[1]}</span>}
+              <span className="slot-status">{s.available ? 'Available' : 'Not available'}</span>
+            </label>
+          )
+        })}
+      </div>
+    </fieldset>
+  )
 }
 
 /**
@@ -111,6 +157,13 @@ export function OrderSummary({ cart, onRemove }: { cart: CartState; onRemove: (m
   )
 }
 
+/** Thrown before ordering when the fresh slot list says the chosen one has gone. */
+class SlotGone extends Error {
+  constructor() {
+    super(SLOT_GONE)
+  }
+}
+
 export function CheckoutPage() {
   const { cart, dispatch, loading, revalidate, error, mode } = useCart()
   const { place } = useLocationPlace()
@@ -118,6 +171,8 @@ export function CheckoutPage() {
   const [couponText, setCouponText] = useState('')
   const [coupon, setCoupon] = useState('')
   const [priceNotice, setPriceNotice] = useState<string | null>(null)
+  const [slotStart, setSlotStart] = useState<string | null>(null) // null: as soon as possible
+  const [slotNotice, setSlotNotice] = useState(false)
   const [checked, setChecked] = useState(false)
   const coupons = useCoupons(cart.restaurant?.id)
   const navigate = useNavigate()
@@ -143,11 +198,37 @@ export function CheckoutPage() {
 
   const canCheckout = cart.server?.canCheckout ?? false
 
+  // Delivery windows for this restaurant and pin. Refreshed every 30 s while
+  // the page is open, and once more right before the order is placed.
+  const slots = useQuery({
+    queryKey: ['slots', cart.restaurant?.id, place.lat, place.lng],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/restaurants/{restaurant_id}/delivery-slots', {
+          params: {
+            path: { restaurant_id: cart.restaurant!.id },
+            query: { lat: place.lat, lng: place.lng },
+          },
+          signal,
+        }),
+      ),
+    enabled: ready && !!cart.restaurant && cart.lines.length > 0,
+    refetchInterval: 30_000,
+    retry: false,
+  })
+  const slot = chosenSlot(slots.data, slotStart)
+  const slotOk = slot?.available === true
+
   // The bill comes from the server: POST /orders/quote prices the cart right
   // now (fees, surge, GST, coupon), and reserves nothing.
   const quote = useQuery({
-    queryKey: ['quote', cart.restaurant?.id, cart.lines.map((l) => [l.menuItemId, l.qty]), coupon, place.lat, place.lng],
-    queryFn: async () => unwrap(await api.POST('/api/v1/orders/quote', { body: orderBody(cart, place, address || 'quote', coupon) })),
+    queryKey: ['quote', cart.restaurant?.id, cart.lines.map((l) => [l.menuItemId, l.qty]), coupon, place.lat, place.lng, slotStart],
+    queryFn: async () =>
+      unwrap(
+        await api.POST('/api/v1/orders/quote', {
+          body: orderBody(cart, place, address || 'quote', coupon, slotStart),
+        }),
+      ),
     enabled: ready && canCheckout && cart.lines.length > 0,
     staleTime: 30_000,
     retry: false,
@@ -155,10 +236,18 @@ export function CheckoutPage() {
 
   const placeOrder = useMutation({
     mutationFn: async () => {
+      // Check the slot once more, right now: it may have filled up while the
+      // customer was typing the address. (The order itself is checked again on
+      // the server; this just saves a round trip in the common case.)
+      const fresh = await slots.refetch()
+      if (!chosenSlot(fresh.data, slotStart)?.available) throw new SlotGone()
       // A coupon the quote refused (say WELCOME50 on a second order) isn't in
       // the quoted total, so it isn't sent either: the order matches the bill shown.
       const usable = quote.data!.coupon_error ? '' : coupon
-      const body = { ...orderBody(cart, place, address, usable), expected_total: quote.data!.grand_total }
+      const body = {
+        ...orderBody(cart, place, address, usable, slotStart),
+        expected_total: quote.data!.grand_total,
+      }
       return unwrap(await api.POST('/api/v1/orders', { body }))
     },
     onSuccess: (order) => {
@@ -170,6 +259,11 @@ export function CheckoutPage() {
       navigate(`/orders/${order.id}`, { replace: true })
     },
     onError: (e) => {
+      if (e instanceof SlotGone || (e instanceof ApiError && e.status === 409 && (e.body as { slot_unavailable?: boolean } | undefined)?.slot_unavailable)) {
+        setSlotNotice(true)
+        void queryClient.invalidateQueries({ queryKey: ['slots'] })
+        return
+      }
       if (!(e instanceof ApiError) || e.status !== 409) return
       const newTotal = (e.body as { new_grand_total?: string } | undefined)?.new_grand_total
       if (newTotal) {
@@ -201,7 +295,10 @@ export function CheckoutPage() {
     )
   }
 
-  const canOrder = canCheckout && quote.isSuccess && address.trim().length >= 5 && !placeOrder.isPending
+  const canOrder = canCheckout && quote.isSuccess && slotOk && address.trim().length >= 5 && !placeOrder.isPending
+  const noSlots = slots.isSuccess && !slots.data.some((s) => s.available)
+  // Shown when the chosen slot went while the page was open, or the order was refused for it.
+  const showSlotGone = slotNotice || (slots.isSuccess && !!slot && !slot.available) || quote.data?.slot_available === false
 
   return (
     <div className="page cart checkout">
@@ -239,6 +336,34 @@ export function CheckoutPage() {
           </section>
 
           <section className="panel">
+            <div className="panel-body">
+              {slots.isPending && <Loading label="Finding delivery times" />}
+              {slots.isError && <ErrorBox error={slots.error} onRetry={() => slots.refetch()} />}
+              {slots.isSuccess && slots.data.length > 0 && (
+                <SlotPicker
+                  slots={slots.data}
+                  value={slotStart}
+                  onChange={(start) => {
+                    setSlotStart(start)
+                    setSlotNotice(false)
+                  }}
+                />
+              )}
+              {slots.isSuccess && (noSlots || slots.data.length === 0) ? (
+                <p className="notice" role="alert">
+                  No delivery times are available right now. Please try again in a little while.
+                </p>
+              ) : (
+                showSlotGone && (
+                  <p className="notice" role="alert">
+                    {SLOT_GONE}
+                  </p>
+                )
+              )}
+            </div>
+          </section>
+
+          <section className="panel">
             <form
               className="panel-body"
               onSubmit={(e) => {
@@ -250,7 +375,14 @@ export function CheckoutPage() {
                 Coupon
               </label>
               <div className="row nowrap">
-                <input id="coupon" value={couponText} onChange={(e) => setCouponText(e.target.value)} placeholder="WELCOME50" maxLength={30} autoCapitalize="characters" />
+                <input
+                  id="coupon"
+                  value={couponText}
+                  onChange={(e) => setCouponText(e.target.value)}
+                  placeholder="WELCOME50"
+                  maxLength={30}
+                  autoCapitalize="characters"
+                />
                 <button type="submit" className="btn ghost">
                   Apply
                 </button>
@@ -330,7 +462,7 @@ export function CheckoutPage() {
                   {priceNotice}
                 </p>
               )}
-              {placeOrder.isError && !(placeOrder.error instanceof ApiError && placeOrder.error.status === 409 && priceNotice) && (
+              {placeOrder.isError && !showSlotGone && !(placeOrder.error instanceof ApiError && placeOrder.error.status === 409 && priceNotice) && (
                 <ErrorBox error={placeOrder.error} />
               )}
             </div>
@@ -352,9 +484,11 @@ export function CheckoutPage() {
               ? 'Fix your cart to order'
               : address.trim().length < 5
                 ? 'Add your address to order'
-                : placeOrder.isPending
-                  ? 'Placing your order…'
-                  : 'Place order'}
+                : !slotOk
+                  ? 'Choose a delivery time'
+                  : placeOrder.isPending
+                    ? 'Placing your order…'
+                    : 'Place order'}
           </span>
           <span className="cart-bar-cta">{quote.data && canCheckout ? rupees(quote.data.grand_total) : ''}</span>
         </button>

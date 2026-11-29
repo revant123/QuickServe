@@ -1,4 +1,4 @@
-"""Phase 14: riders claiming orders, delivery codes, the restaurant's order board and sales."""
+"""Phase 14: delivery codes, the restaurant's order board and sales. (Riders: test_delivery.py.)"""
 
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -7,24 +7,22 @@ from decimal import Decimal as D
 from zoneinfo import ZoneInfo
 
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import text
 
-from app.core.exceptions import Conflict, InvalidTransition, NotFound, WrongDeliveryCode
-from app.database.session import SessionLocal
+from app.core.exceptions import Conflict, NotFound, WrongDeliveryCode
 from app.modules.coupons import service as coupons
 from app.modules.coupons.schema import CouponCreate
-from app.modules.notifications.templates import messages_for
-from app.modules.orders import dispatch, kitchen
+from app.modules.delivery import riders
+from app.modules.orders import kitchen
 from app.modules.orders.model import Order
 from app.modules.orders.model import OrderStatus as S
-from app.modules.orders.service import cancel, change_status, get_order, new_delivery_code, place_order, run_timeouts
-from app.modules.outbox.model import OutboxEvent
+from app.modules.orders.service import change_status, new_delivery_code, place_order, run_timeouts
 from app.modules.payments.schema import SimulatedOutcome
 from app.modules.payments.service import pay
 from app.modules.pricing.calculator import CouponKind
 from app.modules.restaurants import service as restaurants
 from app.modules.users.model import Role
-from tests.helpers import order_payload, rider_steps
+from tests.helpers import give_to, order_payload, rider_steps
 from tests.test_orm_behaviour import count_queries
 
 IST = ZoneInfo("Asia/Kolkata")
@@ -68,128 +66,7 @@ def _run_concurrently(n, fn):
         return list(pool.map(worker, range(n)))
 
 
-# ----- the pool -----
-
-
-def test_the_pool_lists_accepted_unclaimed_orders_readiest_first_without_the_address(db, paid, accepted, rider):
-    paid()  # PAID: the restaurant hasn't accepted it, so no rider should ride over yet
-    cooking = accepted(until=S.PREPARING)
-    waiting = accepted(until=S.ACCEPTED)
-    packed = accepted(until=S.READY)
-
-    pool = dispatch.pool(db)
-    assert [p.id for p in pool] == [packed.id, cooking.id, waiting.id]
-    assert "delivery_address" not in pool[0].model_dump()
-    # 20 + 6 per km, whole rupees
-    assert pool[0].rider_pay == (D("20") + D("6") * packed.distance_km).quantize(D("1"))
-    assert pool[0].item_count == 1
-
-    with pytest.raises(NotFound):
-        get_order(db, packed.id, rider)  # not theirs (yet): the order "doesn't exist"
-
-
-def test_claiming_gives_the_order_to_one_rider(db, accepted, make_user, customer):
-    order = accepted()
-    first, second = make_user(Role.RIDER), make_user(Role.RIDER)
-
-    claimed = dispatch.claim(db, order.id, first)
-    assert claimed.rider_id == first.id and claimed.rider_pay is not None
-    assert get_order(db, order.id, first).id == order.id
-    assert dispatch.pool(db) == []
-
-    with pytest.raises(Conflict, match="Another delivery partner"):
-        dispatch.claim(db, order.id, second)
-    with pytest.raises(NotFound):
-        change_status(db, order.id, S.OUT_FOR_DELIVERY, second)
-
-    event = db.execute(select(OutboxEvent).where(OutboxEvent.event_type == "order.rider_assigned")).scalar_one()
-    [message] = messages_for(event.event_type, event.payload)
-    assert message.user_id == str(customer.id) and message.title == f"{first.name.split()[0]} will deliver your order"
-
-
-def test_unpaid_or_finished_orders_cant_be_claimed(db, restaurant, customer, make_item, rider, paid):
-    unpaid = place_order(db, order_payload(restaurant, (make_item(stock=5), 1)), customer)
-    with pytest.raises(NotFound):
-        dispatch.claim(db, unpaid.id, rider)
-    with pytest.raises(NotFound):
-        dispatch.claim(db, paid().id, rider)  # paid, but not accepted
-
-
-def test_ten_riders_tap_accept_at_once_and_one_gets_it(db, accepted, make_user):
-    order = accepted(until=S.READY)
-    riders = [make_user(Role.RIDER) for _ in range(10)]
-
-    def try_claim(i):
-        session = SessionLocal()
-        try:
-            dispatch.claim(session, order.id, riders[i])
-            return "ok"
-        except Conflict:
-            return "taken"
-        finally:
-            session.close()
-
-    results = _run_concurrently(10, try_claim)
-    assert results.count("ok") == 1 and results.count("taken") == 9
-    db.expire_all()
-    assert db.get(Order, order.id).rider_id in {r.id for r in riders}
-
-
-def test_a_rider_has_one_delivery_at_a_time(db, accepted, rider):
-    first, second = accepted(until=S.READY), accepted()
-    dispatch.claim(db, first.id, rider)
-    with pytest.raises(Conflict, match="Finish your current delivery"):
-        dispatch.claim(db, second.id, rider)
-
-    rider_steps_after_claim(db, first.id, rider)
-    dispatch.claim(db, second.id, rider)  # delivered: free again
-
-
-def test_one_rider_double_claiming_on_two_phones_is_stopped_by_the_database(db, accepted, rider):
-    """Both claims pass the WHERE clause (each order is free). Only the partial
-    unique index notices that both rows would be the same rider's active order."""
-    orders = [accepted(), accepted()]
-
-    def try_claim(i):
-        session = SessionLocal()
-        try:
-            dispatch.claim(session, orders[i].id, rider)
-            return "ok"
-        except Conflict:
-            return "refused"
-        finally:
-            session.close()
-
-    assert sorted(_run_concurrently(2, try_claim)) == ["ok", "refused"]
-    db.expire_all()
-    mine = db.execute(select(Order).where(Order.rider_id == rider.id)).scalars().all()
-    assert len(mine) == 1
-
-
-def test_a_cancelled_order_frees_its_rider(db, accepted, rider, admin):
-    first, second = accepted(until=S.PREPARING), accepted()
-    dispatch.claim(db, first.id, rider)
-    cancel(db, first.id, admin, "Kitchen fire")
-    dispatch.claim(db, second.id, rider)  # CANCELLED is outside the unique index's WHERE
-
-
-def test_release_puts_the_order_back_until_pickup(db, accepted, rider):
-    order = accepted(until=S.READY)
-    dispatch.claim(db, order.id, rider)
-    released = dispatch.release(db, order.id, rider)
-    assert released.rider_id is None and released.rider_pay is None
-    assert [p.id for p in dispatch.pool(db)] == [order.id]
-
-    dispatch.claim(db, order.id, rider)
-    change_status(db, order.id, S.OUT_FOR_DELIVERY, rider)
-    with pytest.raises(InvalidTransition):
-        dispatch.release(db, order.id, rider)
-
-
-def rider_steps_after_claim(db, order_id, rider):
-    change_status(db, order_id, S.OUT_FOR_DELIVERY, rider)
-    code = db.get(Order, order_id, populate_existing=True).delivery_code
-    change_status(db, order_id, S.DELIVERED, rider, delivery_code=code)
+# Riders: offers, accepting, batches and their concurrency are in test_delivery.py (Phase 18).
 
 
 # ----- the delivery code -----
@@ -203,7 +80,7 @@ def test_codes_are_four_random_digits():
 
 def test_the_rider_needs_the_customers_code_and_wrong_tries_are_counted(db, accepted, rider):
     order = accepted(until=S.READY)
-    dispatch.claim(db, order.id, rider)
+    give_to(db, order.id, rider)
     change_status(db, order.id, S.OUT_FOR_DELIVERY, rider)
     wrong = "0000" if order.delivery_code != "0000" else "1111"
 
@@ -223,7 +100,7 @@ def test_the_rider_needs_the_customers_code_and_wrong_tries_are_counted(db, acce
 
 def test_five_wrong_codes_lock_the_order(db, accepted, rider):
     order = accepted(until=S.READY)
-    dispatch.claim(db, order.id, rider)
+    give_to(db, order.id, rider)
     change_status(db, order.id, S.OUT_FOR_DELIVERY, rider)
     wrong = "0000" if order.delivery_code != "0000" else "1111"
     for _ in range(4):
@@ -239,7 +116,7 @@ def test_orders_from_before_phase_14_need_no_code(db, accepted, rider):
     order = accepted(until=S.READY)
     db.execute(text("UPDATE orders SET delivery_code = NULL WHERE id = :id"), {"id": order.id})
     db.commit()
-    dispatch.claim(db, order.id, rider)
+    give_to(db, order.id, rider)
     change_status(db, order.id, S.OUT_FOR_DELIVERY, rider)
     change_status(db, order.id, S.DELIVERED, rider)
 
@@ -248,11 +125,11 @@ def test_the_riders_day(db, accepted, rider):
     for _ in range(2):
         order = accepted(until=S.READY)
         rider_steps(db, order.id, rider)
-    current = accepted()
-    dispatch.claim(db, current.id, rider)
+    current = accepted(until=S.READY)
+    give_to(db, current.id, rider)
 
-    day = dispatch.my_day(db, rider)
-    assert day.active.id == current.id and day.active.delivery_address
+    day = riders.my_day(db, rider)
+    assert [stop.id for stop in day.active] == [current.id] and day.active[0].delivery_address
     assert day.deliveries_today == 2
     assert day.earnings_today == sum(o.rider_pay for o in day.delivered_today)
 
@@ -383,15 +260,18 @@ def test_partner_and_rider_endpoints(client, db, restaurant, owner, customer, ri
     closed = client.put(f"/api/v1/restaurants/{restaurant.id}/open", json={"is_open": False}, headers=owner_h)
     assert closed.json()["is_open"] is False
 
-    assert client.get("/api/v1/rider/pool", headers=cust_h).status_code == 403
-    claimed = client.post(f"/api/v1/orders/{order.id}/claim", headers=rider_h)
-    assert claimed.status_code == 200 and claimed.json()["delivery_address"]
-    assert client.post(f"/api/v1/orders/{order.id}/claim", headers=rider_h).status_code == 409
+    assert client.get("/api/v1/rider/me", headers=cust_h).status_code == 403
+    online = {"online": True, "location": {"lat": 30.7398, "lng": 76.7827}}
+    assert client.put("/api/v1/rider/status", json=online, headers=rider_h).json()["is_online"] is True
+    offer = client.get("/api/v1/rider/me", headers=rider_h).json()["offer"]
+    accepted_ = client.post(f"/api/v1/rider/offers/{offer['assignment_id']}/accept", headers=rider_h)
+    assert accepted_.status_code == 200 and accepted_.json()["active"][0]["delivery_address"]
+    again = client.post(f"/api/v1/rider/offers/{offer['assignment_id']}/accept", headers=rider_h)
+    assert again.status_code == 409
     assert client.get(f"/api/v1/orders/{order.id}", headers=owner_h).json()["delivery_code"] is None
-    assert client.get("/api/v1/rider/me", headers=rider_h).json()["active"]["id"] == str(order.id)
     bad = client.patch(
         f"/api/v1/orders/{order.id}/status", json={"status": "DELIVERED", "delivery_code": "12"}, headers=rider_h
     )
     assert bad.status_code == 422  # not 4 digits: refused before it counts as a try
-    released = client.post(f"/api/v1/orders/{order.id}/release", headers=rider_h)
-    assert released.status_code == 200 and released.json()["rider_pay"] is None
+    given_back = client.post("/api/v1/rider/batch/give-back", headers=rider_h)
+    assert given_back.status_code == 200 and given_back.json()["active"] == []

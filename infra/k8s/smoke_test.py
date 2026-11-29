@@ -38,9 +38,9 @@ def get(path, token=None, timeout=3):
         return resp.status, json.loads(resp.read() or b"null")
 
 
-def post(path, body, token, headers=None):
+def post(path, body, token, headers=None, method="POST"):
     req = urllib.request.Request(
-        BASE + path, data=json.dumps(body).encode() if body is not None else b"", method="POST"
+        BASE + path, data=json.dumps(body).encode() if body is not None else b"", method=method
     )
     req.add_header("Authorization", f"Bearer {token}")
     req.add_header("Content-Type", "application/json")
@@ -61,6 +61,13 @@ def order_and_notification(token):
             break
     else:
         raise AssertionError("no dish available to order")
+    # No order is accepted without a rider who can deliver it: the demo rider
+    # goes online, waiting at the restaurant.
+    form = urllib.parse.urlencode({"username": "rider@quickserve.dev", "password": "rider-pass-123"}).encode()
+    with urllib.request.urlopen(BASE + "/api/v1/auth/login", data=form, timeout=5) as resp:
+        rider = json.loads(resp.read())["access_token"]
+    here = {"lat": float(r["latitude"]), "lng": float(r["longitude"])}
+    post("/api/v1/rider/status", {"online": True, "location": here}, rider, method="PUT")
     body = {
         "restaurant_id": r["id"],
         "delivery_address": "Smoke test",

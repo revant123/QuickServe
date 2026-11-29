@@ -7,7 +7,7 @@ import { ErrorBox, Loading } from '../components/ui'
 import { rupees } from '../lib/money'
 import { STATUS_LABEL } from '../lib/status'
 import { DESKTOP, useMediaQuery } from '../lib/media'
-import { ago, countdown, secondsLeft, useNow } from '../lib/time'
+import { ago, clock, countdown, secondsLeft, useNow } from '../lib/time'
 import { useCurrentRestaurant } from './PartnerApp'
 
 type Ticket = Schemas['KitchenOrder']
@@ -180,6 +180,12 @@ function TicketCard({ ticket: o, now, onReject }: { ticket: Ticket; now: number;
         </span>
         <span className="status-chip">{STATUS_LABEL[o.status]}</span>
       </header>
+      {/* Phase 18: a booked later slot. Time the cooking so it's hot at the door. */}
+      {!o.is_asap && o.slot_start && o.slot_end && (
+        <p className="slot-tag small">
+          Scheduled: deliver {clock(o.slot_start)} – {clock(o.slot_end)}
+        </p>
+      )}
       <ul className="ticket-items">
         {o.items.map((it) => (
           <li key={it.name}>
