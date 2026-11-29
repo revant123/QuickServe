@@ -1,0 +1,438 @@
+"""Dispatch: READY orders -> batches -> offered to riders -> accepted.
+
+Batches are FINAL before any rider sees them. The order of work in one pass:
+
+  1. expire offers nobody answered in time
+  2. batch READY orders that have no batch yet (greedy insertion, planning.py).
+     A batch is finalized when it's full, when its oldest order has waited the
+     batching window (60-90 s), or when waiting any longer would break a
+     delivery promise. Otherwise its orders wait for a partner, never longer.
+  3. offer each waiting batch, most urgent first, to the nearest free online
+     rider whose bag fits it and who hasn't already turned it down
+
+The pass runs in the worker every few seconds, and right after an order
+becomes READY or a rider rejects / comes online.
+
+Who can't collide, and why:
+  - two dispatchers: pg_try_advisory_xact_lock lets one pass run; the other
+    skips its turn instead of waiting.
+  - one order, two batches: partial UNIQUE index on live batch membership.
+  - one batch, two riders / one rider, two batches: partial UNIQUE indexes on
+    live (OFFERED or ACCEPTED) assignments.
+  - accept vs expiry: the accept is a conditional UPDATE (status = OFFERED and
+    not past expires_at). Whichever commits first wins; the other changes nothing.
+"""
+
+import logging
+import uuid
+from dataclasses import dataclass
+from datetime import datetime, timedelta
+from decimal import Decimal
+
+from sqlalchemy import exists, func, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings, get_settings
+from app.core.exceptions import Conflict, InvalidTransition, NotFound
+from app.core.logging import log_event
+from app.core.tracing import tracer
+from app.database.session import transaction
+from app.modules.delivery.availability import invalidate
+from app.modules.delivery.config import assumed_minutes, get_config, rules
+from app.modules.delivery.config import travel as make_travel
+from app.modules.delivery.model import (
+    AssignmentStatus,
+    BatchStatus,
+    DeliveryBatch,
+    DeliveryBatchOrder,
+    RiderAssignment,
+    RiderProfile,
+)
+from app.modules.delivery.planning import Batch, Job, build_batches
+from app.modules.delivery.supply import LIVE, point
+from app.modules.menu import repository as menu_repo
+from app.modules.orders.dispatch import ACTIVE, publish_assigned, rider_pay_for
+from app.modules.orders.model import Order, OrderStatus, OrderStatusEvent
+from app.modules.restaurants.model import Restaurant
+from app.modules.users.model import Role, User
+
+log = logging.getLogger("quickserve.dispatch")
+
+DISPATCH_LOCK = 18_002
+
+
+@dataclass
+class DispatchReport:
+    ran: bool
+    offers_expired: int = 0
+    batches_created: int = 0
+    offers_made: int = 0
+
+
+def _live_membership():
+    return exists().where(DeliveryBatchOrder.order_id == Order.id, DeliveryBatchOrder.released_at.is_(None))
+
+
+def _live_assignment_for_batch():
+    return exists().where(RiderAssignment.batch_id == DeliveryBatch.id, RiderAssignment.status.in_(LIVE))
+
+
+def free_riders(db: Session, now: datetime, cfg) -> list[RiderProfile]:
+    """Online, recently seen, and not holding a live offer, a batch, or an old-style order."""
+    has_live = exists().where(RiderAssignment.rider_id == RiderProfile.user_id, RiderAssignment.status.in_(LIVE))
+    has_order = exists().where(Order.rider_id == RiderProfile.user_id, Order.status.in_(ACTIVE))
+    return list(
+        db.execute(
+            select(RiderProfile)
+            .join(User, User.id == RiderProfile.user_id)
+            .where(
+                User.role == Role.RIDER,
+                RiderProfile.is_online,
+                RiderProfile.last_seen_at >= now - timedelta(minutes=cfg.rider_stale_minutes),
+                ~has_live,
+                ~has_order,
+            )
+        ).scalars()
+    )
+
+
+def _expire_offers(db: Session, now: datetime) -> int:
+    return len(
+        db.execute(
+            update(RiderAssignment)
+            .where(RiderAssignment.status == AssignmentStatus.OFFERED, RiderAssignment.expires_at < now)
+            .values(status=AssignmentStatus.EXPIRED, responded_at=now, reason="No answer in time")
+            .returning(RiderAssignment.id)
+        ).all()
+    )
+
+
+def _decide(batch: Batch, waited_seconds: float, cfg, rule_size: int, assumed: float, no_wait: bool) -> bool:
+    """Finalize this batch now, or let its orders wait for a partner?"""
+    if no_wait or len(batch.jobs) >= rule_size:
+        return True  # full: nothing to wait for
+    if waited_seconds >= cfg.batching_window_seconds:
+        return True  # waited long enough: never hold food indefinitely
+    # Slack: how late the food could leave and still make every promise, after
+    # a rider rides over. If waiting out the window would eat it, go now.
+    slack = min((job.deadline - eta).total_seconds() for job, eta in zip(batch.jobs, batch.etas, strict=True))
+    return slack - assumed * 60 <= cfg.batching_window_seconds
+
+
+def _form_batches(db: Session, now: datetime, cfg, travel, max_capacity: int, no_wait: bool) -> int:
+    ready_since = (
+        select(OrderStatusEvent.order_id, func.max(OrderStatusEvent.created_at).label("at"))
+        .where(OrderStatusEvent.to_status == OrderStatus.READY)
+        .group_by(OrderStatusEvent.order_id)
+        .subquery()
+    )
+    rows = db.execute(
+        select(Order, Restaurant, ready_since.c.at)
+        .join(Restaurant, Restaurant.id == Order.restaurant_id)
+        .outerjoin(ready_since, ready_since.c.order_id == Order.id)
+        .where(Order.status == OrderStatus.READY, Order.rider_id.is_(None), ~_live_membership())
+        .order_by(Order.restaurant_id, Order.created_at)
+        # Lock the orders being batched; another pass (if the lock were bypassed) skips them.
+        .with_for_update(of=Order, skip_locked=True)
+    ).all()
+    if not rows:
+        return 0
+    rule = rules(cfg, max_capacity)
+    assumed = assumed_minutes(cfg)
+    by_restaurant: dict[uuid.UUID, list[Job]] = {}
+    since: dict[uuid.UUID, datetime] = {}
+    for order, restaurant, at in rows:
+        if restaurant.latitude is None or order.delivery_latitude is None:
+            continue
+        by_restaurant.setdefault(restaurant.id, []).append(
+            Job(
+                order_id=order.id,
+                restaurant_id=restaurant.id,
+                pickup=point(restaurant.latitude, restaurant.longitude),
+                drop=point(order.delivery_latitude, order.delivery_longitude),
+                ready_at=now,  # it's READY
+                window_start=order.slot_start or order.created_at,
+                deadline=order.slot_end or order.created_at + timedelta(minutes=60),
+            )
+        )
+        since[order.id] = at or order.created_at
+    created = 0
+    for restaurant_id, jobs in by_restaurant.items():
+        for batch in build_batches(jobs, rule, travel):
+            waited = (now - min(since[j.order_id] for j in batch.jobs)).total_seconds()
+            if not _decide(batch, waited, cfg, rule.max_batch_orders, assumed, no_wait):
+                continue
+            try:
+                with db.begin_nested():  # a savepoint: one bad batch doesn't undo the pass
+                    row = DeliveryBatch(
+                        restaurant_id=restaurant_id,
+                        status=BatchStatus.PENDING,
+                        route_minutes=Decimal(str(round(batch.route_minutes, 1))),
+                        extra_minutes=Decimal(str(round(batch.extra_minutes, 1))),
+                        deliver_by=batch.deliver_by,
+                    )
+                    db.add(row)
+                    db.flush()
+                    for seq, (job, eta) in enumerate(zip(batch.jobs, batch.etas, strict=True), start=1):
+                        db.add(DeliveryBatchOrder(batch_id=row.id, order_id=job.order_id, sequence=seq, eta_at=eta))
+                    db.flush()
+                created += 1
+            except IntegrityError:
+                # uq_delivery_batch_orders_one_live_batch: already batched elsewhere.
+                log_event(log, logging.WARNING, "order already in a live batch", restaurant_id=restaurant_id)
+    return created
+
+
+def _make_offers(db: Session, now: datetime, cfg, travel) -> int:
+    pending = (
+        db.execute(
+            select(DeliveryBatch)
+            .where(DeliveryBatch.status == BatchStatus.PENDING, ~_live_assignment_for_batch())
+            .order_by(DeliveryBatch.deliver_by)
+            .with_for_update(skip_locked=True)
+        )
+        .scalars()
+        .all()
+    )
+    if not pending:
+        return 0
+    riders = free_riders(db, now, cfg)
+    assumed = assumed_minutes(cfg)
+    made = 0
+    for batch in pending:
+        if not riders:
+            break
+        size = db.execute(
+            select(func.count()).where(
+                DeliveryBatchOrder.batch_id == batch.id, DeliveryBatchOrder.released_at.is_(None)
+            )
+        ).scalar_one()
+        history = db.execute(
+            select(RiderAssignment.rider_id, RiderAssignment.status).where(RiderAssignment.batch_id == batch.id)
+        ).all()
+        # A rider who said no (or gave it back) isn't asked again. One whose
+        # offer merely lapsed (app in the background, went offline) can be, but
+        # only after everyone who hasn't seen it yet.
+        said_no = {r for r, st in history if st in (AssignmentStatus.REJECTED, AssignmentStatus.CANCELLED)}
+        seen = {r for r, _ in history}
+        restaurant = db.get(Restaurant, batch.restaurant_id)
+        pickup = point(restaurant.latitude, restaurant.longitude)
+        candidates = [p for p in riders if p.max_orders >= size and p.user_id not in said_no]
+        if not candidates:
+            continue
+        chosen = min(
+            candidates,
+            key=lambda p, pickup=pickup: (
+                p.user_id in seen,
+                # nearest first; an unknown location counts as the assumed distance
+                assumed if p.latitude is None else travel(point(p.latitude, p.longitude), pickup),
+            ),
+        )
+        try:
+            with db.begin_nested():
+                db.add(
+                    RiderAssignment(
+                        rider_id=chosen.user_id,
+                        batch_id=batch.id,
+                        status=AssignmentStatus.OFFERED,
+                        offered_at=now,
+                        expires_at=now + timedelta(seconds=cfg.offer_timeout_seconds),
+                    )
+                )
+                db.flush()
+            made += 1
+        except IntegrityError:
+            pass  # the rider or the batch got a live assignment meanwhile
+        riders.remove(chosen)
+    return made
+
+
+def run(
+    db: Session, settings: Settings | None = None, now: datetime | None = None, no_wait: bool = False
+) -> DispatchReport:
+    """One dispatch pass. Safe to call from several processes at once.
+
+    no_wait: finalize every batch now instead of letting orders wait for a
+    partner (an admin's "dispatch now", and the demo seed)."""
+    settings = settings or get_settings()
+    with tracer.start_as_current_span("dispatch.pass") as span, transaction(db):
+        if not db.execute(select(func.pg_try_advisory_xact_lock(DISPATCH_LOCK))).scalar_one():
+            span.set_attribute("quickserve.dispatch.skipped", True)
+            return DispatchReport(ran=False)
+        now = now or menu_repo.db_now(db)
+        cfg = get_config(db)
+        travel = make_travel(cfg, settings)
+        max_capacity = db.execute(
+            select(func.max(RiderProfile.max_orders)).where(
+                RiderProfile.is_online, RiderProfile.last_seen_at >= now - timedelta(minutes=cfg.rider_stale_minutes)
+            )
+        ).scalar_one_or_none()
+        report = DispatchReport(ran=True)
+        report.offers_expired = _expire_offers(db, now)
+        report.batches_created = _form_batches(db, now, cfg, travel, max_capacity or cfg.max_batch_orders, no_wait)
+        report.offers_made = _make_offers(db, now, cfg, travel)
+        if report.offers_expired or report.batches_created or report.offers_made:
+            invalidate(db)
+        span.set_attributes(
+            {
+                "quickserve.dispatch.offers_expired": report.offers_expired,
+                "quickserve.dispatch.batches_created": report.batches_created,
+                "quickserve.dispatch.offers_made": report.offers_made,
+            }
+        )
+    return report
+
+
+def kick(db: Session) -> None:
+    """Run a pass right now, after an event (order READY, rider free). Best effort:
+    the worker's periodic pass is the safety net, so a failure here is only logged."""
+    try:
+        run(db)
+    except Exception:
+        log.exception("dispatch pass after an event failed; the worker will retry")
+
+
+# ---------- The rider's side ----------
+
+
+def _offer_for(db: Session, assignment_id: uuid.UUID, rider: User) -> RiderAssignment:
+    a = db.get(RiderAssignment, assignment_id, populate_existing=True)
+    if a is None or a.rider_id != rider.id:
+        raise NotFound("Offer not found")
+    return a
+
+
+def accept(db: Session, assignment_id: uuid.UUID, rider: User, settings: Settings | None = None) -> RiderAssignment:
+    settings = settings or get_settings()
+    with transaction(db):
+        now = menu_repo.db_now(db)
+        won = db.execute(
+            update(RiderAssignment)
+            .where(
+                RiderAssignment.id == assignment_id,
+                RiderAssignment.rider_id == rider.id,
+                RiderAssignment.status == AssignmentStatus.OFFERED,
+                RiderAssignment.expires_at >= now,
+            )
+            .values(status=AssignmentStatus.ACCEPTED, accepted_at=now, responded_at=now)
+            .returning(RiderAssignment.batch_id)
+        ).scalar_one_or_none()
+        if won is None:
+            a = _offer_for(db, assignment_id, rider)
+            if a.status is AssignmentStatus.ACCEPTED:
+                raise Conflict("You've already accepted this delivery")
+            raise Conflict("This offer has expired")
+        batch = db.execute(select(DeliveryBatch).where(DeliveryBatch.id == won).with_for_update()).scalar_one()
+        batch.status = BatchStatus.ASSIGNED
+        orders = (
+            db.execute(
+                select(Order)
+                .join(DeliveryBatchOrder, DeliveryBatchOrder.order_id == Order.id)
+                .where(DeliveryBatchOrder.batch_id == batch.id, DeliveryBatchOrder.released_at.is_(None))
+                .order_by(Order.id)
+                .with_for_update(of=Order)
+                .execution_options(populate_existing=True)
+            )
+            .scalars()
+            .all()
+        )
+        for order in orders:
+            if order.rider_id is not None:
+                raise Conflict("This delivery has been given to someone else")
+            order.rider_id = rider.id
+            order.rider_assigned_at = now
+            order.rider_pay = rider_pay_for(order.distance_km, settings)
+            publish_assigned(db, order, rider)
+        invalidate(db)
+        assignment = db.get(RiderAssignment, assignment_id)
+    log_event(log, logging.INFO, "batch accepted", batch_id=batch.id, orders=len(orders))
+    return assignment
+
+
+def reject(db: Session, assignment_id: uuid.UUID, rider: User, reason: str | None = None) -> RiderAssignment:
+    with transaction(db):
+        now = menu_repo.db_now(db)
+        done = db.execute(
+            update(RiderAssignment)
+            .where(
+                RiderAssignment.id == assignment_id,
+                RiderAssignment.rider_id == rider.id,
+                RiderAssignment.status == AssignmentStatus.OFFERED,
+            )
+            .values(status=AssignmentStatus.REJECTED, responded_at=now, reason=reason)
+            .returning(RiderAssignment.id)
+        ).scalar_one_or_none()
+        if done is None:
+            _offer_for(db, assignment_id, rider)
+            raise Conflict("This offer is no longer open")
+        invalidate(db)
+        assignment = db.get(RiderAssignment, assignment_id)
+    kick(db)  # offer it to the next rider straight away
+    return assignment
+
+
+def give_back(db: Session, rider: User) -> None:
+    """The rider can't do the batch they accepted (a flat tyre). Only before
+    pickup: once any food is on the bike, it's theirs to deliver."""
+    with transaction(db):
+        a = db.execute(
+            select(RiderAssignment)
+            .where(RiderAssignment.rider_id == rider.id, RiderAssignment.status == AssignmentStatus.ACCEPTED)
+            .with_for_update()
+        ).scalar_one_or_none()
+        if a is None:
+            raise NotFound("You have no delivery to give back")
+        orders = (
+            db.execute(
+                select(Order)
+                .join(DeliveryBatchOrder, DeliveryBatchOrder.order_id == Order.id)
+                .where(DeliveryBatchOrder.batch_id == a.batch_id, DeliveryBatchOrder.released_at.is_(None))
+                .with_for_update(of=Order)
+                .execution_options(populate_existing=True)
+            )
+            .scalars()
+            .all()
+        )
+        if any(o.status is not OrderStatus.READY for o in orders):
+            raise InvalidTransition("You've picked this up; it has to be delivered")
+        now = menu_repo.db_now(db)
+        a.status, a.responded_at, a.reason = AssignmentStatus.CANCELLED, now, "Given back by the rider"
+        db.execute(update(DeliveryBatch).where(DeliveryBatch.id == a.batch_id).values(status=BatchStatus.PENDING))
+        for o in orders:
+            o.rider_id, o.rider_assigned_at, o.rider_pay = None, None, None
+        invalidate(db)
+    kick(db)
+
+
+def on_delivered(db: Session, order: Order) -> None:
+    """Inside the DELIVERED transaction: if that was the batch's last door,
+    the batch and the rider's assignment are complete and the rider is free."""
+    membership = db.execute(
+        select(DeliveryBatchOrder).where(
+            DeliveryBatchOrder.order_id == order.id, DeliveryBatchOrder.released_at.is_(None)
+        )
+    ).scalar_one_or_none()
+    if membership is None:
+        return  # an order from before Phase 18
+    others_left = db.execute(
+        select(func.count())
+        .select_from(DeliveryBatchOrder)
+        .join(Order, Order.id == DeliveryBatchOrder.order_id)
+        .where(
+            DeliveryBatchOrder.batch_id == membership.batch_id,
+            DeliveryBatchOrder.released_at.is_(None),
+            Order.id != order.id,
+            Order.status != OrderStatus.DELIVERED,
+        )
+    ).scalar_one()
+    if others_left:
+        return
+    db.execute(
+        update(DeliveryBatch).where(DeliveryBatch.id == membership.batch_id).values(status=BatchStatus.COMPLETED)
+    )
+    db.execute(
+        update(RiderAssignment)
+        .where(RiderAssignment.batch_id == membership.batch_id, RiderAssignment.status == AssignmentStatus.ACCEPTED)
+        .values(status=AssignmentStatus.COMPLETED, completed_at=func.now())
+    )

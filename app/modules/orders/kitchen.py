@@ -65,6 +65,9 @@ def board(db: Session, restaurant_id: uuid.UUID, user: User, view: str, limit: i
             customer_first_name=names.get(o.customer_id, "Customer").split()[0],
             rider_name=names.get(o.rider_id) if o.rider_id else None,
             cancel_reason=o.cancel_reason,
+            slot_start=o.slot_start,
+            slot_end=o.slot_end,
+            is_asap=o.is_asap,
         )
         for o in orders
     ]

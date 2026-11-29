@@ -61,8 +61,10 @@ class Settings(BaseSettings):
     login_max_failures_per_ip: int = 20
     login_failure_window_seconds: int = 900
 
-    # Background worker: how often to run the order timeout job.
-    worker_interval_seconds: int = 30
+    # Background worker: how often to run the order timeout job and (Phase 18)
+    # the dispatcher. 15 s: offers expire and batches finalize within 15 s of
+    # their deadline (30 s before Phase 18, when only timeouts ran).
+    worker_interval_seconds: int = 15
 
     # Prometheus metrics, served on their OWN port, never on the public API port.
     # 0 turns the metrics server off (tests do this). The API and the worker need
@@ -161,6 +163,9 @@ class Settings(BaseSettings):
     rider_first_mile_minutes: int = 8
     rider_speed_kmph: Decimal = Decimal("20")  # average city speed, signals included
     handoff_minutes: int = 4  # parking, finding the door, handing over
+    # Phase 18: how long a restaurant's slot list (AVAILABLE / NOT AVAILABLE) is
+    # cached. Events (a new order, a rider going offline...) clear it sooner.
+    slot_cache_ttl_seconds: int = 30
     # Ratings. Fewer reviews than this shows "New" instead of an average.
     rating_min_count: int = 3
     # Ranking by rating uses a Bayesian average: every restaurant starts with this

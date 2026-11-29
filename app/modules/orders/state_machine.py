@@ -26,6 +26,10 @@ FAILED_ENDINGS = {S.CANCELLED, S.REJECTED, S.PAYMENT_FAILED}
 # After cooking starts, the food exists: it can't be resold, so it is counted as waste.
 RELEASE_STOCK_FROM = {S.PLACED, S.PAID, S.ACCEPTED}
 WASTE_STOCK_FROM = {S.PREPARING}
+# Phase 18: the same line for the kitchen's slot capacity. Until cooking starts
+# the kitchen hasn't spent its time on the order, so a cancellation, rejection
+# or failed payment gives the place back. Once it's cooking, the time is spent.
+RELEASE_CAPACITY_FROM = RELEASE_STOCK_FROM
 
 # Who may perform which change. Auth comes later; for now the caller passes an actor.
 ACTORS = {

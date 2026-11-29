@@ -37,6 +37,9 @@ from app.database.session import transaction
 from app.modules.cart import service as cart_service
 from app.modules.coupons import service as coupons
 from app.modules.coupons.model import Coupon
+from app.modules.delivery import availability as slots
+from app.modules.delivery import dispatcher
+from app.modules.delivery import hooks as delivery_hooks
 from app.modules.menu import repository as menu_repo
 from app.modules.menu.model import MenuItem
 from app.modules.orders import repository as repo
@@ -187,6 +190,19 @@ def place_order(db: Session, data: OrderCreate, customer: User, settings: Settin
                 "Check the new bill and order again.",
                 bill.grand_total,
             )
+        # Phase 18: the delivery slot. Riders first, then the kitchen; either
+        # failing is the same generic 409. Last of the checks because it takes
+        # a lock: everything that can fail cheaply has already passed.
+        slot, is_asap = slots.book(
+            db,
+            restaurant,
+            data.delivery_location.lat,
+            data.delivery_location.lng,
+            conditions.distance_km,
+            data.delivery_slot_start,
+            now,
+            settings,
+        )
         order = Order(
             customer_id=customer.id,
             restaurant_id=restaurant.id,
@@ -208,6 +224,9 @@ def place_order(db: Session, data: OrderCreate, customer: User, settings: Settin
             gst_food=bill.gst_food,
             gst_fees=bill.gst_fees,
             grand_total=bill.grand_total,
+            slot_start=slot.start,
+            slot_end=slot.end,
+            is_asap=is_asap,
             delivery_code=new_delivery_code(),
             items=[
                 OrderItem(
@@ -266,9 +285,8 @@ def _actor_for(db: Session, order: Order, user: User) -> str:
         return "customer"
     if user.role is Role.RESTAURANT_OWNER and owns_restaurant(db, order.restaurant_id, user):
         return "restaurant"
-    # Phase 14: a rider sees an order only once it's theirs (claimed). Orders
-    # waiting in the pool are shown through the pool endpoint, without the
-    # customer's address.
+    # A rider sees an order only once it's theirs (they accepted its batch).
+    # An offer shows the pickup, not the customer's address.
     if user.role is Role.RIDER and order.rider_id == user.id:
         return "rider"
     raise NotFound("Order not found")
@@ -353,6 +371,8 @@ def _apply(db: Session, order: Order, target: OrderStatus, actor: str, note: str
         order.cancel_reason = note
 
     order.status = target
+    # Phase 18: kitchen place back, batch complete, slot answers refreshed.
+    delivery_hooks.on_status_change(db, order, current, target)
     db.add(OrderStatusEvent(order_id=order.id, from_status=current, to_status=target, actor=actor, note=note))
     # Counted only if this transaction commits (see app/core/metrics.py).
     after_commit(db, lambda: ORDER_STATUS_CHANGES.labels(target.value, actor).inc())
@@ -441,6 +461,10 @@ def change_status(
             tries_left = _check_delivery_code(order, delivery_code, settings)
         if tries_left is None:
             _apply(db, order, target, actor, note)
+    if target in (OrderStatus.READY, OrderStatus.DELIVERED) and tries_left is None:
+        # Phase 18: food ready, or a rider just became free: batch and offer now
+        # rather than at the worker's next pass.
+        dispatcher.kick(db)
     # Raised only after the commit above: the wrong attempt must be counted, and
     # raising inside the transaction would roll the count back.
     if tries_left is not None:

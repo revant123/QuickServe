@@ -31,6 +31,9 @@ class OrderCreate(BaseModel):
     # since (surge started, the coupon ran out), the order is refused with 409
     # and the new total, instead of charging an amount they never agreed to.
     expected_total: Decimal | None = Field(default=None, ge=0, max_digits=10, decimal_places=2)
+    # Phase 18: the delivery window, by its start time (from GET
+    # /restaurants/{id}/delivery-slots). null = as soon as possible.
+    delivery_slot_start: datetime | None = None
 
 
 class StatusUpdate(BaseModel):
@@ -84,6 +87,10 @@ class OrderOut(BaseModel):
     cancel_reason: str | None
     created_at: datetime
     items: list[OrderItemOut]
+    # Phase 18: the promised delivery window.
+    slot_start: datetime | None
+    slot_end: datetime | None
+    is_asap: bool
     # Phase 14. Filled in by the router for the viewer: the rider's name for
     # everyone who can see the order, the delivery code for its customer only.
     rider_name: str | None = None
@@ -131,26 +138,15 @@ class QuoteOut(BaseModel):
     item_total: Decimal
     discount: Decimal
     grand_total: Decimal
+    # Phase 18: is the chosen delivery slot still AVAILABLE? (Just yes or no.)
+    slot_available: bool
 
 
 # Phase 14: riders
 
 
-class PoolOrder(BaseModel):
-    """An order waiting for a rider. No customer address until it's claimed."""
-
-    id: uuid.UUID
-    status: OrderStatus
-    restaurant_name: str
-    restaurant_address: str
-    distance_km: Decimal | None
-    item_count: int
-    rider_pay: Decimal
-    created_at: datetime
-
-
 class RiderOrder(BaseModel):
-    """A claimed order, as its rider sees it: both addresses, no prices except their pay."""
+    """An order in a rider's accepted batch, as its rider sees it: both addresses, no prices except their pay."""
 
     id: uuid.UUID
     status: OrderStatus
@@ -166,13 +162,6 @@ class RiderOrder(BaseModel):
     rider_pay: Decimal | None
     assigned_at: datetime | None
     created_at: datetime
-
-
-class RiderDay(BaseModel):
-    active: RiderOrder | None
-    delivered_today: list[RiderOrder]
-    deliveries_today: int
-    earnings_today: Decimal
 
 
 # Phase 14: restaurant partners
@@ -197,6 +186,10 @@ class KitchenOrder(BaseModel):
     customer_first_name: str
     rider_name: str | None
     cancel_reason: str | None
+    # Phase 18: the window the customer was promised (so the kitchen can time scheduled orders).
+    slot_start: datetime | None = None
+    slot_end: datetime | None = None
+    is_asap: bool = True
 
 
 class TopItem(BaseModel):

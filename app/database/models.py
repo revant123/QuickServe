@@ -7,6 +7,14 @@ produces a migration without that table.
 
 from app.modules.cart.model import Cart, CartItem  # noqa: F401
 from app.modules.coupons.model import Coupon, CouponRedemption  # noqa: F401
+from app.modules.delivery.model import (  # noqa: F401
+    DeliveryBatch,
+    DeliveryBatchOrder,
+    DispatchConfig,
+    RestaurantSlotCapacity,
+    RiderAssignment,
+    RiderProfile,
+)
 from app.modules.menu.model import InventoryCycle, MenuItem  # noqa: F401
 from app.modules.notifications.model import Notification  # noqa: F401
 from app.modules.orders.model import Order, OrderItem, OrderStatusEvent  # noqa: F401

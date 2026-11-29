@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.modules.auth.router import router as auth_router
 from app.modules.cart.router import router as cart_router
 from app.modules.coupons.router import router as coupons_router
+from app.modules.delivery.router import router as delivery_router
 from app.modules.discovery.router import router as discovery_router
 from app.modules.menu.router import router as menu_router
 from app.modules.notifications.router import router as notifications_router
@@ -23,6 +24,7 @@ for r in (
     menu_router,
     cart_router,
     orders_router,
+    delivery_router,
     payments_router,
     notifications_router,
     pricing_router,
