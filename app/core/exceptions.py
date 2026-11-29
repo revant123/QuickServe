@@ -55,6 +55,15 @@ class OutOfStock(Conflict):
     """Raised when an item cannot cover the requested quantity."""
 
 
+class CartRestaurantConflict(Conflict):
+    """409: the cart holds another restaurant's dishes. Adding this one would start
+    a new cart, so the customer must agree first (replace_restaurant=true)."""
+
+    def __init__(self, message: str, restaurant_id, restaurant_name: str):
+        super().__init__(message)
+        self.extra = {"cart_restaurant_id": str(restaurant_id), "cart_restaurant_name": restaurant_name}
+
+
 class InvalidTransition(Conflict):
     """Raised when an order is moved to a status its current status does not allow."""
 

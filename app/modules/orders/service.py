@@ -34,6 +34,7 @@ from app.core.metrics import (
 from app.core.money import rupees
 from app.core.tracing import tracer
 from app.database.session import transaction
+from app.modules.cart import service as cart_service
 from app.modules.coupons import service as coupons
 from app.modules.coupons.model import Coupon
 from app.modules.menu import repository as menu_repo
@@ -222,6 +223,9 @@ def place_order(db: Session, data: OrderCreate, customer: User, settings: Settin
         )
         db.add(order)
         db.flush()
+        # The ordered dishes leave the saved cart in this same transaction
+        # (Phase 17): an order and a cart that would order it again can't both exist.
+        cart_service.remove_ordered(db, customer.id, [row.id for row, _ in reserved])
         if coupon is not None:
             coupons.redeem(db, coupon, customer, order)
         db.add(OrderStatusEvent(order_id=order.id, from_status=None, to_status=OrderStatus.PLACED, actor="customer"))
