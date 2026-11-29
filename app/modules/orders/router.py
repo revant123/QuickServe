@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.modules.auth.dependencies import get_current_user, require_roles
-from app.modules.orders import dispatch, kitchen, service
+from app.modules.delivery import availability
+from app.modules.orders import kitchen, service
 from app.modules.orders.model import Order
 from app.modules.orders.schema import (
     CancelRequest,
@@ -15,10 +16,7 @@ from app.modules.orders.schema import (
     OrderCreate,
     OrderOut,
     OrderSummary,
-    PoolOrder,
     QuoteOut,
-    RiderDay,
-    RiderOrder,
     SalesReport,
     StatusEventOut,
     StatusUpdate,
@@ -70,6 +68,9 @@ def quote_order(body: OrderCreate, db: Session = Depends(get_db), user: User = D
     with the new total instead of silently charging more.
     """
     bill, coupon_error = service.quote(db, body, user)
+    slot_available = availability.is_bookable(
+        db, body.restaurant_id, body.delivery_location.lat, body.delivery_location.lng, body.delivery_slot_start
+    )
     return QuoteOut(
         restaurant_id=body.restaurant_id,
         distance_km=bill.distance_km,
@@ -80,12 +81,13 @@ def quote_order(body: OrderCreate, db: Session = Depends(get_db), user: User = D
         item_total=bill.item_total,
         discount=bill.discount,
         grand_total=bill.grand_total,
+        slot_available=slot_available,
     )
 
 
 @router.get("/orders/{order_id}", response_model=OrderOut)
 def get_order(order_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """Visible to: the customer who placed it, the restaurant's owner, the rider who claimed it, admins."""
+    """Visible to: the customer who placed it, the restaurant's owner, the rider carrying it, admins."""
     return present(db, service.get_order(db, order_id, user), user)
 
 
@@ -144,31 +146,3 @@ def sales_report(
     """The restaurant's owner. One day's orders, sales, commission and estimated payout
     (default: today in the restaurant's time zone)."""
     return kitchen.sales(db, restaurant_id, user, day)
-
-
-# Phase 14: riders
-
-
-@router.get("/rider/pool", response_model=list[PoolOrder], tags=["riders"])
-def rider_pool(db: Session = Depends(get_db), _: User = Depends(require_roles(Role.RIDER))):
-    """Riders. Accepted orders nobody has claimed yet, food closest to ready first."""
-    return dispatch.pool(db)
-
-
-@router.get("/rider/me", response_model=RiderDay, tags=["riders"])
-def rider_day(db: Session = Depends(get_db), user: User = Depends(require_roles(Role.RIDER))):
-    """Riders. Your delivery in progress, and today's deliveries and earnings."""
-    return dispatch.my_day(db, user)
-
-
-@router.post("/orders/{order_id}/claim", response_model=RiderOrder, tags=["riders"])
-def claim_order(order_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require_roles(Role.RIDER))):
-    """Riders. Take an order from the pool. 409 if someone else got it first, or if you
-    already have a delivery in progress."""
-    return dispatch.rider_order(db, dispatch.claim(db, order_id, user))
-
-
-@router.post("/orders/{order_id}/release", response_model=RiderOrder, tags=["riders"])
-def release_order(order_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require_roles(Role.RIDER))):
-    """Riders. Give your order back to the pool, before you've picked it up."""
-    return dispatch.rider_order(db, dispatch.release(db, order_id, user))

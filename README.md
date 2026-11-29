@@ -43,6 +43,7 @@ The business logic is modelled on how Zomato and Swiggy behave: restaurants must
    - [Tracing (Phase 15)](#tracing-phase-15)
    - [Live on AWS (Phase 16)](#live-on-aws-phase-16)
    - [Persistent Shopping Cart Architecture](#persistent-shopping-cart-architecture)
+   - [Intelligent Delivery Slot Management and Automatic Order Batching](#intelligent-delivery-slot-management-and-automatic-order-batching)
 9. [DevOps already in the project](#9-devops-already-in-the-project)
 10. [FinOps: thinking in cost per order](#10-finops-thinking-in-cost-per-order)
 11. [Bugs the tests caught while building this](#11-bugs-the-tests-caught-while-building-this)
@@ -245,9 +246,10 @@ Set `SQL_ECHO=true` in `.env` and restart uvicorn to see every SQL statement in 
 | Use it to find and showcase the best seller | `GET /restaurants/{id}/best-sellers`; ranking explained in Section 4 |
 | Any other benefits of this design | The 11-point list in Section 4: sell-through, sold-out time, waste, badges, restock suggestion, audit trail and more |
 | Login, roles and permissions (Phase 3) | [Section 7](#7-login-tokens-and-permissions); `app/modules/auth/`, `app/core/security.py`, `tests/test_auth.py` |
-| Restaurant and rider apps (Phase 14) | [Partner and rider Q&A](#restaurant-and-rider-apps-phase-14); `app/modules/orders/dispatch.py` (pool, claim, rider's day), `app/modules/orders/kitchen.py` (order board, sales and payout), the delivery code in `app/modules/orders/service.py`, `frontend/src/partner/`, `frontend/src/rider/`, `tests/test_partners.py` |
+| Restaurant and rider apps (Phase 14) | [Partner and rider Q&A](#restaurant-and-rider-apps-phase-14); `app/modules/orders/dispatch.py` (rider pay and helpers; the pool and claims were replaced by push offers in the delivery-slots change), `app/modules/orders/kitchen.py` (order board, sales and payout), the delivery code in `app/modules/orders/service.py`, `frontend/src/partner/`, `frontend/src/rider/`, `tests/test_partners.py` |
 | Tracing (Phase 15) | [Tracing Q&A](#tracing-phase-15); `app/core/tracing.py` (setup, SQL spans, N+1 detector, trace helpers), `trace_parent` in `app/modules/outbox/`, `app/notifier.py`, `infra/k8s/tracing/` (Jaeger v2 and its config), `scripts/trace_check.py`, `tests/test_tracing.py` |
 | Live on AWS with continuous deployment (Phase 16) | [Live on AWS Q&A](#live-on-aws-phase-16); [infra/README.md](infra/README.md#phase-16-live-with-https-and-automatic-deploys) (step by step); `infra/modules/app_server/templates/` (Caddyfile, boot script with blue/green `deploy.sh`), `infra/modules/github_deploy/` (OIDC role), the `deploy` job in `.github/workflows/ci.yml`, `scripts/live_deploy.sh`, `scripts/live_check.py` |
+| Delivery slots, batching before assignment, kitchen capacity | [Intelligent Delivery Slot Management](#intelligent-delivery-slot-management-and-automatic-order-batching); `app/modules/delivery/` (slots, planning, supply, availability, capacity, dispatcher, riders, admin), the delivery migration, `slots.book()` in `place_order`, `frontend/src/pages/CheckoutPage.tsx` (`SlotPicker`), `frontend/src/rider/RiderApp.tsx`, `tests/test_delivery.py` |
 | Persistent shopping cart (Amazon/Flipkart-style) | [Persistent Shopping Cart Architecture](#persistent-shopping-cart-architecture); `app/modules/cart/` (model, service, router), the `carts` / `cart_items` migration, `remove_ordered` in `app/modules/orders/service.py`, `frontend/src/cart/CartProvider.tsx`, `frontend/src/pages/CheckoutPage.tsx`, `tests/test_cart.py` |
 | Customer app (Phase 13) | [Customer app Q&A](#customer-app-phase-13); `frontend/` (React + TypeScript, types generated from `frontend/openapi.json`, nginx with CSP and cache headers), `infra/k8s/base/web.yaml`, the `web` route in `infra/k8s/gateway/routes.yaml`, `GET /orders` and `GET /restaurants/{id}`, `tests/test_openapi_contract.py`, `tests/test_app_endpoints.py`, the `frontend` job in CI |
 | Discovery: near me, search, ratings (Phase 12) | [Discovery Q&A](#discovery-near-me-search-and-ratings-phase-12); `app/modules/discovery/` (near me, ETA, Bayesian rating, search), `app/modules/reviews/`, `app/modules/pricing/geo.py` (bounding box), `tests/test_discovery.py`, `tests/test_reviews.py` |
@@ -271,11 +273,11 @@ Set `SQL_ECHO=true` in `.env` and restart uvicorn to see every SQL statement in 
 | Users and login | Registration, login with JWT access tokens, logout, login rate limiting (Redis), four roles (customer, restaurant owner, rider, admin), ownership checks on every restaurant and order, Argon2 password hashing via pwdlib as FastAPI's docs recommend [4] (passlib stopped working on Python 3.13 [23]) | Refresh tokens |
 | Restaurants | Create, list with pagination, packaging charge | Opening hours, delivery radius |
 | Menu and stock | Stock/consumed counters, stock cycles with archive, restock with or without carry-over, "out of stock until" timer, customer badges ("Only 3 left", "Selling fast") | Add-ons and variants (half/full plate) |
-| Orders | All-or-nothing placement, itemised bill, price snapshots, status machine with actor rules, cancellation rules, full timeline, rider claims with one active delivery per rider, delivery codes | Push dispatch and batching, live rider location |
+| Orders | All-or-nothing placement, itemised bill, price snapshots, status machine with actor rules, cancellation rules, full timeline, delivery codes, delivery windows checked against riders and kitchen capacity, batches of two offered to riders (push dispatch) | Live rider tracking for customers, a routing engine |
 | Payments | Mock gateway, idempotency keys, one-success-per-order rule, refunds on rejection/cancellation | Real gateway, webhooks |
-| Background jobs | A separate worker (`python -m app.worker`) expires unpaid orders and auto-rejects orders the restaurant didn't accept, every 30 seconds; safe to run several (`FOR UPDATE SKIP LOCKED`); graceful shutdown | |
+| Background jobs | A separate worker (`python -m app.worker`) expires unpaid orders, auto-rejects orders the restaurant didn't accept, and runs the dispatcher, every 15 seconds; safe to run several (`FOR UPDATE SKIP LOCKED`); graceful shutdown | |
 | Caching, logs and metrics | Redis cache for the customer menu with invalidation; JSON logs with a request ID on every line; safe 500 responses; Prometheus metrics (RED + business), 6 tested alert rules, a Grafana dashboard with cost per order; Alertmanager emails with grouping, inhibition and a Watchdog; a rightsizing report priced in USD; OpenTelemetry traces from the gateway through the API, SQL, Redis and the outbox to the notifier, tail-sampled in Jaeger, with an N+1 detector | Browser spans, exemplars, real cost data (OpenCost) |
-| Apps | React + TypeScript apps for customers, restaurant partners (order board, menu, sales and payout, offers) and riders (pool, pickup, delivery code, earnings), served by nginx through the Gateway, typed from the OpenAPI contract | Notifications in the app, `httpOnly` cookie login, push updates instead of polling, restaurant onboarding |
+| Apps | React + TypeScript apps for customers, restaurant partners (order board, menu, sales and payout, offers) and riders (online with location, offers with a countdown, two-order batches, delivery code, earnings), served by nginx through the Gateway, typed from the OpenAPI contract | Notifications in the app, `httpOnly` cookie login, push updates instead of polling, restaurant onboarding |
 | Analytics | Best sellers ranked by sales rate while in stock, sell-through, restock suggestion that corrects for sold-out cycles | Revenue reports, dashboards |
 | DevOps | Alembic migrations (tested up and down), multi-stage Dockerfile running as a non-root user, the whole stack in Docker Compose (database, Redis, migration job, API, worker), CI that tests the code, smoke-tests the built containers and publishes a two-chip image tagged by commit to ghcr.io, AWS infrastructure in Terraform (tested with mocks, not yet applied), Kubernetes manifests deployed and tested on a kind cluster in every CI run (rolling update with zero failed requests), liveness/readiness checks, pinned and locked dependencies, an HTTPS front door (Gateway API with Envoy Gateway, certificates from cert-manager, host routing, an edge rate limit), network policies (default deny, one allow-list per component, enforcement proven in CI) | Applying the Terraform to a real AWS account, mTLS between pods |
 
@@ -1172,7 +1174,7 @@ Tokens issued before Phase 4 have no `jti`, so they're rejected: everyone simply
 Run it next to the API:
 
 ```bash
-python -m app.worker           # runs the job every WORKER_INTERVAL_SECONDS (30)
+python -m app.worker           # runs the job every WORKER_INTERVAL_SECONDS (15)
 python -m app.worker --once    # one pass, then exit
 ```
 
@@ -3039,6 +3041,8 @@ The app starts at Sector 22, Chandigarh. Tap the location at the top to switch t
 
 ### Restaurant and rider apps (Phase 14)
 
+> **Changed since:** riders no longer claim orders from a pool. Orders are batched and **offered** to riders (push), and checkout checks rider and kitchen capacity first. See [Intelligent Delivery Slot Management](#intelligent-delivery-slot-management-and-automatic-order-batching). The pool design below is kept as Phase 14 built it, because the comparison is useful.
+
 A food delivery platform is really three apps: one for customers, one for restaurants and one for delivery partners. Phase 13 built the first. Phase 14 builds the other two, plus the business rules underneath them that QuickServe was still missing: **which rider delivers an order**, **how the customer knows the right person has their food**, and **what the restaurant actually earns**.
 
 - **`/partner`**, for restaurant owners:
@@ -3925,9 +3929,328 @@ alembic downgrade -1        # drops only those two tables
 
 - **The cart doesn't come back if payment fails.** The ordered dishes leave the cart when the order is placed. If the payment then fails or times out, the order is cancelled and its stock released, but the dishes don't return to the cart. That's the same as before this change.
 - **One restaurant per cart.** The Swiggy/Zomato rule stays. A multi-restaurant cart would need split orders and riders.
-- **No delivery slots and no saved addresses.** These don't exist in QuickServe yet. The summary sits beside the address and bill, and would sit beside slots once they exist.
+- **No saved addresses.** The summary sits beside the address, the delivery time (added since: see the next section) and the bill.
 - **No "save for later" or wishlist,** and no reminder when a carted dish comes back in stock or drops in price. The `version` and `price_when_added` columns make the second one easy to add.
 - **Staff accounts keep a browser-only cart,** because only customers can order.
+
+---
+
+### Intelligent Delivery Slot Management and Automatic Order Batching
+
+Before this change, an order could be placed whenever the restaurant was open. Nothing asked whether anyone could actually deliver it. Now the customer picks a **delivery time** (as soon as possible, or a half-hour window later today), and the backend accepts that window only if three things hold, in this order of importance:
+
+1. **Riders.** The riders who are online can still deliver every open order on time with this one added. This is checked first.
+2. **The kitchen.** The restaurant still has room in that window. This is checked second.
+3. **Batching.** Two compatible orders from one restaurant can share a rider. This isn't a separate gate: it makes check 1 pass more often, and it never adds kitchen room.
+
+The customer sees only **Available** or **Not available**. Never how many riders there are, how full the kitchen is, or which of the two said no.
+
+![Checkout: delivery times, one closed by the kitchen, a later one chosen](docs/screenshots/slots-checkout.png)
+
+#### 1. The slot booking that existed before
+
+I read this from the code rather than assuming it:
+
+| Piece | Before this change |
+|---|---|
+| Delivery time | **No slots.** Every order was "as soon as possible". The only time shown was Phase 12's ETA estimate, Swiggy's max(rider to restaurant, prep) + last mile [89]. |
+| Riders | **Pull model** (Phase 14). An order joined a pool once the restaurant accepted it, and any rider could claim it. The server had no idea who was online or where they were. |
+| Kitchen | Only the restaurant's **open / closed** switch. No limit on orders per window. |
+| Batching | None. One rider, one order. |
+| Checks at checkout | Stock, price, coupon, delivery distance. Nothing about delivery capacity. |
+
+So with no riders online at all, QuickServe still took the order and the payment, and the food then sat at the counter. What had to change: an online/offline state and location for riders, a planner that can answer "can these riders deliver this on time?", a per-window kitchen counter, batches formed **before** a rider is chosen, and a checkout that offers windows.
+
+The literature treats this as two linked problems. E-grocers that promise **attended home delivery** decide which time slots to offer, and close a slot in an area when delivery capacity gets tight [164]. Deciding whether to accept a booking by first checking that the delivery plan stays feasible is called a **customer acceptance mechanism** [165]. And meal delivery platforms that group orders and assign them to couriers are studied as the **Meal Delivery Routing Problem**, formalised with data from Grubhub [166]. QuickServe's version is small, but it has the same parts.
+
+#### 2. The new architecture
+
+```mermaid
+flowchart TB
+    subgraph Customer
+      CO[Checkout] -->|GET /restaurants/id/delivery-slots| AV
+      CO -->|POST /orders + delivery_slot_start| PO
+    end
+    subgraph "app/modules/delivery"
+      AV[availability.list_slots<br/>cached a few seconds] --> ENG
+      PO[orders.place_order] -->|advisory lock| BK[availability.book<br/>always fresh]
+      BK --> ENG
+      ENG{{"1. RiderCheck<br/>supply.snapshot + planning<br/>(batches, then riders)"}} -->|ok| KIT
+      KIT{{"2. capacity<br/>kitchen room in this slot?"}}
+      BK -->|ok: atomic +1| CAP[(restaurant_slot_capacity)]
+      DIS[dispatcher.run<br/>worker every 15 s + on events] -->|greedy insertion| BAT[(delivery_batches<br/>delivery_batch_orders)]
+      DIS -->|nearest free rider<br/>whose bag fits| ASG[(rider_assignments)]
+    end
+    subgraph Rider
+      RA[Rider app] -->|online / location heartbeat| PRO[(rider_profiles)]
+      RA -->|accept / reject| ASG
+    end
+    PRO --> ENG
+    ASG --> ENG
+    BAT --> ENG
+    EV[order status changes,<br/>rider online/offline, accept,<br/>admin changes] -->|bump cache generation| AV
+```
+
+| File | What it does |
+|---|---|
+| `app/modules/delivery/slots.py` | Slot arithmetic: fixed windows in India time |
+| `app/modules/delivery/planning.py` | The two algorithms, as **pure functions** (no database, no clock): `build_batches` (greedy insertion) and `assign_riders` |
+| `app/modules/delivery/supply.py` | A snapshot of riders (when each will be free, and where) and of open orders (when each will be ready, and its deadline) |
+| `app/modules/delivery/availability.py` | Combines the factors: the slot list for checkout (cached) and `book()` inside `place_order` (fresh, locked) |
+| `app/modules/delivery/capacity.py` | Kitchen counters: reserve and release |
+| `app/modules/delivery/dispatcher.py` | Batches READY orders, offers them to riders; accept, reject, give back, complete |
+| `app/modules/delivery/riders.py`, `admin.py`, `router.py`, `hooks.py` | Rider status and "my day"; admin settings; the endpoints; what an order status change means for delivery |
+
+#### 3. How rider availability is calculated
+
+**Who counts as available.** A rider whose app said "online" **and** has reported in the last 20 minutes (`rider_stale_minutes`). The app sends its location every 30 seconds. If it was killed, or the phone died, the heartbeats stop and the rider drops out by themselves. Nobody has to remember to go offline.
+
+**What each rider already has.** For every online rider, `supply.snapshot` works out **when they'll be free and where they'll be**: ride to the restaurant (unless they've already picked up), wait until the food is ready, then each door in order, plus 3 minutes per handover. A rider with nothing on is free now, where they are. A rider who never shared a location is assumed to be 2 km from any restaurant (`assumed_rider_distance_km`). Their **vehicle capacity** (`max_orders`, 1–4, set by an admin) caps how many orders they can carry at once.
+
+**The question, asked as a simulation, not a count.** "Are there riders?" is the wrong question: three riders 10 km away can't make a 7:30 promise. So the check builds the plan:
+
+1. Take every open order that has no rider yet (placed, paid, cooking, ready), each with an estimated ready time and its deadline (the end of its window).
+2. Batch them (section 4), then give the batches, most urgent first, to the rider who can **finish** each one earliest without breaking a promise. Each rider's time and position carry over to their next batch.
+3. Do this twice: without the new order (the **baseline**), and with it.
+4. **Available** only if the new order is delivered on time **and** every order the baseline delivered on time still is.
+
+Rule 4's second half stops a new booking from quietly pushing an existing customer late. An order that was already going to be late (say a rider went offline) doesn't block new bookings forever; it's an operations problem, not a reason to refuse everyone.
+
+Travel time is the road-distance estimate the pricing module already uses: straight line × 1.25 detour factor, at 20 km/h city speed. Real platforms ask a routing engine with live traffic; `planning.py` takes the travel function as a parameter so one could be plugged in.
+
+> **Example (from `test_2_one_rider_answer_depends_on_where_they_are`).** One rider, online but 30 km out of town: about 2 hours away. The earliest windows are **Not available**. A window a few hours later is **Available**. Same rider count, different answers, because the calculation uses where the rider actually is.
+
+#### 4. The pre-assignment batching algorithm
+
+Batching is now standard in Indian delivery. Swiggy introduced it, with just-in-time assignment, to get more deliveries out of each rider [112]. IIT Delhi and Swiggy published a batching-and-matching algorithm for food delivery on real road networks [113]. In November 2025, Mint reported Instamart, Blinkit, Zepto, Flipkart Minutes and BigBasket all bunching nearby orders, with algorithms weighing proximity, delivery time and rider availability [167]. DoorDash describes the same idea: one courier picking up several orders at the same store [168]. The MDRP study does it in the order this brief asks for: it forms bundles of orders from one restaurant, then matches bundles to couriers [166].
+
+QuickServe uses a **greedy insertion heuristic**. Solomon's comparison of construction heuristics for routing with time windows found that an insertion-type heuristic consistently gave very good results [162], and insertion heuristics have stayed popular because they're simple and handle extra constraints well [163].
+
+`planning.build_batches`, one restaurant at a time:
+
+1. Sort the orders by **deadline** (end of the promised window), then by ready time.
+2. Start a batch with the most urgent order.
+3. Offer it each other order, in the same order. For each candidate:
+   - same restaurant only, and the batch isn't full (`max_batch_orders`, default 2, and never more than the biggest online rider's bag);
+   - its door is within `batch_radius_km` (1.5 km) of **every** door already in the batch. Close to the restaurant isn't enough: two doors 1 km out on opposite sides make a terrible trip;
+   - its window overlaps theirs (a lunch order and a dinner order never ride together);
+   - try **every position** in the stop sequence, and compute the arrival time at every door;
+   - keep the best position only if every customer is still inside their window, the whole route is under `max_route_minutes` (45), and no customer arrives more than `max_extra_minutes` (8) later than they would alone.
+4. If no position passes, the order stays free for the next batch. Nothing is forced.
+5. Repeat until every order is in a batch (possibly alone).
+
+With two orders per batch that's a few dozen route calculations per restaurant, well under a millisecond. Larger batches would make it grow quickly; insertion is roughly cubic in the number of stops [163].
+
+> **The brief's example, with real numbers** (`test_the_briefs_example_a_and_b_together_c_alone`). A is 0.79 km from the restaurant, B 0.91 km, C 1.15 km in another direction. A and B are 0.33 km apart; C is 1.9 km from both. Result: **batch 1 = A then B**, arriving at 3.0 and 7.2 minutes after pickup (B is 3.8 minutes later than alone, inside the 8-minute tolerance). **Batch 2 = C** alone, because it's outside the radius. Two riders take them: `test_4_…` checks this end to end.
+
+**When a batch becomes final.** The dispatcher (`dispatcher.run`) runs every 15 seconds in the worker, and straight away whenever an order turns READY, a delivery finishes, a rider comes online, or an offer is turned down. For each restaurant it batches the READY orders that have no batch yet, then **finalizes** a batch when any of these is true:
+- it's full;
+- its oldest order has been READY for `batching_window_seconds` (75 s; the brief asks for 60–90 s);
+- waiting longer would eat into a promise: the slack (deadline minus arrival, minus the ride to the restaurant) is under the window.
+
+Otherwise its orders wait for a partner, never longer than the window.
+
+**Only then is a rider chosen.** Each finalized batch, most urgent first, is **offered** to the nearest free online rider whose bag fits it (`max_orders ≥ batch size`) and who hasn't already turned it down. The offer lasts 45 seconds. Accept, and every order in the batch gets that rider in one transaction. Reject, and it goes to the next rider at once. If nobody answers, the offer expires; that rider may get it again, but only after everyone who hasn't seen it yet. That's the **push** model Swiggy and DoorDash use, replacing Phase 14's pull pool.
+
+![Rider app: online, an offer with a countdown, pickup, the drop with the code](docs/screenshots/rider-offer-batch.png)
+
+**A trade-off I chose.** The dispatcher batches only **READY** orders, so a rider is called once the food is packed. DoorDash points out the cost of calling a courier too early: they wait at the counter [168]. Swiggy's just-in-time assignment calls them so they arrive as the food is ready [112], which needs good prep-time predictions. QuickServe doesn't have those yet, so the simpler choice wins for now. The availability check does plan for cooking orders, using the restaurant's average prep time. The live dispatch just waits for READY.
+
+#### 5. How kitchen capacity is enforced
+
+Every restaurant has a limit on orders per window: `restaurants.kitchen_capacity_per_slot`, or the platform default (`default_kitchen_capacity`, 10) when it's unset. An admin can override one window, or close it. The counter row is created the first time a window is booked:
+
+```sql
+INSERT INTO restaurant_slot_capacity (restaurant_id, slot_start, max_orders) ...
+ON CONFLICT ON CONSTRAINT uq_restaurant_slot_capacity_restaurant_slot DO NOTHING;   -- [158]
+
+UPDATE restaurant_slot_capacity
+   SET booked_orders = booked_orders + 1
+ WHERE restaurant_id = :r AND slot_start = :s
+   AND booked_orders < max_orders AND NOT is_closed
+RETURNING id;            -- no row back = full or closed
+```
+
+This is the stock counter's pattern from section 4. If two customers race for the last place, the second `UPDATE` waits for the first one's row lock, re-reads the row under Read Committed [1], finds it full, and changes nothing. Underneath that, `CHECK (booked_orders <= max_orders)` makes overbooking impossible even for code that forgets the `WHERE` [171]. Riders never add kitchen room: batching changes the rider plan only.
+
+Version 1 is a fixed number, as the brief asks. A smarter limit would come from the kitchen's current load and each dish's prep time. `capacity.default_capacity()` is the one function to change for that.
+
+#### 6. Internal versus customer-facing information
+
+| Who | Sees |
+|---|---|
+| Customer | `{start, end, label, available, asap}` per window. A refused order gets **one** answer: `409` with *"This delivery slot is currently unavailable. Please select another delivery slot."* and `slot_unavailable: true`, whatever the reason. |
+| Rider | Their own offer (restaurant, number of orders, items, distance, pay, deliver-by), with **no customer address until they accept**. Their batch's stops once accepted. |
+| Restaurant | The window on each scheduled ticket, so the kitchen can time the cooking. |
+| Admin | Everything: settings, each window's limit and bookings, closures, rider vehicles and capacity. |
+
+Why one message for every reason? If "the kitchen is full" and "no rider" got different answers, a competitor could probe the API every few minutes and chart a restaurant's orders or the fleet's size. `test_17_…` places one order refused for lack of riders and one refused by the kitchen, and checks the two responses are **byte-for-byte identical**. It also checks that the slot list and the order carry no capacity fields, and that customers get `403` on every admin endpoint.
+
+#### 7. Delivery time-window validation
+
+- **Slots are arithmetic, not rows.** 7:00–7:30 PM IST is the same window for every restaurant (`slot_minutes`: 15, 20, 30 or 60), within the platform's service hours. So there's nothing to create or expire. Times are stored in UTC and computed in the business time zone, the same way as the sales report's business day.
+- **"As soon as possible"** is the window that contains now + the restaurant's ETA. The order stores it, with `is_asap = true`.
+- **A later window:** the customer sends its exact start time. The server refuses (`422`) a time that isn't a window start, lacks a time zone, or is beyond the 6-hour booking horizon. A window that **was** bookable but is now too soon (the page sat open) gets the same generic `409` as a full one, because to the customer it's the same situation.
+- **The promise** is the end of the window, and the planner checks it at every door. For a later window, the planner assumes the kitchen times the cooking to finish just as the rider must leave (window start minus the ride), so the food isn't cold on arrival.
+
+#### 8. Database schema
+
+Migration `migrations/versions/2026_11_29_0233-5ebd76701ac7_delivery_slots_batching_capacity.py` (reversible; the downgrade refuses to run while a rider carries a two-order batch, instead of failing halfway):
+
+```
+dispatch_config            one row (CHECK id = 1): every setting, editable by an admin
+rider_profiles             user_id PK → users | is_online, vehicle, max_orders (1-4), latitude/longitude, last_seen_at
+restaurant_slot_capacity   (restaurant_id, slot_start) UNIQUE | max_orders, booked_orders, is_closed, is_override
+                           CHECK booked_orders <= max_orders
+delivery_batches           restaurant_id → restaurants | status (PENDING, ASSIGNED, COMPLETED, CANCELLED),
+                           route_minutes, extra_minutes, deliver_by
+delivery_batch_orders      batch_id → delivery_batches, order_id → orders | sequence, eta_at, released_at
+                           UNIQUE (order_id) WHERE released_at IS NULL        -- one live batch per order
+rider_assignments          rider_id → users, batch_id → delivery_batches | status (OFFERED, ACCEPTED, REJECTED,
+                           EXPIRED, COMPLETED, CANCELLED), expires_at, accepted_at, completed_at
+                           UNIQUE (batch_id) WHERE status IN ('OFFERED','ACCEPTED')   -- one rider per batch
+                           UNIQUE (rider_id) WHERE status IN ('OFFERED','ACCEPTED')   -- one batch per rider
+orders                     + slot_start, slot_end, is_asap, capacity_released_at
+restaurants                + kitchen_capacity_per_slot
+```
+
+Phase 14's partial unique index "one active order per rider" no longer fits, since a batch legitimately gives a rider two orders. Its job moved to the "one live assignment per rider" index. The pool's index was replaced by `ix_orders_ready_unassigned`, which covers only READY orders with no rider: usually a handful of rows [114]. Orders claimed under the old model keep working: their rider still picks them up and delivers them.
+
+#### 9. APIs
+
+| Method | Path | Who | Purpose |
+|---|---|---|---|
+| GET | `/restaurants/{id}/delivery-slots?lat=&lng=` | logged in | Windows for this address, each `available` true or false; the first is ASAP |
+| POST | `/orders`, `/orders/quote` | customer | New field `delivery_slot_start` (null = ASAP). The quote adds `slot_available`; the order is refused with the generic `409` |
+| GET | `/rider/me` | rider | Online?, the offer to answer, the batch in hand (stops in order), today's earnings |
+| PUT | `/rider/status` | rider | Go online (with location) or offline (`409` while holding a delivery; an open offer lapses) |
+| POST | `/rider/location` | rider | Heartbeat every ~30 s while online |
+| POST | `/rider/offers/{id}/accept`, `/reject` | rider | Answer an offer (`409` if it expired) |
+| POST | `/rider/batch/give-back` | rider | Hand back an accepted batch before pickup |
+| GET / PATCH | `/admin/dispatch-config` | admin | Every dial (section 13) |
+| PUT | `/admin/restaurants/{id}/kitchen-capacity` | admin | A restaurant's orders per window |
+| GET | `/admin/restaurants/{id}/slots` | admin | Each upcoming window's limit, bookings, closed or not |
+| PUT | `/admin/restaurants/{id}/slots/{start}` | admin | One window: a different limit, or close it |
+| PATCH | `/admin/riders/{id}` | admin | Vehicle and orders per trip |
+| POST | `/admin/jobs/dispatch` | admin | A dispatch pass now, without waiting for batch partners |
+
+Removed: `GET /rider/pool`, `POST /orders/{id}/claim`, `POST /orders/{id}/release`.
+
+#### 10. Concurrency handling
+
+| Race | What stops it |
+|---|---|
+| Two customers, last kitchen place | Conditional `UPDATE … WHERE booked_orders < max_orders`, plus the `CHECK`. `test_15_…`: 10 customers, 3 places, exactly 3 orders |
+| Two customers, last bit of rider time | `book()` takes `pg_advisory_xact_lock` before the rider check, so bookings are checked **one at a time**, each seeing the one before it [170]. The lock is released at commit or rollback |
+| Two dispatchers at once (two workers, or the worker and an event) | `pg_try_advisory_xact_lock`: one pass runs, the others skip their turn instead of queueing [170]. Underneath, the `FOR UPDATE SKIP LOCKED` row locks [63] and the partial unique indexes. `test_16_…`: 8 dispatchers at the same moment, every order in exactly one batch, one rider per batch |
+| One order in two batches / one batch with two riders / one rider with two batches | The three partial unique indexes [114]. `test_the_database_backs_up_…` inserts the forbidden rows directly and gets `IntegrityError` |
+| Rider taps Accept on two phones; Accept vs expiry | Accept is one conditional `UPDATE … WHERE status = 'OFFERED' AND expires_at >= now()`. Whichever commits first wins; the other changes nothing. `test_one_rider_tapping_accept_…`: 5 taps, 1 acceptance, 1 notification |
+| Cancel and timeout release the same place | `capacity_released_at` is set by `UPDATE … WHERE capacity_released_at IS NULL` in the same transaction (section 12) |
+
+**Why one lock for all bookings?** Riders serve the whole city, so a booking at 7 PM can use rider time that a 7:30 booking also needs. A lock per window wouldn't stop that. The cost is that bookings queue for a few milliseconds each, which is fine for one city at QuickServe's size. A platform in many cities would lock per city or zone, as DoorDash runs its optimiser separately per region [169]. The lock is taken **last**, after the cheap checks (stock, price, coupon), and nothing locked after it is locked before it by another booking, so it can't deadlock with the stock rows [159].
+
+#### 11. Slot revalidation
+
+Three layers, from cheap to authoritative:
+
+1. **Cached answers.** The slot list for (restaurant, address rounded to ~110 m) is cached in Redis for 30 seconds. The cache key contains a **generation number**. Any event that can change an answer increments it (an atomic `INCR` [172]) after its transaction commits, which makes every cached list unreachable at once. Events: an order placed, cancelled, rejected, failed payment, READY, picked up, delivered; a rider going online or offline, accepting or rejecting; a batch created or offers expiring; any admin change. Location heartbeats deliberately **don't** clear the cache (they'd clear it every few seconds); the 30-second TTL covers small moves.
+2. **Periodic recalculation.** The worker's pass every 15 seconds expires offers and finalizes batches. The checkout page refetches the list every 30 seconds while it's open.
+3. **Authoritative at booking.** `place_order` never uses the cache: it recomputes under the lock, and takes the kitchen place atomically. Just before sending the order, the checkout fetches the list once more. If the chosen window has gone, it shows the message without even trying.
+
+`test_11_a_rider_going_offline_is_seen_at_once` proves the event path. It reads the list (now cached), takes the rider offline, and the very next read says **Not available** for every window, without waiting 30 seconds.
+
+![Checkout with no rider online: every window not available](docs/screenshots/slots-no-rider.png)
+
+#### 12. Cancellation and capacity release
+
+| What happens to the order | Kitchen place | Rider demand |
+|---|---|---|
+| Payment fails and `pay_by` passes (timeout job) | **released** | gone |
+| Customer cancels (PLACED or PAID) | **released** | gone |
+| Restaurant rejects, or misses the accept deadline | **released** | gone |
+| Admin cancels while ACCEPTED (not cooking yet) | **released** | gone |
+| Admin cancels while PREPARING | kept: the kitchen's time was spent (same line as stock: released before cooking, waste after) | gone |
+| Delivered | kept: it used the window | rider free; batch and assignment COMPLETED when the last door is done |
+
+Release is idempotent. `capacity.release()` first runs `UPDATE orders SET capacity_released_at = now() WHERE id = :id AND capacity_released_at IS NULL`, and decrements the counter only if that row came back. A retry, two cancel taps, or a cancel racing the timeout job can't give the place back twice. `test_13_…` calls it a second time and checks the count doesn't move. Rider demand needs no release: the planner only ever looks at orders that still need a rider.
+
+#### 13. Admin configuration
+
+QuickServe has no admin screens, so the settings are a database row with API endpoints (admins only), as the brief allows. Use them from `/docs` or curl:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `slot_minutes` | 30 | Window length (15, 20, 30, 60) |
+| `service_start_minute`, `service_end_minute` | 0, 1440 | Delivery hours, minutes after midnight IST |
+| `booking_horizon_minutes` | 360 | How far ahead customers may book |
+| `enforce_rider_capacity` | true | Factor 1 on or off |
+| `rider_speed_kmph`, `handover_minutes` | 20, 3 | Travel estimate |
+| `rider_stale_minutes`, `assumed_rider_distance_km` | 20, 2 | Heartbeat timeout; where an unlocated rider is assumed to be |
+| `offer_timeout_seconds` | 45 | How long a rider has to accept |
+| `max_batch_orders`, `batch_radius_km` | 2, 1.5 | Batch size; max distance between doors |
+| `max_extra_minutes`, `max_route_minutes` | 8, 45 | Extra-time tolerance; longest route |
+| `batching_window_seconds` | 75 | Longest a READY order waits for a partner |
+| `default_kitchen_capacity` | 10 | Orders per window when the restaurant has no limit of its own |
+
+```bash
+TOKEN=...   # log in as admin@quickserve.dev
+curl -X PATCH $API/admin/dispatch-config -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+     -d '{"batching_window_seconds": 60, "max_batch_orders": 2}'
+curl -X PUT $API/admin/restaurants/$R/kitchen-capacity -H "Authorization: Bearer $TOKEN" -d '{"per_slot": 8}' -H 'Content-Type: application/json'
+curl -X PUT "$API/admin/restaurants/$R/slots/2026-11-29T19:30:00%2B05:30" -H "Authorization: Bearer $TOKEN" \
+     -H 'Content-Type: application/json' -d '{"is_closed": true}'
+curl -X PATCH $API/admin/riders/$RIDER -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+     -d '{"vehicle": "BICYCLE", "max_orders": 1}'
+```
+
+Lowering a limit below what's already booked keeps those bookings (the window just shows as full). Changing a restaurant's limit also updates its upcoming windows, except ones an admin set by hand.
+
+**On the live demo server:** customers can order only while some rider is online. Open `/rider` as `rider@quickserve.dev` in a second tab and tap **Go online**. For a demo with nobody playing rider, `PATCH /admin/dispatch-config {"enforce_rider_capacity": false}` switches factor 1 off; the kitchen limit still applies.
+
+#### 14. Testing instructions
+
+**Automated:**
+- `pytest tests/test_delivery.py`: 47 tests. The pure planner tests need no database; the rest run on the real PostgreSQL and Redis, with threads for the races.
+- `cd frontend && npx vitest run src/pages/CheckoutPage.test.tsx src/rider`: the slot picker (two words only, disabled windows, the re-check before ordering, the 409 message) and the rider app (going online, the offer, one tap to pick up both orders, stop by stop).
+- The rest of the suite runs with the factors **off** (`LEGACY_DISPATCH` in `tests/conftest.py`), so the older tests about orders, payments and coupons don't have to bring riders online. Their deliveries go through the new path anyway: `tests/helpers.py`'s `rider_steps` brings a rider online, runs the dispatcher and accepts the offer.
+
+| # | Scenario | Test |
+|---|---|---|
+| 1 | No riders: unavailable | `test_1_no_riders_no_available_slot_and_no_order` |
+| 2 | One rider: actual workload and location | `test_2_…` (location), `test_2b_…` (workload) |
+| 3 | Two nearby orders batched before assignment | `test_3_…`, `test_the_briefs_example_…` |
+| 4 | Incompatible third order, own batch | `test_4_…`, `test_closeness_to_the_restaurant_alone_…` |
+| 5 | Batching reduces riders needed | `test_5_…`, `test_a_batch_goes_to_a_rider_whose_bag_fits_it` |
+| 6 | Batching can't break deadlines | `test_6_…`, `test_extra_time_tolerance_…` |
+| 7–8 | Kitchen full while riders are free | `test_7_and_8_…`, `test_each_restaurant_and_slot_has_its_own_limit` |
+| 9 | Riders exhausted while the kitchen has room | `test_9_…` |
+| 10 | Both available: accepted | `test_10_…` |
+| 11 | Rider goes offline | `test_11_…`, `test_a_rider_whose_app_went_quiet_…` |
+| 12 | Rider completes a delivery | `test_12_…` |
+| 13 | Cancellation releases (once) | `test_13_…`, `test_a_rejected_order_releases_its_place` |
+| 14 | Payment failure releases | `test_14_…` |
+| 15 | Simultaneous bookings | `test_15_…`, `test_the_database_itself_refuses_overbooking` |
+| 16 | Concurrent dispatchers | `test_16_…`, `test_the_database_backs_up_…`, `test_one_rider_tapping_accept_…` |
+| 17 | Customers never see internals | `test_17_…`, the `SlotPicker` test in `CheckoutPage.test.tsx` |
+| 18 | Existing workflows still work | `test_18_the_whole_journey_with_every_check_switched_on`, plus every older test file |
+
+**By hand** (Docker Compose, after `python -m scripts.seed`, which leaves the demo rider online):
+1. As `customer@quickserve.dev`, add a dish and open checkout. The **Delivery time** panel lists windows, all available.
+2. In another browser, log in as `rider@quickserve.dev` and tap **Go offline**. Refresh checkout: every window is **Not available**, and **Place order** says *Choose a delivery time*.
+3. Go online again. As admin, close one window (curl above): it shows as not available, the rest don't.
+4. Order for a later window and pay. As `owner@quickserve.dev`, accept, start preparing, mark ready. Within 75 seconds (or at once with `POST /admin/jobs/dispatch`) the rider gets an offer with a countdown. Accept, pick up, deliver with the customer's code.
+
+**Verified end to end:** I ran the API, the worker, PostgreSQL, Redis and the Vite app, and Playwright drove two real browsers (a customer on a laptop, a rider on a phone with GPS) through those four steps. The order went from checkout to **DELIVERED**, its batch and assignment to **COMPLETED**. The screenshots in this section come from that run.
+
+#### What's not built (limitations)
+
+- **Travel times are estimates,** straight line × 1.25 at a fixed 20 km/h. No traffic, no rain slowdown, no routing engine.
+- **Prep times are the restaurant's average,** not a prediction per order. That's also why dispatch waits for READY instead of sending the rider early, the just-in-time approach Swiggy uses [112].
+- **Greedy, not optimal.** The batching and the rider plan are greedy heuristics, re-run on every event. They're fast and explainable, but they can miss a better plan an optimiser would find (the MDRP work solves this as an optimisation problem re-run every few minutes [166]). A greedy plan can also say no where a cleverer one would say yes. That errs on the safe side: it never accepts an order it can't plan.
+- **One city-wide lock** for bookings (section 10). Fine at this size; per-zone locks would be needed at scale.
+- **A finalized batch doesn't take late joiners.** If a compatible order turns READY after its partner's batch was offered, it starts a new batch.
+- **Pay per order is unchanged** for batched orders. Real platforms pay a batch differently, often a little less per order with an incentive per batch.
+- **No admin screens,** only API endpoints. **No live rider tracking for customers** yet: the location is used for planning, not shown.
 
 ---
 
@@ -4156,7 +4479,8 @@ quickserve/
 │       ├── menu/                 model (MenuItem, InventoryCycle), repository, service, cache,
 │       │                         analytics (ORM + raw SQL versions), schema, router
 │       ├── orders/               model, state_machine, repository, service (quote + place), schema, router,
-│       │                         dispatch (rider pool and claims), kitchen (order board, sales) (Phase 14)
+│       │                         dispatch (rider pay helpers), kitchen (order board, sales) (Phase 14)
+│       ├── delivery/             slots, batching (greedy insertion), rider plan, kitchen capacity, dispatcher, admin settings
 │       ├── pricing/              calculator (pure: every fee, GST, the itemised bill), geo (distance),
 │       │                         rain switch (SurgeFlag), GET /pricing (Phase 11)
 │       ├── cart/                 persistent cart: Cart, CartItem; locked changes, merge, revalidation
@@ -4174,12 +4498,12 @@ quickserve/
 │   ├── live_deploy.sh            deploy (or roll back) the live AWS server through SSM (Phase 16)
 │   ├── live_check.py             smoke test of the live site after each deploy (Phase 16)
 │   └── create_test_db.sql        runs on first Postgres container start
-├── tests/                        290 tests, real PostgreSQL and Redis
+├── tests/                        356 tests, real PostgreSQL and Redis
 ├── frontend/                     the apps (Phases 13-14): React + TypeScript (Vite)
 │   ├── src/api/                  openapi-fetch client, generated schema.d.ts, TanStack Query hooks
 │   ├── src/pages/                customer: home, search, menu, cart, checkout, order, my orders, login
 │   ├── src/partner/              restaurant partner app: order board, menu, sales, offers (Phase 14)
-│   ├── src/rider/                rider app: pool, delivery with the code, earnings (Phase 14)
+│   ├── src/rider/                rider app: online/offline, offers, batch stops, delivery with the code, earnings
 │   ├── src/theme/                regional borders and dish drawings (SVG), region picker
 │   ├── src/cart/, src/auth/      cart rules (paise maths), login state
 │   ├── openapi.json              the API contract, exported by scripts/export_openapi.py
@@ -4249,9 +4573,12 @@ quickserve/
 | GET | `/orders?limit=&offset=` | customer | Your orders, newest first, with restaurant name and item count (one query) |
 | GET | `/orders/{id}`, `/orders/{id}/timeline` | its customer, owner, its rider, admin | Order with bill (the delivery code only for its customer); status history |
 | PATCH | `/orders/{id}/status` | owner, its rider, admin | Status changes allowed for your role; `DELIVERED` needs the customer's `delivery_code` |
-| GET | `/rider/pool` | rider | Accepted orders waiting for a rider (no customer address) |
-| POST | `/orders/{id}/claim`, `/orders/{id}/release` | rider | Take an order from the pool (409 if taken, or if you have one in progress); hand it back before pickup |
-| GET | `/rider/me` | rider | Your delivery in progress, today's deliveries and earnings |
+| GET | `/restaurants/{id}/delivery-slots?lat=&lng=` | logged in | Delivery windows, each just available or not; `POST /orders` takes `delivery_slot_start` (null = ASAP) |
+| GET | `/rider/me` | rider | Online?, the offer to answer, your batch's stops, today's deliveries and earnings |
+| PUT | `/rider/status`, POST `/rider/location` | rider | Go online/offline; location heartbeat |
+| POST | `/rider/offers/{id}/accept`, `/reject`, `/rider/batch/give-back` | rider | Answer an offer (409 if expired); hand a batch back before pickup |
+| GET / PATCH / PUT | `/admin/dispatch-config`, `/admin/restaurants/{id}/kitchen-capacity`, `/admin/restaurants/{id}/slots[/{start}]`, `/admin/riders/{id}` | admin | Slot, batching and rider settings; kitchen limits and closures |
+| POST | `/admin/jobs/dispatch` | admin | A dispatch pass now |
 | POST | `/orders/{id}/cancel` | its customer (before acceptance), admin | Cancel with a reason |
 | POST | `/orders/{id}/payments` | its customer | Mock payment; needs `Idempotency-Key`; `?simulate=failure` to test failures |
 | GET | `/orders/{id}/payments`, `/payments/{id}` | same as the order | Payment attempts |
@@ -4286,6 +4613,7 @@ Each phase ends with something you can show: a passing CI run, a live URL, a das
 | **13. Frontend: customer app** (done) | React + TypeScript (Vite): near me, search, menu, cart, the checkout bill from `/orders/quote` with price-change handling, pay with one idempotency key per attempt, live order status, reviews, my orders; a royal Indian menu theme with regional borders; nginx with CSP and immutable caching, served on the same origin through the Gateway; a 150 KB JavaScript budget in CI | API types generated from OpenAPI with contract tests, server vs client state, token storage trade-offs, open redirects, HTTP caching, performance budgets, accessibility |
 | **14. Restaurant and rider apps** (done) | Partner app: order board with the accept countdown, reject reasons, menu switches and restocks, the day's sales with commission and payout, restaurant-funded offers, accepting-orders switch. Rider app: pool without addresses, race-safe claims, one active delivery per rider (partial unique index), pickup once ready, delivery with the customer's code (limited tries), earnings | Pull vs push dispatch, conditional UPDATE races, partial unique indexes, secure random codes and brute-force limits, aggregate FILTER, business days and time zones, payout maths |
 | **15. Tracing** (done) | OpenTelemetry traces from Envoy through the API, SQL, Redis, the outbox and the notifier, viewed in Jaeger v2; trace IDs in logs, responses and error messages; tail sampling (errors, slow, N+1, a share of the rest); an N+1 detector; CI checks one order's trace end to end | Distributed tracing, context propagation through the outbox, the cost of tracing |
+| **Delivery slots and batching** (done) | Delivery windows offered only when the online riders can still deliver every open order on time (simulated, not counted) and the kitchen has room; greedy-insertion batches of two from one restaurant, finalized before a rider is offered them; push offers with expiry; admin dials in one table; one generic answer to customers | Time slot management, customer acceptance mechanisms, insertion heuristics, the meal delivery routing problem, advisory locks, cache invalidation by generation number |
 | **16. Live on AWS** (done; applying it is your call) | Caddy with Let's Encrypt on a free DuckDNS name, blue/green API containers on one server (tested under load: zero failed requests across deploy, failed deploy and rollback), GitHub Actions deploying every merge through OIDC and a locked-down SSM document, a smoke test of the live URL with automatic rollback, live demo passwords from Parameter Store, Jaeger through a Session Manager tunnel | Continuous deployment vs delivery, OIDC instead of access keys, expand/contract migrations, ACME and rate limits, why one server instead of EKS |
 
 ---
@@ -4571,3 +4899,14 @@ Business and tax figures change often; the dates show when each was reported.
 159. PostgreSQL documentation, *Explicit Locking*, row-level locks (`FOR UPDATE`). https://www.postgresql.org/docs/current/explicit-locking.html
 160. TanStack Query documentation, *Mutations*: mutation scopes (same `scope.id` runs in serial). https://tanstack.com/query/latest/docs/framework/react/guides/mutations
 161. Martin Kleppmann, *Designing Data-Intensive Applications* (O'Reilly, 2017), chapter 7, "Preventing Lost Updates".
+162. Marius M. Solomon, *Algorithms for the Vehicle Routing and Scheduling Problems with Time Window Constraints*, Operations Research 35(2):254-265 (1987): an insertion-type heuristic consistently gave very good results. https://doi.org/10.1287/opre.35.2.254
+163. Ann Melissa Campbell and Martin Savelsbergh, *Efficient Insertion Heuristics for Vehicle Routing and Scheduling Problems*, Transportation Science 38(3):369-378 (2004). https://doi.org/10.1287/trsc.1030.0046
+164. Niels Agatz, Ann Campbell, Moritz Fleischmann and Martin Savelsbergh, *Time Slot Management in Attended Home Delivery*, Transportation Science 45(3):435-449 (2011). https://doi.org/10.1287/trsc.1100.0346
+165. Jan Fabian Ehmke and Ann Melissa Campbell, *Customer acceptance mechanisms for home deliveries in metropolitan areas*, European Journal of Operational Research 233(1):193-207 (2014). https://doi.org/10.1016/j.ejor.2013.08.028
+166. Damian Reyes, Alan Erera, Martin Savelsbergh, Sagar Sahasrabudhe and Ryan O'Neil, *The Meal Delivery Routing Problem* (Georgia Tech and Grubhub, Optimization Online, 2018). https://optimization-online.org/?p=15139
+167. Sakshi Sadashiv, *Quick commerce uses algos to bunch orders, save costs*, Mint, 13 November 2025. https://www.magzter.com/nb/stories/newspaper/Mint-Mumbai/QUICK-COMMERCE-USES-ALGOS-TO-BUNCH-ORDERS-SAVE-COSTS
+168. Alex Weinstein, *Using ML and Optimization to Solve DoorDash's Dispatch Problem*, DoorDash Engineering, 17 August 2021 (dispatching too early means waiting; batching at one store). https://careersatdoordash.com/?p=5342
+169. Holly Jin, *Next-Generation Optimization for Dasher Dispatch at DoorDash*, DoorDash Engineering, 28 February 2020 (the optimiser runs on instances split by regional boundaries, several times a minute). https://careers.doordash.com/?p=1350
+170. PostgreSQL documentation, *Advisory Lock Functions* (`pg_advisory_xact_lock`, `pg_try_advisory_xact_lock`; transaction-level locks are released at commit or rollback). https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS
+171. PostgreSQL documentation, *Constraints* (CHECK constraints). https://www.postgresql.org/docs/current/ddl-constraints.html
+172. Redis documentation, *INCR* (atomic increment). https://redis.io/docs/latest/commands/incr/

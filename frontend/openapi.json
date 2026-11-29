@@ -883,6 +883,45 @@
         "title": "CycleOut",
         "type": "object"
       },
+      "DeliverySlotOut": {
+        "description": "One delivery window as a customer sees it. Deliberately no counts, no\nreasons: never how many riders, how much kitchen room, or why it's full.",
+        "properties": {
+          "asap": {
+            "title": "Asap",
+            "type": "boolean"
+          },
+          "available": {
+            "title": "Available",
+            "type": "boolean"
+          },
+          "end": {
+            "format": "date-time",
+            "title": "End",
+            "type": "string"
+          },
+          "label": {
+            "examples": [
+              "7:00 PM - 7:30 PM"
+            ],
+            "title": "Label",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "title": "Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "label",
+          "available",
+          "asap"
+        ],
+        "title": "DeliverySlotOut",
+        "type": "object"
+      },
       "DishHit": {
         "properties": {
           "description": {
@@ -920,6 +959,355 @@
           "restaurant"
         ],
         "title": "DishHit",
+        "type": "object"
+      },
+      "DispatchConfigIn": {
+        "description": "Send only what changes. Ranges mirror the database CHECKs.",
+        "properties": {
+          "assumed_rider_distance_km": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assumed Rider Distance Km"
+          },
+          "batch_radius_km": {
+            "anyOf": [
+              {
+                "maximum": 20.0,
+                "minimum": 0.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Radius Km"
+          },
+          "batching_window_seconds": {
+            "anyOf": [
+              {
+                "maximum": 600.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batching Window Seconds"
+          },
+          "booking_horizon_minutes": {
+            "anyOf": [
+              {
+                "maximum": 1440.0,
+                "minimum": 30.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Booking Horizon Minutes"
+          },
+          "default_kitchen_capacity": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Default Kitchen Capacity"
+          },
+          "enforce_rider_capacity": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Enforce Rider Capacity"
+          },
+          "handover_minutes": {
+            "anyOf": [
+              {
+                "maximum": 30.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Handover Minutes"
+          },
+          "max_batch_orders": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Batch Orders"
+          },
+          "max_extra_minutes": {
+            "anyOf": [
+              {
+                "maximum": 60.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Extra Minutes"
+          },
+          "max_route_minutes": {
+            "anyOf": [
+              {
+                "maximum": 180.0,
+                "minimum": 5.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Route Minutes"
+          },
+          "offer_timeout_seconds": {
+            "anyOf": [
+              {
+                "maximum": 600.0,
+                "minimum": 10.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Offer Timeout Seconds"
+          },
+          "rider_speed_kmph": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 80.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rider Speed Kmph"
+          },
+          "rider_stale_minutes": {
+            "anyOf": [
+              {
+                "maximum": 240.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rider Stale Minutes"
+          },
+          "service_end_minute": {
+            "anyOf": [
+              {
+                "maximum": 1440.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service End Minute"
+          },
+          "service_start_minute": {
+            "anyOf": [
+              {
+                "maximum": 1439.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Service Start Minute"
+          },
+          "slot_minutes": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "15, 20, 30 or 60",
+            "title": "Slot Minutes"
+          }
+        },
+        "title": "DispatchConfigIn",
+        "type": "object"
+      },
+      "DispatchConfigOut": {
+        "properties": {
+          "assumed_rider_distance_km": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Assumed Rider Distance Km",
+            "type": "string"
+          },
+          "batch_radius_km": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Batch Radius Km",
+            "type": "string"
+          },
+          "batching_window_seconds": {
+            "title": "Batching Window Seconds",
+            "type": "integer"
+          },
+          "booking_horizon_minutes": {
+            "title": "Booking Horizon Minutes",
+            "type": "integer"
+          },
+          "default_kitchen_capacity": {
+            "title": "Default Kitchen Capacity",
+            "type": "integer"
+          },
+          "enforce_rider_capacity": {
+            "title": "Enforce Rider Capacity",
+            "type": "boolean"
+          },
+          "handover_minutes": {
+            "title": "Handover Minutes",
+            "type": "integer"
+          },
+          "max_batch_orders": {
+            "title": "Max Batch Orders",
+            "type": "integer"
+          },
+          "max_extra_minutes": {
+            "title": "Max Extra Minutes",
+            "type": "integer"
+          },
+          "max_route_minutes": {
+            "title": "Max Route Minutes",
+            "type": "integer"
+          },
+          "offer_timeout_seconds": {
+            "title": "Offer Timeout Seconds",
+            "type": "integer"
+          },
+          "rider_speed_kmph": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Rider Speed Kmph",
+            "type": "string"
+          },
+          "rider_stale_minutes": {
+            "title": "Rider Stale Minutes",
+            "type": "integer"
+          },
+          "service_end_minute": {
+            "title": "Service End Minute",
+            "type": "integer"
+          },
+          "service_start_minute": {
+            "title": "Service Start Minute",
+            "type": "integer"
+          },
+          "slot_minutes": {
+            "title": "Slot Minutes",
+            "type": "integer"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot_minutes",
+          "service_start_minute",
+          "service_end_minute",
+          "booking_horizon_minutes",
+          "enforce_rider_capacity",
+          "rider_speed_kmph",
+          "handover_minutes",
+          "rider_stale_minutes",
+          "assumed_rider_distance_km",
+          "offer_timeout_seconds",
+          "max_batch_orders",
+          "batch_radius_km",
+          "max_extra_minutes",
+          "max_route_minutes",
+          "batching_window_seconds",
+          "default_kitchen_capacity",
+          "updated_at"
+        ],
+        "title": "DispatchConfigOut",
+        "type": "object"
+      },
+      "DispatchReportOut": {
+        "properties": {
+          "batches_created": {
+            "title": "Batches Created",
+            "type": "integer"
+          },
+          "offers_expired": {
+            "title": "Offers Expired",
+            "type": "integer"
+          },
+          "offers_made": {
+            "title": "Offers Made",
+            "type": "integer"
+          },
+          "ran": {
+            "title": "Ran",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "ran",
+          "offers_expired",
+          "batches_created",
+          "offers_made"
+        ],
+        "title": "DispatchReportOut",
         "type": "object"
       },
       "GeoPoint": {
@@ -984,6 +1372,28 @@
         "title": "HTTPValidationError",
         "type": "object"
       },
+      "KitchenCapacityIn": {
+        "properties": {
+          "per_slot": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Slot"
+          }
+        },
+        "required": [
+          "per_slot"
+        ],
+        "title": "KitchenCapacityIn",
+        "type": "object"
+      },
       "KitchenItem": {
         "properties": {
           "name": {
@@ -1042,6 +1452,11 @@
             "title": "Id",
             "type": "string"
           },
+          "is_asap": {
+            "default": true,
+            "title": "Is Asap",
+            "type": "boolean"
+          },
           "item_total": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Item Total",
@@ -1073,6 +1488,30 @@
           "short_id": {
             "title": "Short Id",
             "type": "string"
+          },
+          "slot_end": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot End"
+          },
+          "slot_start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot Start"
           },
           "status": {
             "$ref": "#/components/schemas/OrderStatus"
@@ -1517,6 +1956,18 @@
           "delivery_location": {
             "$ref": "#/components/schemas/GeoPoint"
           },
+          "delivery_slot_start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Slot Start"
+          },
           "expected_total": {
             "anyOf": [
               {
@@ -1722,6 +2173,10 @@
             "title": "Id",
             "type": "string"
           },
+          "is_asap": {
+            "title": "Is Asap",
+            "type": "boolean"
+          },
           "item_total": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Item Total",
@@ -1777,6 +2232,30 @@
             ],
             "title": "Rider Name"
           },
+          "slot_end": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot End"
+          },
+          "slot_start": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Slot Start"
+          },
           "small_order_fee": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Small Order Fee",
@@ -1826,7 +2305,10 @@
           "accept_by",
           "cancel_reason",
           "created_at",
-          "items"
+          "items",
+          "slot_start",
+          "slot_end",
+          "is_asap"
         ],
         "title": "OrderOut",
         "type": "object"
@@ -1960,65 +2442,6 @@
         ],
         "title": "PaymentStatus",
         "type": "string"
-      },
-      "PoolOrder": {
-        "description": "An order waiting for a rider. No customer address until it's claimed.",
-        "properties": {
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "distance_km": {
-            "anyOf": [
-              {
-                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Distance Km"
-          },
-          "id": {
-            "format": "uuid",
-            "title": "Id",
-            "type": "string"
-          },
-          "item_count": {
-            "title": "Item Count",
-            "type": "integer"
-          },
-          "restaurant_address": {
-            "title": "Restaurant Address",
-            "type": "string"
-          },
-          "restaurant_name": {
-            "title": "Restaurant Name",
-            "type": "string"
-          },
-          "rider_pay": {
-            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
-            "title": "Rider Pay",
-            "type": "string"
-          },
-          "status": {
-            "$ref": "#/components/schemas/OrderStatus"
-          }
-        },
-        "required": [
-          "id",
-          "status",
-          "restaurant_name",
-          "restaurant_address",
-          "distance_km",
-          "item_count",
-          "rider_pay",
-          "created_at"
-        ],
-        "title": "PoolOrder",
-        "type": "object"
       },
       "PricingInfo": {
         "description": "What the app shows on a \"why am I paying this?\" screen.",
@@ -2228,6 +2651,10 @@
             "title": "Restaurant Id",
             "type": "string"
           },
+          "slot_available": {
+            "title": "Slot Available",
+            "type": "boolean"
+          },
           "surge_reasons": {
             "items": {
               "type": "string"
@@ -2245,7 +2672,8 @@
           "lines",
           "item_total",
           "discount",
-          "grand_total"
+          "grand_total",
+          "slot_available"
         ],
         "title": "QuoteOut",
         "type": "object"
@@ -2307,6 +2735,24 @@
           "restaurants_corrected"
         ],
         "title": "RatingsReport",
+        "type": "object"
+      },
+      "RejectIn": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "title": "RejectIn",
         "type": "object"
       },
       "RestaurantCard": {
@@ -2810,14 +3256,11 @@
       "RiderDay": {
         "properties": {
           "active": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/RiderOrder"
-              },
-              {
-                "type": "null"
-              }
-            ]
+            "items": {
+              "$ref": "#/components/schemas/RiderStop"
+            },
+            "title": "Active",
+            "type": "array"
           },
           "delivered_today": {
             "items": {
@@ -2834,9 +3277,34 @@
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Earnings Today",
             "type": "string"
+          },
+          "max_orders": {
+            "title": "Max Orders",
+            "type": "integer"
+          },
+          "offer": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RiderOffer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          },
+          "vehicle": {
+            "$ref": "#/components/schemas/Vehicle"
           }
         },
         "required": [
+          "online",
+          "vehicle",
+          "max_orders",
+          "offer",
           "active",
           "delivered_today",
           "deliveries_today",
@@ -2845,8 +3313,67 @@
         "title": "RiderDay",
         "type": "object"
       },
+      "RiderOffer": {
+        "description": "A batch offered to this rider. Pickup details and pay, but no customer\naddresses until they accept (the same privacy rule as Phase 14's pool).",
+        "properties": {
+          "assignment_id": {
+            "format": "uuid",
+            "title": "Assignment Id",
+            "type": "string"
+          },
+          "deliver_by": {
+            "format": "date-time",
+            "title": "Deliver By",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "order_count": {
+            "title": "Order Count",
+            "type": "integer"
+          },
+          "restaurant_address": {
+            "title": "Restaurant Address",
+            "type": "string"
+          },
+          "restaurant_name": {
+            "title": "Restaurant Name",
+            "type": "string"
+          },
+          "rider_pay": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Rider Pay",
+            "type": "string"
+          },
+          "total_distance_km": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Total Distance Km",
+            "type": "string"
+          }
+        },
+        "required": [
+          "assignment_id",
+          "expires_at",
+          "restaurant_name",
+          "restaurant_address",
+          "order_count",
+          "item_count",
+          "total_distance_km",
+          "rider_pay",
+          "deliver_by"
+        ],
+        "title": "RiderOffer",
+        "type": "object"
+      },
       "RiderOrder": {
-        "description": "A claimed order, as its rider sees it: both addresses, no prices except their pay.",
+        "description": "An order in a rider's accepted batch, as its rider sees it: both addresses, no prices except their pay.",
         "properties": {
           "assigned_at": {
             "anyOf": [
@@ -2979,6 +3506,252 @@
           "created_at"
         ],
         "title": "RiderOrder",
+        "type": "object"
+      },
+      "RiderProfileIn": {
+        "properties": {
+          "max_orders": {
+            "anyOf": [
+              {
+                "maximum": 4.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Orders"
+          },
+          "vehicle": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Vehicle"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "title": "RiderProfileIn",
+        "type": "object"
+      },
+      "RiderProfileOut": {
+        "properties": {
+          "is_online": {
+            "title": "Is Online",
+            "type": "boolean"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "max_orders": {
+            "title": "Max Orders",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          },
+          "vehicle": {
+            "$ref": "#/components/schemas/Vehicle"
+          }
+        },
+        "required": [
+          "user_id",
+          "is_online",
+          "vehicle",
+          "max_orders",
+          "last_seen_at"
+        ],
+        "title": "RiderProfileOut",
+        "type": "object"
+      },
+      "RiderStatusIn": {
+        "properties": {
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeoPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "online"
+        ],
+        "title": "RiderStatusIn",
+        "type": "object"
+      },
+      "RiderStop": {
+        "properties": {
+          "assigned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned At"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "deliver_by": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Deliver By"
+          },
+          "delivery_address": {
+            "title": "Delivery Address",
+            "type": "string"
+          },
+          "delivery_latitude": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Latitude"
+          },
+          "delivery_longitude": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivery Longitude"
+          },
+          "distance_km": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Km"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "restaurant_address": {
+            "title": "Restaurant Address",
+            "type": "string"
+          },
+          "restaurant_latitude": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restaurant Latitude"
+          },
+          "restaurant_longitude": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restaurant Longitude"
+          },
+          "restaurant_name": {
+            "title": "Restaurant Name",
+            "type": "string"
+          },
+          "rider_pay": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rider Pay"
+          },
+          "sequence": {
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "restaurant_name",
+          "restaurant_address",
+          "restaurant_latitude",
+          "restaurant_longitude",
+          "delivery_address",
+          "delivery_latitude",
+          "delivery_longitude",
+          "distance_km",
+          "item_count",
+          "rider_pay",
+          "assigned_at",
+          "created_at",
+          "sequence",
+          "deliver_by"
+        ],
+        "title": "RiderStop",
         "type": "object"
       },
       "Role": {
@@ -3132,6 +3905,82 @@
         ],
         "title": "SimulatedOutcome",
         "type": "string"
+      },
+      "SlotCapacityIn": {
+        "properties": {
+          "is_closed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Closed"
+          },
+          "max_orders": {
+            "anyOf": [
+              {
+                "maximum": 500.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Orders"
+          }
+        },
+        "title": "SlotCapacityIn",
+        "type": "object"
+      },
+      "SlotCapacityOut": {
+        "description": "Internal view of one kitchen slot (admins only).",
+        "properties": {
+          "booked_orders": {
+            "title": "Booked Orders",
+            "type": "integer"
+          },
+          "is_closed": {
+            "title": "Is Closed",
+            "type": "boolean"
+          },
+          "is_override": {
+            "title": "Is Override",
+            "type": "boolean"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "max_orders": {
+            "title": "Max Orders",
+            "type": "integer"
+          },
+          "slot_end": {
+            "format": "date-time",
+            "title": "Slot End",
+            "type": "string"
+          },
+          "slot_start": {
+            "format": "date-time",
+            "title": "Slot Start",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slot_start",
+          "slot_end",
+          "label",
+          "max_orders",
+          "booked_orders",
+          "is_closed",
+          "is_override"
+        ],
+        "title": "SlotCapacityOut",
+        "type": "object"
       },
       "SortBy": {
         "enum": [
@@ -3389,6 +4238,14 @@
         ],
         "title": "ValidationError",
         "type": "object"
+      },
+      "Vehicle": {
+        "enum": [
+          "BICYCLE",
+          "BIKE"
+        ],
+        "title": "Vehicle",
+        "type": "string"
       }
     },
     "securitySchemes": {
@@ -3426,6 +4283,104 @@
         "summary": "Home",
         "tags": [
           "health"
+        ]
+      }
+    },
+    "/api/v1/admin/dispatch-config": {
+      "get": {
+        "operationId": "read_config_api_v1_admin_dispatch_config_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchConfigOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Read Config",
+        "tags": [
+          "admin"
+        ]
+      },
+      "patch": {
+        "description": "Slots, batching, riders and the default kitchen limit. Send only the fields that change.",
+        "operationId": "change_config_api_v1_admin_dispatch_config_patch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DispatchConfigIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchConfigOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Change Config",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/jobs/dispatch": {
+      "post": {
+        "description": "One dispatch pass by hand, without waiting for batch partners (the worker\nruns a normal pass every few seconds).",
+        "operationId": "run_dispatch_api_v1_admin_jobs_dispatch_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DispatchReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Run Dispatch",
+        "tags": [
+          "admin"
         ]
       }
     },
@@ -3481,6 +4436,250 @@
         "summary": "Recompute Ratings",
         "tags": [
           "reviews",
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/restaurants/{restaurant_id}/kitchen-capacity": {
+      "put": {
+        "description": "Orders per slot for this restaurant (null: the platform default). Returns the upcoming slots.",
+        "operationId": "restaurant_capacity_api_v1_admin_restaurants__restaurant_id__kitchen_capacity_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "restaurant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Restaurant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KitchenCapacityIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SlotCapacityOut"
+                  },
+                  "title": "Response Restaurant Capacity Api V1 Admin Restaurants  Restaurant Id  Kitchen Capacity Put",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Restaurant Capacity",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/restaurants/{restaurant_id}/slots": {
+      "get": {
+        "description": "Internal: each upcoming slot's kitchen limit, bookings and whether it's closed.",
+        "operationId": "restaurant_slots_api_v1_admin_restaurants__restaurant_id__slots_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "restaurant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Restaurant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/SlotCapacityOut"
+                  },
+                  "title": "Response Restaurant Slots Api V1 Admin Restaurants  Restaurant Id  Slots Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Restaurant Slots",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/restaurants/{restaurant_id}/slots/{slot_start}": {
+      "put": {
+        "description": "One slot: a different limit, or open/close it. slot_start like 2026-11-29T19:30:00+05:30.",
+        "operationId": "restaurant_slot_api_v1_admin_restaurants__restaurant_id__slots__slot_start__put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "restaurant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Restaurant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "slot_start",
+            "required": true,
+            "schema": {
+              "format": "date-time",
+              "title": "Slot Start",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SlotCapacityIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SlotCapacityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Restaurant Slot",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/riders/{rider_id}": {
+      "patch": {
+        "description": "Rider eligibility and capacity: vehicle and orders per trip (1-4).",
+        "operationId": "rider_profile_api_v1_admin_riders__rider_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderProfileIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Rider Profile",
+        "tags": [
           "admin"
         ]
       }
@@ -4507,7 +5706,7 @@
     },
     "/api/v1/orders/{order_id}": {
       "get": {
-        "description": "Visible to: the customer who placed it, the restaurant's owner, the rider who claimed it, admins.",
+        "description": "Visible to: the customer who placed it, the restaurant's owner, the rider carrying it, admins.",
         "operationId": "get_order_api_v1_orders__order_id__get",
         "parameters": [
           {
@@ -4610,56 +5809,6 @@
         "summary": "Cancel Order",
         "tags": [
           "orders"
-        ]
-      }
-    },
-    "/api/v1/orders/{order_id}/claim": {
-      "post": {
-        "description": "Riders. Take an order from the pool. 409 if someone else got it first, or if you\nalready have a delivery in progress.",
-        "operationId": "claim_order_api_v1_orders__order_id__claim_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "order_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Order Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RiderOrder"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Claim Order",
-        "tags": [
-          "orders",
-          "riders"
         ]
       }
     },
@@ -4779,56 +5928,6 @@
         "summary": "Pay",
         "tags": [
           "payments"
-        ]
-      }
-    },
-    "/api/v1/orders/{order_id}/release": {
-      "post": {
-        "description": "Riders. Give your order back to the pool, before you've picked it up.",
-        "operationId": "release_order_api_v1_orders__order_id__release_post",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "order_id",
-            "required": true,
-            "schema": {
-              "format": "uuid",
-              "title": "Order Id",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/RiderOrder"
-                }
-              }
-            },
-            "description": "Successful Response"
-          },
-          "422": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
-                }
-              }
-            },
-            "description": "Validation Error"
-          }
-        },
-        "security": [
-          {
-            "OAuth2PasswordBearer": []
-          }
-        ],
-        "summary": "Release Order",
-        "tags": [
-          "orders",
-          "riders"
         ]
       }
     },
@@ -5459,6 +6558,81 @@
         ]
       }
     },
+    "/api/v1/restaurants/{restaurant_id}/delivery-slots": {
+      "get": {
+        "description": "Delivery windows for this restaurant and address, each AVAILABLE or not.\n\nThe first is \"as soon as possible\". Availability may be a few seconds old;\nplacing the order re-checks it (409 if it has just gone).",
+        "operationId": "delivery_slots_api_v1_restaurants__restaurant_id__delivery_slots_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "restaurant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Restaurant Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lat",
+            "required": true,
+            "schema": {
+              "maximum": 90,
+              "minimum": -90,
+              "title": "Lat",
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "lng",
+            "required": true,
+            "schema": {
+              "maximum": 180,
+              "minimum": -180,
+              "title": "Lng",
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/DeliverySlotOut"
+                  },
+                  "title": "Response Delivery Slots Api V1 Restaurants  Restaurant Id  Delivery Slots Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Delivery Slots",
+        "tags": [
+          "delivery"
+        ]
+      }
+    },
     "/api/v1/restaurants/{restaurant_id}/location": {
       "put": {
         "description": "The restaurant's owner (or an admin). Needed before a restaurant from before Phase 11 can take orders.",
@@ -6008,9 +7182,83 @@
         ]
       }
     },
+    "/api/v1/rider/batch/give-back": {
+      "post": {
+        "description": "Riders. Hand back the batch you accepted, before pickup.",
+        "operationId": "give_back_api_v1_rider_batch_give_back_post",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDay"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Give Back",
+        "tags": [
+          "riders"
+        ]
+      }
+    },
+    "/api/v1/rider/location": {
+      "post": {
+        "description": "Riders. The app's heartbeat while online (every ~30 s). Silent for 20 minutes = offline.",
+        "operationId": "rider_location_api_v1_rider_location_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GeoPoint"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Rider Location",
+        "tags": [
+          "riders"
+        ]
+      }
+    },
     "/api/v1/rider/me": {
       "get": {
-        "description": "Riders. Your delivery in progress, and today's deliveries and earnings.",
+        "description": "Riders. Online or not, an offer waiting for an answer, the batch you're delivering, today's earnings.",
         "operationId": "rider_day_api_v1_rider_me_get",
         "responses": {
           "200": {
@@ -6031,29 +7279,46 @@
         ],
         "summary": "Rider Day",
         "tags": [
-          "orders",
           "riders"
         ]
       }
     },
-    "/api/v1/rider/pool": {
-      "get": {
-        "description": "Riders. Accepted orders nobody has claimed yet, food closest to ready first.",
-        "operationId": "rider_pool_api_v1_rider_pool_get",
+    "/api/v1/rider/offers/{assignment_id}/accept": {
+      "post": {
+        "description": "Riders. Take the offered batch. 409 if the offer expired first.",
+        "operationId": "accept_offer_api_v1_rider_offers__assignment_id__accept_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "items": {
-                    "$ref": "#/components/schemas/PoolOrder"
-                  },
-                  "title": "Response Rider Pool Api V1 Rider Pool Get",
-                  "type": "array"
+                  "$ref": "#/components/schemas/RiderDay"
                 }
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
@@ -6061,9 +7326,121 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Rider Pool",
+        "summary": "Accept Offer",
         "tags": [
-          "orders",
+          "riders"
+        ]
+      }
+    },
+    "/api/v1/rider/offers/{assignment_id}/reject": {
+      "post": {
+        "description": "Riders. Turn the offer down; it goes to the next rider.",
+        "operationId": "reject_offer_api_v1_rider_offers__assignment_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "assignment_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Assignment Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/RejectIn"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Body"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDay"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Reject Offer",
+        "tags": [
+          "riders"
+        ]
+      }
+    },
+    "/api/v1/rider/status": {
+      "put": {
+        "description": "Riders. Go online (offers start coming) or offline (409 while you hold a delivery).",
+        "operationId": "rider_status_api_v1_rider_status_put",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderStatusIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderProfileOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Rider Status",
+        "tags": [
           "riders"
         ]
       }

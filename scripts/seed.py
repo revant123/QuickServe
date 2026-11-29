@@ -21,10 +21,11 @@ from app.core.config import get_settings
 from app.core.security import hash_password
 from app.database.session import SessionLocal
 from app.modules.coupons.model import Coupon, CouponFunder
+from app.modules.delivery import capacity, dispatcher, riders
+from app.modules.delivery.schema import RiderStatusIn
 from app.modules.menu.model import MenuItem
 from app.modules.menu.schema import MenuItemCreate
 from app.modules.menu.service import create_menu_item
-from app.modules.orders import dispatch
 from app.modules.orders.model import OrderStatus
 from app.modules.orders.schema import GeoPoint, OrderCreate, OrderLineIn
 from app.modules.orders.service import change_status, place_order
@@ -219,6 +220,10 @@ def deliver_and_review(db, restaurant: Restaurant, reviewer: User, owner: User, 
         .first()
     )
     here = GeoPoint(lat=float(restaurant.latitude) + 0.004, lng=float(restaurant.longitude))
+    # Phase 18: no order is accepted without a rider who can deliver it, so the
+    # demo rider is online, waiting at the restaurant.
+    at_restaurant = GeoPoint(lat=float(restaurant.latitude), lng=float(restaurant.longitude))
+    riders.set_status(db, rider, RiderStatusIn(online=True, location=at_restaurant))
     order = place_order(
         db,
         OrderCreate(
@@ -236,10 +241,17 @@ def deliver_and_review(db, restaurant: Restaurant, reviewer: User, owner: User, 
         (OrderStatus.READY, owner),
     ]:
         change_status(db, order.id, status, actor)
-    # Phase 14: the rider claims it, picks it up, and delivers it with the customer's code.
-    dispatch.claim(db, order.id, rider)
+    # Phase 18: the dispatcher batches it and offers it to the rider, who
+    # accepts, picks it up, and delivers it with the customer's code.
+    dispatcher.run(db, no_wait=True)
+    offer = riders.my_day(db, rider).offer
+    dispatcher.accept(db, offer.assignment_id, rider)
     change_status(db, order.id, OrderStatus.OUT_FOR_DELIVERY, rider)
     change_status(db, order.id, OrderStatus.DELIVERED, rider, delivery_code=order.delivery_code)
+    # Demo history, not real demand: give the kitchen place back so the seed
+    # doesn't leave today's slots full for people trying the app.
+    capacity.release(db, order)
+    db.commit()
     create_review(db, order.id, ReviewCreate(rating=rating, comment=comment), reviewer)
 
 
