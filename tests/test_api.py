@@ -74,14 +74,18 @@ def test_full_order_journey(client, rider, admin):
     assert client.patch(status_url, json={"status": "ACCEPTED"}, headers=owner_h).json()["status"] == "ACCEPTED"
     assert client.patch(status_url, json={"status": "DELIVERED"}, headers=owner_h).status_code == 403
 
-    # Phase 14: the rider sees the order in the pool, without the address, and
-    # sees the order itself only after claiming it
+    # Phase 18: the rider goes online; when the food is READY the dispatcher
+    # batches it and offers it. The offer shows the pickup, not the customer's
+    # address; the order itself is visible only once the rider accepts.
     assert client.get(f"/api/v1/orders/{order['id']}", headers=rider_h).status_code == 404
-    pool = client.get("/api/v1/rider/pool", headers=rider_h).json()
-    assert [p["id"] for p in pool] == [order["id"]] and "delivery_address" not in pool[0]
+    online = {"online": True, "location": {"lat": 30.7398, "lng": 76.7827}}
+    assert client.put("/api/v1/rider/status", json=online, headers=rider_h).status_code == 200
     for s in ("PREPARING", "READY"):
         client.patch(status_url, json={"status": s}, headers=owner_h)
-    assert client.post(f"/api/v1/orders/{order['id']}/claim", headers=rider_h).status_code == 200
+    offer = client.get("/api/v1/rider/me", headers=rider_h).json()["offer"]
+    assert offer["order_count"] == 1 and "delivery_address" not in offer
+    accepted = client.post(f"/api/v1/rider/offers/{offer['assignment_id']}/accept", headers=rider_h)
+    assert accepted.status_code == 200 and [s["id"] for s in accepted.json()["active"]] == [order["id"]]
     seen_by_rider = client.get(f"/api/v1/orders/{order['id']}", headers=rider_h).json()
     assert seen_by_rider["delivery_code"] is None and seen_by_rider["rider_name"] == rider.name
     code = client.get(f"/api/v1/orders/{order['id']}", headers=cust_h).json()["delivery_code"]

@@ -59,7 +59,7 @@ SECTOR_22 = {"lat": 30.7333, "lng": 76.7794}
 # Argon2 is slow ON PURPOSE (that is what makes stolen hashes hard to crack), so hash
 # the shared test password once instead of once per test user.
 TEST_PASSWORD_HASH = hash_password(TEST_PASSWORD)
-TABLES = "cart_items, carts, reviews, coupon_redemptions, coupons, surge_flags, notifications, outbox_events, payments, order_status_events, order_items, orders, inventory_cycles, menu_items, restaurants, users"
+TABLES = "rider_assignments, delivery_batch_orders, delivery_batches, restaurant_slot_capacity, rider_profiles, cart_items, carts, reviews, coupon_redemptions, coupons, surge_flags, notifications, outbox_events, payments, order_status_events, order_items, orders, inventory_cycles, menu_items, restaurants, users"
 
 # Safety guard: these tests TRUNCATE every table. Refuse to run against anything
 # that isn't clearly a test database (e.g. if DATABASE_URL in your shell points
@@ -88,6 +88,43 @@ def clean_tables():
     # instead of rolling back we empty the tables after each test.
     with engine.begin() as conn:
         conn.execute(text(f"TRUNCATE {TABLES} RESTART IDENTITY CASCADE"))
+
+
+# Phase 18: the dispatch settings the older tests assume. Those tests place and
+# deliver orders without any rider online, so the rider check is off, the
+# kitchen limit is out of reach, and a READY order is batched at once (no
+# waiting window). Tests of the delivery engine switch these on themselves.
+LEGACY_DISPATCH = {
+    "enforce_rider_capacity": False,
+    "default_kitchen_capacity": 1000,
+    "batching_window_seconds": 0,
+    "slot_minutes": 30,
+    "service_start_minute": 0,
+    "service_end_minute": 1440,
+    "booking_horizon_minutes": 360,
+    "max_batch_orders": 2,
+    "batch_radius_km": Decimal("1.5"),
+    "max_extra_minutes": 8,
+    "max_route_minutes": 45,
+    "handover_minutes": 3,
+    "rider_speed_kmph": Decimal("20"),
+    "rider_stale_minutes": 20,
+    "assumed_rider_distance_km": Decimal("2"),
+    "offer_timeout_seconds": 45,
+}
+
+
+def set_dispatch(**values) -> None:
+    sets = ", ".join(f"{k} = :{k}" for k in values)
+    with engine.begin() as conn:
+        conn.execute(text(f"UPDATE dispatch_config SET {sets} WHERE id = 1"), values)
+    get_redis().flushdb()  # cached slot answers were computed with the old settings
+
+
+@pytest.fixture(autouse=True)
+def dispatch_settings(clean_tables):
+    set_dispatch(**LEGACY_DISPATCH)
+    yield
 
 
 @pytest.fixture

@@ -91,5 +91,21 @@ class PriceChanged(Conflict):
         self.extra = {"new_grand_total": str(new_total)}
 
 
+SLOT_UNAVAILABLE_MESSAGE = "This delivery slot is currently unavailable. Please select another delivery slot."
+
+
+class SlotUnavailable(Conflict):
+    """409: the chosen delivery slot can't take this order (Phase 18).
+
+    Deliberately ONE message for every reason: no rider can make it, the
+    kitchen is full, the slot was closed, or it's now too soon. Telling the
+    customer which would leak how many riders or how much kitchen room there is.
+    """
+
+    def __init__(self):
+        super().__init__(SLOT_UNAVAILABLE_MESSAGE)
+        self.extra = {"slot_unavailable": True}
+
+
 class WrongDeliveryCode(Unprocessable):
     """422: the rider typed a delivery code that doesn't match (Phase 14)."""

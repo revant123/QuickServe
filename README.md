@@ -1172,7 +1172,7 @@ Tokens issued before Phase 4 have no `jti`, so they're rejected: everyone simply
 Run it next to the API:
 
 ```bash
-python -m app.worker           # runs the job every WORKER_INTERVAL_SECONDS (30)
+python -m app.worker           # runs the job every WORKER_INTERVAL_SECONDS (15)
 python -m app.worker --once    # one pass, then exit
 ```
 

@@ -81,6 +81,14 @@ class Order(UUIDPrimaryKey, Timestamps, Base):
     rider_pay: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
     # The 4-digit code the customer reads out at the door. Only the customer
     # sees it; the rider must type it to mark the order DELIVERED.
+    # Phase 18: the delivery window this order booked (NULL for orders from
+    # before slots). ASAP orders book the window their estimated arrival falls in.
+    slot_start: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    slot_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    is_asap: Mapped[bool] = mapped_column(default=True, server_default=text("true"))
+    # When the kitchen capacity this order booked was given back. Set at most
+    # once (a conditional UPDATE), so a capacity can't be released twice.
+    capacity_released_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     delivery_code: Mapped[str | None] = mapped_column(String(4))
     delivery_code_attempts: Mapped[int] = mapped_column(SmallInteger, default=0, server_default=text("0"))
 
@@ -103,26 +111,18 @@ class Order(UUIDPrimaryKey, Timestamps, Base):
         # newest first. The index is already in that order, so there's no sort
         # step, and it replaces the old index on customer_id alone.
         Index("ix_orders_customer_newest", "customer_id", text("created_at DESC")),
-        # Phase 14. One active delivery per rider, enforced by the database: a
-        # partial UNIQUE index only covers rows matching its WHERE clause, so a
-        # rider can have any number of delivered orders but only one in flight.
-        # Two simultaneous claims by the same rider can't both commit.
+        # Phase 18: riders now carry BATCHES of up to max_batch_orders, so the
+        # Phase 14 rule "one active order per rider" moved to rider_assignments
+        # ("one live batch per rider", delivery/model.py).
+        # The dispatcher's question: READY orders of a restaurant with no rider yet.
         Index(
-            "uq_orders_one_active_delivery_per_rider",
-            "rider_id",
-            unique=True,
-            postgresql_where=text(
-                "rider_id IS NOT NULL AND status IN ('ACCEPTED', 'PREPARING', 'READY', 'OUT_FOR_DELIVERY')"
-            ),
-        ),
-        # The riders' pool: accepted orders nobody has claimed yet. A partial
-        # index stays tiny (only the few orders waiting right now), however many
-        # millions of finished orders the table holds.
-        Index(
-            "ix_orders_rider_pool",
+            "ix_orders_ready_unassigned",
+            "restaurant_id",
             "created_at",
-            postgresql_where=text("rider_id IS NULL AND status IN ('ACCEPTED', 'PREPARING', 'READY')"),
+            postgresql_where=text("rider_id IS NULL AND status = 'READY'"),
         ),
+        # How busy is a slot? Orders booked into it that are still alive.
+        Index("ix_orders_slot_start", "slot_start"),
         # A rider's own history ("delivered today").
         Index("ix_orders_rider_newest", "rider_id", text("created_at DESC")),
     )

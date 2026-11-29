@@ -42,6 +42,10 @@ class Restaurant(UUIDPrimaryKey, Timestamps, Base):
     # 50 restaurants doesn't need 50 AVG() queries over the reviews table.
     # Changed only by an atomic UPDATE (see reviews/service.py), and checked by
     # a nightly-style job that recounts them from the reviews themselves.
+    # Phase 18: orders this kitchen can take per delivery slot. NULL = the
+    # platform default (dispatch_config.default_kitchen_capacity). Internal:
+    # never in any customer-facing response.
+    kitchen_capacity_per_slot: Mapped[int | None] = mapped_column(SmallInteger)
     rating_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
     rating_sum: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
 
