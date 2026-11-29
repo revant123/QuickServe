@@ -21,6 +21,7 @@ import urllib.request
 import uuid
 
 CUSTOMER = ("customer@quickserve.dev", "customer-pass-123")
+RIDER = ("rider@quickserve.dev", "rider-pass-123")
 
 
 class Client:
@@ -56,6 +57,11 @@ def place_paid_order(api: Client) -> str:
             break
     else:
         raise SystemExit("no open restaurant with a dish in stock: run the seed first")
+    # No order is accepted without a rider who can deliver it: the demo rider
+    # goes online, waiting at the restaurant.
+    _, rider, _ = api.call("POST", "/api/v1/auth/login", form={"username": RIDER[0], "password": RIDER[1]})
+    here = {"lat": float(r["latitude"]), "lng": float(r["longitude"])}
+    api.call("PUT", "/api/v1/rider/status", {"online": True, "location": here}, rider["access_token"])
     body = {
         "restaurant_id": r["id"],
         "delivery_address": "Trace check",
