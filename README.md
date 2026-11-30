@@ -1051,7 +1051,7 @@ Because then owner A could restock B's dishes, add dishes to B's menu or read B'
 
 ### Q: Why can't I sign up as an admin? Where do riders and admins come from?
 
-The sign-up schema only accepts `CUSTOMER`, `RESTAURANT_OWNER` or `RIDER`. If anyone could register as an admin, the role would protect nothing. Admins (and the demo rider) are created by `scripts/seed.py`. In a real system an existing admin would create them through a protected endpoint.
+The sign-up schema only accepts `CUSTOMER`, `RESTAURANT_OWNER` or `RIDER`. If anyone could register as an admin, the role would protect nothing. Admins (and the demo rider) are created by `scripts/seed.py`. An admin can also turn an existing customer account into a rider (and back) from the admin **People** page; see *Admin: switching an account between customer and rider*.
 
 ### Q: Adding the RIDER role needed a hand-written migration. Why?
 
@@ -3761,9 +3761,81 @@ It goes through the same code as a real rider: the dispatcher offers to it, `dis
 2. **Vercel:** sign in at https://vercel.com with GitHub. **Add New → Project**, import `revant123/QuickServe`, set **Root Directory** to `frontend`, and click **Deploy**. The settings come from `frontend/vercel.json`.
 3. Open the Vercel address and log in as `customer@quickserve.dev` with your customer password. To make delivery slots available, log in as `rider@quickserve.dev` in a second browser, open `/rider` and tap **Go online**.
 
-From then on, every merge to `main` redeploys both. Render waits until GitHub's checks pass on the commit (`autoDeployTrigger: checksPass`). `tests/test_render_vercel.py` checks the two files against each other and against the code: free plans, the rewrite target, the secrets never in Git, the same security headers as nginx.
+From then on, every merge to `main` redeploys both. Render waits until GitHub's checks pass on the commit (`autoDeployTrigger: checksPass`).
+
+### Q: I merged a pull request but the live site didn't change. Why?
+
+Usually because **the checks failed on `main`**, so Render never deployed. That happened on 30 November. PR #33 (the rider's "Orders near you") passed its checks, was merged, and then failed on `main`:
+- a race between riders that only sometimes shows up (bug 14 in *Bugs the tests caught*);
+- a seed script that assumed it had the dispatcher to itself.
+
+Render skipped the deploy. The API kept running the old code, so the new rider screen asked it for `/rider/nearby` and got `404 Not Found` every few seconds. PR #34 fixed both, and that deploy went live.
+
+The two halves can drift apart here. **Vercel deploys the frontend on every push**, while Render waits for the checks. For a while the new frontend can be talking to the old backend.
+
+How to check:
+- **The commit the API is running:** `https://quickserve-api-h4n9.onrender.com/health` shows `"commit"`. Compare it with the latest commit on `main` on GitHub.
+- **Did the checks pass on that commit?** Look at the green tick or red cross next to it on GitHub.
+- **Render dashboard → the service → Events** lists each deploy, including ones that were skipped. `tests/test_render_vercel.py` checks the two files against each other and against the code: free plans, the rewrite target, the secrets never in Git, the same security headers as nginx.
 
 ---
+
+### Admin: switching an account between customer and rider
+
+![The admin People page, confirming "Make rider"](docs/screenshots/admin-people-make-rider.png)
+
+### Q: How do I make someone a rider?
+
+1. Log in as an admin. On the live site that's `admin@quickserve.dev` with the staff password you set on Render. An admin now lands on `/admin`.
+2. On **People**, search by name or email, or tap **Customers** to list them.
+3. Tap **Make rider** on their row, then **Yes, make rider**.
+4. Next time they open QuickServe they get the rider app. If they already have it open, a reload is enough; they don't need to log in again. They then choose where they are and go online, as any rider does.
+
+**Make customer** on a rider's row switches them back.
+
+The API behind it:
+- `GET /api/v1/admin/users?q=&role=` searches accounts by name or email, case-insensitive. `%` and `_` are matched as plain characters, not wildcards.
+- `PATCH /api/v1/admin/users/{id}/role` with `{"role": "RIDER"}` or `{"role": "CUSTOMER"}` switches one account.
+
+Both are for admins only (`403` for anyone else).
+
+### Q: Why don't they need to log in again?
+
+Because QuickServe never trusts the role written inside the login token. `get_current_user` loads the account from the database **on every request**. The token's `role` claim is only informational. So a role change applies from the very next request.
+
+This follows OWASP's checklist: check authorization on every request, and base the decision only on data the server trusts [186].
+
+The test `test_an_admin_makes_a_customer_a_rider_and_it_applies_at_once` checks this with the person's original token. It gets `403` on `/rider/me` before the switch and `200` after it.
+
+### Q: Why only customer and rider? Why not make someone an admin or a restaurant owner here?
+
+That's the principle of least privilege [186]: a button should do only what its job needs.
+- **Customer and rider** are the self-service kinds of account. Anyone can sign up as either, so switching between them gives nobody power they couldn't get themselves.
+- **Restaurant owner** means having a restaurant, which this button can't create.
+- **Admin** carries every power on this page. One click shouldn't be able to make more admins.
+
+Requests to switch someone to `ADMIN` or `RESTAURANT_OWNER` are refused by the request schema (`422`). Switching an owner or admin to rider is refused (`409`). So is an admin changing their own account.
+
+### Q: Could switching someone break an order or a delivery?
+
+It could, so the switch refuses in those moments and explains why:
+
+| Switch | Refused while… | Why |
+|---|---|---|
+| Customer → rider | they have an order in progress (placed, paid, cooking, on its way) | Tracking, paying and cancelling are customer-only. They'd lose sight of food they paid for. |
+| Rider → customer | they're carrying a delivery | Nobody would be left to pick up or hand over the food. |
+
+A rider who only has an open **offer** can be switched back. They're taken offline first, and that withdraws the offer (as going offline always does), so no batch waits for someone who can't take it. Their rider profile (vehicle, bag size) is kept, so switching them back restores it.
+
+### Q: Is there a record of who changed whose account?
+
+Yes. Every switch writes a row to `role_changes`: whose account, which admin did it, the old role, the new role, and when. It's written in **the same transaction** as the change, so there can't be a change without a record, or a record without a change. Rows are only ever added.
+
+OWASP lists "changes to privileges" among the events an application should always log [185]. The switch also writes a `role changed` line to the app log.
+
+### Q: What if two admins click at the same moment?
+
+`change_role()` locks the account's row (`SELECT … FOR UPDATE`) before reading its role. The second admin waits, then sees the role already changed. Switching to the role someone already has does nothing and records nothing. So two clicks make one change and one record.
 
 ### Persistent Shopping Cart Architecture
 
@@ -4621,6 +4693,16 @@ These are real, and they make better interview stories than any feature list.
 
 **13. The boot script was 600 bytes from EC2's limit (Phase 16).** With the Caddy and Jaeger configs embedded, the user data was 15.4 KB, and EC2 refuses more than 16 KB. **Fix:** send it gzip-compressed (cloud-init unpacks it), plus a Terraform test on the size, so the next feature fails in CI and not halfway through `terraform apply`.
 
+**14. Two riders taking the same trip deadlocked, about 1 time in 20.** The test `test_two_riders_tapping_take_at_once_one_wins` passed on my machine and on the pull request, then failed on `main` with PostgreSQL's `deadlock detected`. The rider who had been *offered* the trip:
+1. locked the batch row;
+2. then went to update their own offer row.
+
+Another rider tapping **Take** had already locked that offer row (to withdraw it), and was waiting for the batch row. Each held what the other wanted. PostgreSQL's documentation describes exactly this: two transactions, each holding a lock the other is waiting for [187].
+
+**Fix:** `take()` locks every offer row it will touch, in one `SELECT … FOR UPDATE` in id order, *before* the batch row. That is the same order `accept()` uses. The documented rule: "acquire locks on the same objects in the same order" [187]. Before the fix: 2 failures in 40 runs. After: 0 in 140.
+
+Because the checks failed on `main`, Render didn't deploy the feature at all. The lesson: **a race that passes once hasn't passed. Run concurrency tests many times, and read every red CI run, even after merging.**
+
 ---
 
 ## 12. Project structure and API
@@ -5098,3 +5180,6 @@ Business and tax figures change often; the dates show when each was reported.
 182. Instacart, *Maximizing Your Access to Batches* (testing batches offered directly instead of a list view, with time to review before others can accept). https://company.instacart.com/shopper-community/maximizing-your-access-to-batches
 183. DelivApp, *How DelivApp Auto-Dispatch Works* (auto pull vs auto push; offer one by one to the nearest, or notify everyone within a radius). https://delivapp.freshdesk.com/en/support/solutions/articles/66000532326-how-delivapp-auto-dispatch-works-and-what-controls-it-
 184. SQLAlchemy documentation, *State Management: Session Referencing Behavior* (objects in the session are weakly referenced and can be garbage collected). https://docs.sqlalchemy.org/en/20/orm/session_state_management.html
+185. OWASP Cheat Sheet Series, *Logging Cheat Sheet* (always log user administration actions, including changes to privileges). https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
+186. OWASP Developer Guide, *Checklist: Enforce Access Controls* (least privilege; authorize every request using trusted system objects). https://owasp.org/www-project-developer-guide/draft/design/web_app_checklist/access_controls
+187. PostgreSQL documentation, *Explicit Locking: Deadlocks* (transactions that each hold locks the other wants; acquire locks on the same objects in the same order). https://www.postgresql.org/docs/current/explicit-locking.html

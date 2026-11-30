@@ -29,6 +29,8 @@ const OffersPage = lazy(() => import('./partner/OffersPage').then((m) => ({ defa
 const RiderApp = lazy(() => import('./rider/RiderApp').then((m) => ({ default: m.RiderApp })))
 const RiderHome = lazy(() => import('./rider/RiderApp').then((m) => ({ default: m.RiderHome })))
 const EarningsPage = lazy(() => import('./rider/RiderApp').then((m) => ({ default: m.EarningsPage })))
+// The admin area: only admins ever download it.
+const AdminApp = lazy(() => import('./admin/AdminApp').then((m) => ({ default: m.AdminApp })))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })))
 
 function Shell() {
@@ -68,6 +70,14 @@ export function App() {
         <Route path="sales" element={<SalesPage />} />
         <Route path="offers" element={<OffersPage />} />
       </Route>
+      <Route
+        path="admin"
+        element={
+          <Suspense fallback={<Loading />}>
+            <AdminApp />
+          </Suspense>
+        }
+      />
       <Route
         path="rider"
         element={
