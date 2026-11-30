@@ -204,6 +204,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find Users
+         * @description Admins. Find accounts by name or email, newest first.
+         */
+        get: operations["find_users_api_v1_admin_users_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users/{user_id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Role
+         * @description Admins. Switch an account between customer and rider. Applies from the
+         *     person's next request. 409 if a customer has an order in progress, a rider
+         *     is carrying a delivery, or the account isn't a customer or rider.
+         */
+        patch: operations["change_role_api_v1_admin_users__user_id__role_patch"];
+        trace?: never;
+    };
     "/api/v1/auth/login": {
         parameters: {
             query?: never;
@@ -1261,6 +1303,32 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AdminUserOut
+         * @description An account as the admin People page shows it.
+         */
+        AdminUserOut: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Rider Online */
+            rider_online: boolean | null;
+            role: components["schemas"]["Role"];
+        };
         /** AvailabilityUpdate */
         AvailabilityUpdate: {
             /** Is Available */
@@ -2708,6 +2776,14 @@ export interface components {
          * @enum {string}
          */
         Role: "CUSTOMER" | "RESTAURANT_OWNER" | "RIDER" | "ADMIN";
+        /** RoleChangeIn */
+        RoleChangeIn: {
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "CUSTOMER" | "RIDER";
+        };
         /** SalesReport */
         SalesReport: {
             /** Avg Prep Minutes */
@@ -3227,6 +3303,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RainOut"];
+                };
+            };
+        };
+    };
+    find_users_api_v1_admin_users_get: {
+        parameters: {
+            query?: {
+                /** @description Part of a name or email */
+                q?: string | null;
+                role?: components["schemas"]["Role"] | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_role_api_v1_admin_users__user_id__role_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RoleChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminUserOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

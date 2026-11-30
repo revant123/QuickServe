@@ -6,6 +6,13 @@ import { useAuth } from './AuthProvider'
 
 type Role = Schemas['Role']
 
+const FOR: Record<Role, string> = {
+  RIDER: 'delivery partners',
+  RESTAURANT_OWNER: 'restaurant partners',
+  ADMIN: 'QuickServe admins',
+  CUSTOMER: 'customers',
+}
+
 /**
  * A screen for one kind of account. The check here is only for the user's
  * convenience: the API refuses the data anyway (403) if the role is wrong,
@@ -20,7 +27,7 @@ export function RequireRole({ role, children }: { role: Role; children: ReactNod
     return (
       <main className="stack center">
         <p className="notice">
-          This screen is for {role === 'RIDER' ? 'delivery partners' : 'restaurant partners'}. You're logged in as {user.name}.
+          This screen is for {FOR[role]}. You're logged in as {user.name}.
         </p>
         <Link to="/" className="btn ghost">
           Go home
@@ -38,5 +45,6 @@ export function RequireRole({ role, children }: { role: Role; children: ReactNod
 export function homeFor(role: Role | undefined): string {
   if (role === 'RESTAURANT_OWNER') return '/partner'
   if (role === 'RIDER') return '/rider'
+  if (role === 'ADMIN') return '/admin'
   return '/'
 }
