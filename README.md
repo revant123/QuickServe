@@ -3708,13 +3708,21 @@ flowchart LR
       R --- W[worker<br/>timeouts + dispatcher]
       R --- N[notifier<br/>outbox]
     end
-    R --> P[(Render Postgres 16)]
-    R --> K[(Render Key Value)]
+    R --> P[(quickkart-db's PostgreSQL server<br/>our own database: quickserve)]
+    R --> K[(quickkart-redis<br/>our own Redis database: 1)]
 ```
 
 ### Q: Why does the browser talk only to Vercel?
 
 `frontend/vercel.json` **rewrites** `/api/*`, `/docs` and `/health` to the Render service. Vercel calls this an external rewrite: it forwards the request and returns the answer, so Vercel acts as a reverse proxy [174]. To the browser, everything is one origin, just as with nginx in Docker Compose or the Gateway in Kubernetes. So the strict Content Security Policy (`connect-src 'self'`) stays unchanged, the frontend code needs no API address, and no CORS settings are needed. Any other path gets `index.html`, so `/orders/123` loads the app and React Router shows the screen.
+
+### Q: Why does QuickServe use QuickKart's database server?
+
+Render's free plan allows one free Postgres and one free Key Value per workspace [173], and QuickKart, deployed on the same account earlier, already has both. So QuickServe shares the **servers** but not the **data**:
+- **PostgreSQL:** QuickServe has its own database, `quickserve`, on QuickKart's server. `scripts/ensure_database.py` creates it on the first start; Render's database user is allowed to create databases. Separate tables, separate migrations, separate `alembic_version`: QuickKart's database is never touched. `DATABASE_NAME=quickserve` swaps the name into the connection string Render provides.
+- **Key Value:** QuickServe uses Redis database number 1 (`REDIS_DB=1`); QuickKart uses 0. Keys in one number are invisible to the other.
+
+What is shared: the 1 GB disk, about 100 connections, 25 MB of cache memory, and the database's expiry date (30 days after QuickKart's database was created). On a paid plan, give QuickServe its own instances and remove `DATABASE_NAME` and `REDIS_DB`.
 
 ### Q: Why are the worker and notifier inside the API's container?
 
@@ -3725,14 +3733,15 @@ The script also runs `alembic upgrade head` on every start, because the free pla
 ### Q: What does the free plan cost me in behaviour?
 
 - **The first visit after a quiet spell is slow.** A free web service spins down after 15 minutes without traffic, and spinning up takes up to a minute [173]. An open rider app sends a heartbeat every 30 seconds, which keeps the API awake while you demo.
-- **The database expires.** A free Render Postgres is deleted 30 days after creation unless you upgrade it [173]. Fine for a 1–2 week demo; the seed recreates the demo data on a new one.
+- **The database expires.** A free Render Postgres is deleted 30 days after creation unless you upgrade it [173]. The shared one (QuickKart's) was created on 29 November 2026, so it expires on 29 December 2026. Fine for a 1–2 week demo; the seed recreates the demo data on a new one.
+- **Two free web services share 750 hours a month** [173]. QuickKart and QuickServe both sleep when idle and use no hours then, but if both were kept awake all month they'd run out.
 - **The cache keeps nothing.** Free Key Value has 25 MB and no persistence [175]. QuickServe only caches and counts there (slot lists, login failures), so a restart just empties it.
 - **Background jobs pause while the service sleeps.** Unpaid orders past their deadline are expired when it wakes up (the timeout job catches up).
 - **Rate limits by IP are coarse.** Behind Vercel and Render, the address the API sees is a proxy's, not the customer's. The per-account login limit still applies.
 
 ### Q: How do I deploy it?
 
-1. **Render:** sign in at https://dashboard.render.com with GitHub. **New → Blueprint**, pick `revant123/QuickServe`. Render reads `render.yaml` and asks for two values:
+1. **Render:** sign in at https://dashboard.render.com with GitHub. **New → Blueprint**, pick `revant123/QuickServe`. Render reads `render.yaml` (one web service; it uses `quickkart-db` and `quickkart-redis`, which must exist in the same workspace) and asks for two values:
    - `SEED_CUSTOMER_PASSWORD`, at least 12 characters, safe to share;
    - `SEED_STAFF_PASSWORD`, at least 12 characters, keep it to yourself.
 
