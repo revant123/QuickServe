@@ -1,9 +1,15 @@
 # Render Blueprint: QuickServe's backend on Render's FREE plans.
 #   Render Dashboard -> New -> Blueprint -> pick this repository -> Apply.
-# Creates three things in Singapore (the nearest region to India):
-#   quickserve-api    the API, with the worker and notifier inside (scripts/render_start.sh)
-#   quickserve-db     PostgreSQL 16 (free: 1 GB, expires 30 days after creation)
-#   quickserve-cache  Key Value, Redis-compatible (free: 25 MB, nothing kept on restart)
+# Creates the API web service (free, Singapore). It runs the worker and the
+# notifier inside the same container (scripts/render_start.sh).
+#
+# Datastores: Render's free plan allows ONE free Postgres and ONE free Key
+# Value per workspace, and QuickKart already has both (quickkart-db,
+# quickkart-redis). So QuickServe shares their servers but not their data:
+#   - its own database, "quickserve", on quickkart-db's PostgreSQL server
+#     (created on first start by scripts/ensure_database.py);
+#   - its own Redis database number, 1, on quickkart-redis (QuickKart uses 0).
+# On a paid plan, give QuickServe its own instances and drop DATABASE_NAME / REDIS_DB.
 # The frontend is on Vercel (frontend/vercel.json), which forwards /api here.
 services:
   - type: web
@@ -24,13 +30,17 @@ services:
         value: production
       - key: DATABASE_URL
         fromDatabase:
-          name: quickserve-db
+          name: quickkart-db
           property: connectionString
+      - key: DATABASE_NAME
+        value: quickserve
       - key: REDIS_URL
         fromService:
           type: keyvalue
-          name: quickserve-cache
+          name: quickkart-redis
           property: connectionString
+      - key: REDIS_DB
+        value: "1"
       - key: JWT_SECRET_KEY
         generateValue: true
       # Demo passwords: Render asks for these when you create the Blueprint.
@@ -56,18 +66,3 @@ services:
         value: "3"
       - key: DB_MAX_OVERFLOW
         value: "5"
-
-  - type: keyvalue
-    name: quickserve-cache
-    plan: free
-    region: singapore
-    ipAllowList: [] # reachable only from our own Render services
-    maxmemoryPolicy: volatile-ttl
-
-databases:
-  - name: quickserve-db
-    plan: free
-    region: singapore
-    postgresMajorVersion: "16"
-    databaseName: quickserve
-    user: quickserve
