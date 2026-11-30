@@ -5,12 +5,17 @@ import { TopBar } from '../components/ui'
 import { safeNext } from '../lib/safeNext'
 
 
-// The seed's local-only demo logins. The same three apps a real platform has:
+// The seed's demo logins. The same three apps a real platform has:
 // customers, restaurant partners and delivery partners.
+// These passwords are public, so they only work on a local or CI database. A
+// live site (Render, AWS) seeds secret passwords instead, and a production
+// build fills in only the email.
+const DEMO_PASSWORDS = import.meta.env.DEV
 const DEMO = [
-  { label: 'customer', email: 'customer@quickserve.dev', password: 'customer-pass-123' },
-  { label: 'restaurant owner', email: 'owner@quickserve.dev', password: 'owner-pass-123' },
-  { label: 'rider', email: 'rider@quickserve.dev', password: 'rider-pass-123' },
+  // `DEV ? ... : ''` is resolved at build time: a production bundle doesn't even contain them.
+  { label: 'customer', email: 'customer@quickserve.dev', password: import.meta.env.DEV ? 'customer-pass-123' : '' },
+  { label: 'restaurant owner', email: 'owner@quickserve.dev', password: import.meta.env.DEV ? 'owner-pass-123' : '' },
+  { label: 'rider', email: 'rider@quickserve.dev', password: import.meta.env.DEV ? 'rider-pass-123' : '' },
 ]
 
 export function LoginPage() {
@@ -57,7 +62,9 @@ export function LoginPage() {
             {busy ? 'Logging in…' : 'Log in'}
           </button>
           <fieldset className="demo-logins">
-            <legend className="small muted">Demo accounts (from the seed)</legend>
+            <legend className="small muted">
+              {DEMO_PASSWORDS ? 'Demo accounts (from the seed)' : 'Demo accounts: ask whoever shared this site for the password'}
+            </legend>
             {DEMO.map((d) => (
               <button
                 key={d.email}
@@ -66,9 +73,10 @@ export function LoginPage() {
                 onClick={() => {
                   setEmail(d.email)
                   setPassword(d.password)
+                  if (!DEMO_PASSWORDS) document.getElementById('password')?.focus()
                 }}
               >
-                Fill in the demo {d.label}
+                {DEMO_PASSWORDS ? 'Fill in the demo' : 'Use the demo'} {d.label}
               </button>
             ))}
           </fieldset>
