@@ -1974,9 +1974,25 @@
               }
             ]
           },
+          "nearest_outside_km": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Nearest Outside Km"
+          },
           "online": {
             "title": "Online",
             "type": "boolean"
+          },
+          "outside_range": {
+            "title": "Outside Range",
+            "type": "integer"
           },
           "radius_km": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
@@ -1995,7 +2011,9 @@
           "online",
           "location",
           "radius_km",
-          "restaurants"
+          "restaurants",
+          "outside_range",
+          "nearest_outside_km"
         ],
         "title": "NearbyBoard",
         "type": "object"
@@ -2071,6 +2089,16 @@
             "format": "uuid",
             "title": "Restaurant Id",
             "type": "string"
+          },
+          "waiting": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NearbyWaiting"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -2080,9 +2108,47 @@
           "latitude",
           "longitude",
           "distance_km",
-          "batches"
+          "batches",
+          "waiting"
         ],
         "title": "NearbyRestaurant",
+        "type": "object"
+      },
+      "NearbyWaiting": {
+        "description": "READY orders at a restaurant that the dispatcher hasn't grouped into a\ntrip yet (they're waiting, up to the batching window, for a partner).\nTaking them batches them on the spot, then hands the trip over.",
+        "properties": {
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "order_count": {
+            "title": "Order Count",
+            "type": "integer"
+          },
+          "ready_since": {
+            "format": "date-time",
+            "title": "Ready Since",
+            "type": "string"
+          },
+          "rider_pay": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Rider Pay",
+            "type": "string"
+          },
+          "total_distance_km": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Total Distance Km",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_count",
+          "item_count",
+          "total_distance_km",
+          "rider_pay",
+          "ready_since"
+        ],
+        "title": "NearbyWaiting",
         "type": "object"
       },
       "NotificationOut": {
@@ -7880,6 +7946,55 @@
           }
         ],
         "summary": "Reject Offer",
+        "tags": [
+          "riders"
+        ]
+      }
+    },
+    "/api/v1/rider/restaurants/{restaurant_id}/take-ready": {
+      "post": {
+        "description": "Riders. Take a restaurant's packed orders that aren't grouped into a trip\nyet: they're batched now (sized to your bag), then the trip is yours. 409 if\nanother rider got there first, it's outside your range, or you're busy.",
+        "operationId": "take_ready_api_v1_rider_restaurants__restaurant_id__take_ready_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "restaurant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Restaurant Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDay"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Take Ready",
         "tags": [
           "riders"
         ]

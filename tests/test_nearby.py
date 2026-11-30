@@ -107,17 +107,20 @@ def test_a_rider_must_say_where_they_are_before_going_online(db, rider):
 # ---------- what the board shows ----------
 
 
-def test_the_board_shows_only_finished_batches_grouped_by_restaurant(db, client, ready, rider):
+def test_the_board_shows_trips_and_packed_orders_grouped_by_restaurant(db, client, ready, rider):
     set_dispatch(batching_window_seconds=75)
     go_online(db, rider, AT_RESTAURANT)
     first = ready(A)
     dispatcher.run(db)  # the order is waiting the batching window for a partner
-    assert nearby.board(db, rider).restaurants == []  # not batched yet, so not shown
+    # Not a trip yet, but shown at once as packed and waiting: no minute-and-a-half of an empty board.
+    [group] = nearby.board(db, rider).restaurants
+    assert group.batches == [] and group.waiting.order_count == 1 and group.waiting.item_count == 1
 
     dispatcher.run(db, no_wait=True)  # now it's a finished batch (and offered to this rider)
     board = nearby.board(db, rider)
     [group] = board.restaurants
     assert group.name == "Sharma Dhaba" and float(group.distance_km) < 0.2
+    assert group.waiting is None  # it's in the trip now
     [trip] = group.batches
     assert trip.order_count == 1 and trip.item_count == 1 and trip.fits_your_bag and trip.offered_to_you
     assert trip.total_distance_km == first.distance_km and trip.rider_pay > 0
@@ -133,6 +136,8 @@ def test_only_restaurants_within_the_pickup_radius_are_shown(db, batched, rider)
     go_online(db, rider, FAR)  # 6.25 km by road
     board = nearby.board(db, rider)
     assert board.location == FAR and board.restaurants == []
+    # ...but the empty board says why: one packed trip, a little over 6 km away.
+    assert board.outside_range == 1 and 6 < float(board.nearest_outside_km) < 6.5
     with pytest.raises(Conflict, match="outside your 5.00 km range"):
         nearby.take(db, the_batch(db).id, rider)
 
@@ -294,3 +299,83 @@ def test_my_day_runs_the_same_number_of_queries_however_many_deliveries(db, read
         deliver_one()
     assert riders.my_day(db, rider).deliveries_today == 4
     assert queries() == one
+
+
+# ---------- packed orders not grouped yet: "Take now" ----------
+
+
+def test_take_now_batches_a_restaurants_packed_orders_then_hands_over_the_trip(db, ready, rider):
+    set_dispatch(batching_window_seconds=600, max_batch_orders=3)  # trips of up to 3; up to 10 min to fill
+    riders.profile_for(db, rider).max_orders = 3  # so two orders don't fill a trip (a full one goes at once)
+    db.commit()
+    go_online(db, rider, AT_RESTAURANT)
+    orders = [ready(A), ready(A)]
+    dispatcher.run(db)
+    [group] = nearby.board(db, rider).restaurants
+    assert group.batches == [] and group.waiting.order_count == 2
+
+    nearby.take_ready(db, group.restaurant_id, rider)
+    db.expire_all()
+    # Batched first (one trip of two, by the same rules as any trip), then given to the rider.
+    batch = the_batch(db)
+    assert batch.status is BatchStatus.ASSIGNED
+    assert {db.get(Order, o.id).rider_id for o in orders} == {rider.id}
+    assert [s.sequence for s in riders.my_day(db, rider).active] == [1, 2]
+    assert nearby.board(db, rider).restaurants == []
+
+
+def test_take_now_sizes_the_trip_to_the_riders_bag(db, ready, make_user):
+    set_dispatch(batching_window_seconds=600, max_batch_orders=4)
+    big = make_user(Role.RIDER)
+    riders.profile_for(db, big).max_orders = 4  # a big bag online: three orders can wait for a fourth
+    db.commit()
+    go_online(db, big, FAR)  # out of range of this restaurant, so it takes nothing itself
+    ready(A), ready(A), ready(A)
+    small = make_user(Role.RIDER)
+    riders.profile_for(db, small).max_orders = 1
+    db.commit()
+    go_online(db, small, A)
+    [group] = nearby.board(db, small).restaurants
+    assert group.waiting.order_count == 3
+    nearby.take_ready(db, group.restaurant_id, small)
+    assert len(riders.my_day(db, small).active) == 1  # one order: what their bag takes
+
+    other = make_user(Role.RIDER)
+    go_online(db, other, A)
+    [group] = nearby.board(db, other).restaurants
+    left = sum(t.order_count for t in group.batches) + (group.waiting.order_count if group.waiting else 0)
+    assert left == 2  # the other two are still there for someone else
+
+
+def test_take_now_says_so_when_the_trip_is_too_big_for_the_bag(db, ready, make_user):
+    set_dispatch(batching_window_seconds=600)
+    ready(A), ready(A)  # no rider online: the default trip size, 2, so they're grouped together at once
+    small = make_user(Role.RIDER)
+    riders.profile_for(db, small).max_orders = 1
+    db.commit()
+    go_online(db, small, A)
+    restaurant_id = nearby.board(db, small).restaurants[0].restaurant_id
+    with pytest.raises(Conflict, match="already grouped into a trip of 2; your bag takes 1"):
+        nearby.take_ready(db, restaurant_id, small)
+
+
+def test_take_now_after_someone_else_took_them(db, ready, make_user):
+    set_dispatch(batching_window_seconds=600)
+    ready(A)
+    first, second = make_user(Role.RIDER), make_user(Role.RIDER)
+    go_online(db, first, A)
+    go_online(db, second, A)
+    restaurant_id = nearby.board(db, second).restaurants[0].restaurant_id
+    nearby.take_ready(db, restaurant_id, first)
+    with pytest.raises(Conflict, match="Another rider has just taken these orders"):
+        nearby.take_ready(db, restaurant_id, second)
+
+
+def test_take_now_checks_range_like_any_take(db, ready, rider):
+    set_dispatch(batching_window_seconds=600)
+    ready(A)
+    go_online(db, rider, FAR)
+    restaurant_id = db.execute(select(Order.restaurant_id)).scalar_one()
+    with pytest.raises(Conflict, match="outside your"):
+        nearby.take_ready(db, restaurant_id, rider)
+    assert db.execute(select(DeliveryBatch)).first() is None  # refused before batching anything

@@ -4391,7 +4391,11 @@ Lowering a limit below what's already booked keeps those bookings (the window ju
 **What changed.** Before, a rider could only wait for the dispatcher to *push* one offer at them. Now the rider app works in two steps:
 
 1. **Where are you right now?** Going online needs a location: the phone's GPS, or one of the demo areas. The server keeps it, so next time **Go online at Sector 22** is one tap. **Change** moves it later.
-2. **Orders near you.** A live list (it refreshes every 5 seconds) of trips waiting at restaurants within 5 km by road of that spot, grouped by restaurant, nearest first. Each trip shows the number of orders, items, the ride to the customers, the deadline and the pay. **Take this trip** makes it yours.
+2. **Orders near you.** A live list (it refreshes every 5 seconds) of everything packed and waiting at restaurants within 5 km by road of that spot, grouped by restaurant, nearest first:
+   - **Orders ready now**: packed, not grouped into a trip yet. They appear within seconds of the kitchen marking them ready. **Take now** groups them for your bag first, then they're yours.
+   - **Trips**: orders the dispatcher has already grouped. Each shows the number of orders, items, the ride to the customers, the deadline and the pay. **Take this trip** makes it yours.
+
+   If nothing is in range but packed orders are waiting further away, the list says how many and how far, so an empty list never looks broken.
 
 ![Step 1: where are you right now?](docs/screenshots/rider-where-are-you.png) ![Step 2: orders near you, grouped by restaurant](docs/screenshots/rider-orders-near-you.png)
 
@@ -4405,14 +4409,33 @@ The server enforces it, not only the app. `PUT /rider/status {"online": true}` w
 
 ##### Q: What exactly is on the board? Aren't the orders batched after a rider accepts?
 
-No. Batching happens **before** anything reaches the board, which is what you asked for. A trip appears only once the dispatcher has **finalized** a batch (section 4):
+No. Batching always happens **before** the rider accepts, which is what you asked for. Per restaurant the board shows two kinds of entry.
+
+**Trips.** A batch the dispatcher has **finalized** (section 4):
 - its orders are chosen by greedy insertion;
 - their stop order and planned arrival times are fixed;
 - the batching window has closed (it's full, it waited 75 s, or waiting longer would break a promise).
 
-An order the kitchen hasn't marked READY, or a READY order still waiting for a partner, isn't shown. Taking a trip never changes what's in it. The test `test_the_board_shows_only_finished_batches_grouped_by_restaurant` checks both halves.
+Taking a trip never changes what's in it.
 
-As with offers, the board shows the restaurant, pay, items and distance but **no customer addresses** until the rider has the trip.
+**Orders ready now.** READY orders still inside the batching window, waiting up to 75 s for a second order going the same way. **Take now** (`POST /rider/restaurants/{id}/take-ready`) does two things in order:
+1. It runs the batcher for that restaurant **immediately**, by the same rules as any trip, sized to the rider's bag (`dispatcher.batch_now`).
+2. It hands over the most urgent resulting trip with the same `take()` as above: the same locks, and the first rider to commit gets it.
+
+So batching still happens first; it just doesn't keep the rider waiting. If an earlier pass already grouped the orders into a trip bigger than the rider's bag, the answer says exactly that ("already grouped into a trip of 2; your bag takes 1").
+
+An order the kitchen hasn't marked READY isn't shown. As with offers, the board shows the restaurant, pay, items and distance but **no customer addresses** until the rider has the trip.
+
+##### Q: Why show orders that aren't grouped into a trip yet?
+
+Because the first version didn't, and on a test run that looked broken. With the live settings (75 s batching window, a worker pass every 15 s), an order marked ready took **about 90 seconds** to appear on the rider's screen:
+
+| Seconds after "ready" | First version | Now |
+|---|---|---|
+| 0–90 | Empty list | **"1 order ready now"** (shown after 4.8 s in the test run) |
+| ~90 | Trip appears, offered to the rider | Already taken with **Take now** |
+
+A person marks an order ready, switches to the rider screen, sees nothing for a minute and a half, and concludes it doesn't work. The batching window exists so a second order can share the trip. But once a rider is standing there ready to go, making them wait to maybe save a second trip is the wrong trade. The rider can still wait for a finished trip if they prefer.
 
 ##### Q: Two riders tap "Take" on the same trip at the same moment. Who gets it?
 
@@ -4425,6 +4448,12 @@ The first one to commit. `nearby.take()` runs in one transaction:
 The second rider's transaction waits on the batch lock. When it gets the lock, it re-reads the row with `populate_existing` and finds `ASSIGNED`, so it gets `409 Another rider has just taken this one`. PostgreSQL's Read Committed mode re-checks a waiting UPDATE's WHERE clause against the newly committed row [1], which is why the step 1 UPDATE is safe too.
 
 The partial UNIQUE indexes (one live assignment per batch, one per rider) remain the backstop if that logic were ever bypassed. `test_two_riders_tapping_take_at_once_one_wins` runs five riders in parallel threads: exactly one wins.
+
+The `test_take_now_*` tests cover **Take now**:
+- it groups and hands over two packed orders;
+- it sizes the trip to a one-order bag and leaves the rest for others;
+- a second rider gets a clear "already taken";
+- it checks the range before batching anything.
 
 ##### Q: What if the trip was already offered to another rider?
 
@@ -4696,6 +4725,12 @@ These are real, and they make better interview stories than any feature list.
 **14. Two riders taking the same trip deadlocked, about 1 time in 20.** The test `test_two_riders_tapping_take_at_once_one_wins` passed on my machine and on the pull request, then failed on `main` with PostgreSQL's `deadlock detected`. The rider who had been *offered* the trip:
 1. locked the batch row;
 2. then went to update their own offer row.
+
+**15. A feature that worked but looked broken.** "Orders near you" passed every test, and on the live site it still seemed to show nothing. Its tests created orders and then called the dispatcher directly, so the orders were already grouped into trips. A real person marks an order ready and looks: with a 75-second batching window plus a 15-second worker pass, the list stayed **empty for about 90 seconds**.
+
+I found it by running the real worker locally with the live settings and recording what the rider's screen showed every 10 seconds. **Fix:** packed orders show at once, and **Take now** groups them on the spot. Shown after 4.8 s, taken at 5.1 s.
+
+The lesson: **test the experience at real speed, not just the logic.** A test that skips the wait can't see what waiting feels like.
 
 Another rider tapping **Take** had already locked that offer row (to withdraw it), and was waiting for the batch row. Each held what the other wanted. PostgreSQL's documentation describes exactly this: two transactions, each holding a lock the other is waiting for [187].
 

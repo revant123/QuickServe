@@ -69,6 +69,7 @@ const RESTAURANTS = [
     longitude: '76.793',
     distance_km: '1.2',
     batches: [trip({}), trip({ batch_id: 'b2', offered_to_you: true })],
+    waiting: null,
   },
   {
     restaurant_id: 'r2',
@@ -78,9 +79,17 @@ const RESTAURANTS = [
     longitude: '76.805',
     distance_km: '3.4',
     batches: [trip({ batch_id: 'b3', order_count: 2, item_count: 3, fits_your_bag: false })],
+    waiting: null,
   },
 ]
-const BOARD = (restaurants: object[] = []) => ({ online: true, location: { lat: 30.7333, lng: 76.7794 }, radius_km: '5.00', restaurants })
+const BOARD = (restaurants: object[] = [], outside = 0) => ({
+  online: true,
+  location: { lat: 30.7333, lng: 76.7794 },
+  radius_km: '5.00',
+  restaurants,
+  outside_range: outside,
+  nearest_outside_km: outside ? '7.2' : null,
+})
 
 beforeEach(() => {
   localStorage.clear()
@@ -149,6 +158,51 @@ describe('Rider', () => {
     renderAt('/rider', [{ path: '/rider', element: <RiderHome /> }])
     await userEvent.click((await screen.findAllByRole('button', { name: 'Take this trip' }))[0]!)
     expect(await screen.findByText('Another rider has just taken this one')).toBeInTheDocument()
+  })
+
+  it('shows packed orders at once, and "Take now" takes them', async () => {
+    let taken = false
+    const api = fakeApi((url, request) => {
+      if (url.pathname === '/api/v1/users/me') return { body: RIDER }
+      if (url.pathname === '/api/v1/rider/me') return { body: day({ active: taken ? [stop({})] : [] }) }
+      if (url.pathname === '/api/v1/rider/nearby')
+        return {
+          body: BOARD([
+            {
+              restaurant_id: 'r9',
+              name: 'Dosa Junction',
+              address: 'Sector 8',
+              latitude: '30.74',
+              longitude: '76.79',
+              distance_km: '2.1',
+              batches: [],
+              waiting: { order_count: 1, item_count: 2, total_distance_km: '1.6', rider_pay: '28.00', ready_since: new Date().toISOString() },
+            },
+          ]),
+        }
+      if (url.pathname === '/api/v1/rider/restaurants/r9/take-ready' && request.method === 'POST') {
+        taken = true
+        return { body: day({ active: [stop({})] }) }
+      }
+      return undefined
+    })
+    renderAt('/rider', [{ path: '/rider', element: <RiderHome /> }])
+    expect(await screen.findByText('1 order ready now')).toBeInTheDocument()
+    expect(screen.getByText('1 trip')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Take now' }))
+    expect(api.calls.some((c) => c.method === 'POST' && c.path === '/api/v1/rider/restaurants/r9/take-ready')).toBe(true)
+    expect(await screen.findByRole('button', { name: "I've picked it up" })).toBeInTheDocument()
+  })
+
+  it('says when packed orders are waiting outside the range', async () => {
+    fakeApi((url) => {
+      if (url.pathname === '/api/v1/users/me') return { body: RIDER }
+      if (url.pathname === '/api/v1/rider/me') return { body: day() }
+      if (url.pathname === '/api/v1/rider/nearby') return { body: BOARD([], 2) }
+      return undefined
+    })
+    renderAt('/rider', [{ path: '/rider', element: <RiderHome /> }])
+    expect(await screen.findByText(/2 packed orders are waiting further away \(the nearest 7.2 km from you\)/)).toBeInTheDocument()
   })
 
   it('shows an empty board while nothing is packed nearby', async () => {
