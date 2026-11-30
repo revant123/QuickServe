@@ -107,6 +107,17 @@ def take_batch(batch_id: uuid.UUID, db: Session = Depends(get_db), user: User = 
     return riders.my_day(db, user)
 
 
+@router.post("/rider/restaurants/{restaurant_id}/take-ready", response_model=RiderDay, tags=["riders"])
+def take_ready(
+    restaurant_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require_roles(Role.RIDER))
+):
+    """Riders. Take a restaurant's packed orders that aren't grouped into a trip
+    yet: they're batched now (sized to your bag), then the trip is yours. 409 if
+    another rider got there first, it's outside your range, or you're busy."""
+    nearby.take_ready(db, restaurant_id, user)
+    return riders.my_day(db, user)
+
+
 @router.post("/rider/batch/give-back", response_model=RiderDay, tags=["riders"])
 def give_back(db: Session = Depends(get_db), user: User = Depends(require_roles(Role.RIDER))):
     """Riders. Hand back the batch you accepted, before pickup."""

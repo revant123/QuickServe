@@ -4,10 +4,17 @@ Push offers (dispatcher._make_offers) send one batch to one rider. The board
 is the pull side: a rider says where they are, sees every batch waiting at
 restaurants within their pickup radius, grouped by restaurant, and takes one.
 
-What the board shows is ALREADY BATCHED. A batch appears only after the
-dispatcher has finalized it (greedy insertion, the batching window, the
-delivery promises): the orders in it, their stop order and the deadline are
-fixed before any rider sees it. Taking a batch never changes what's in it.
+Per restaurant the board shows two things:
+  - finished trips: batches the dispatcher has finalized (greedy insertion,
+    the delivery promises). Their orders, stop order and deadline are fixed.
+  - packed orders not grouped yet: READY orders still inside the batching
+    window (up to 75 s), waiting for a partner. Without these the board would
+    sit empty for a minute and a half after the kitchen packs an order.
+    Taking them (take_ready) runs the batcher for that restaurant first,
+    sized to the rider's bag, so batching still happens BEFORE the rider
+    accepts anything; it just doesn't wait any longer.
+It also counts packed orders OUTSIDE the radius, so an empty board can say
+"2 ready orders, the nearest 7.2 km away" rather than look broken.
 
 Privacy, as for offers: restaurant, pay, item count and distance, but no
 customer addresses until the rider has the batch.
@@ -37,6 +44,7 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import Conflict, NotFound
 from app.core.logging import log_event
 from app.database.session import transaction
+from app.modules.delivery import dispatcher
 from app.modules.delivery.config import get_config, road_km
 from app.modules.delivery.dispatcher import TAKEN, _hand_over, kick
 from app.modules.delivery.model import (
@@ -48,11 +56,11 @@ from app.modules.delivery.model import (
     RiderProfile,
 )
 from app.modules.delivery.riders import profile_for
-from app.modules.delivery.schema import NearbyBatch, NearbyBoard, NearbyRestaurant
+from app.modules.delivery.schema import NearbyBatch, NearbyBoard, NearbyRestaurant, NearbyWaiting
 from app.modules.delivery.supply import point
 from app.modules.menu import repository as menu_repo
 from app.modules.orders.dispatch import ACTIVE, rider_pay_for
-from app.modules.orders.model import Order, OrderItem
+from app.modules.orders.model import Order, OrderItem, OrderStatus, OrderStatusEvent
 from app.modules.orders.schema import GeoPoint
 from app.modules.restaurants.model import Restaurant
 from app.modules.users.model import User
@@ -77,45 +85,95 @@ def board(db: Session, rider: User, settings: Settings | None = None) -> NearbyB
         profile = profile_for(db, rider)
         cfg = get_config(db)
         radius = float(cfg.rider_pickup_radius_km)
-        empty = NearbyBoard(
-            online=profile.is_online, location=None, radius_km=cfg.rider_pickup_radius_km, restaurants=[]
+        out = NearbyBoard(
+            online=profile.is_online,
+            location=None,
+            radius_km=cfg.rider_pickup_radius_km,
+            restaurants=[],
+            outside_range=0,
+            nearest_outside_km=None,
         )
         if profile.latitude is None or profile.longitude is None:
-            return empty  # the app asks "where are you?" first
+            return out  # the app asks "where are you?" first
         here = point(profile.latitude, profile.longitude)
-        empty.location = GeoPoint(lat=float(profile.latitude), lng=float(profile.longitude))
+        out.location = GeoPoint(lat=float(profile.latitude), lng=float(profile.longitude))
         if not profile.is_online:
-            return empty
+            return out
         now = menu_repo.db_now(db)
 
+        # 1. Finished trips nobody has accepted yet.
         accepted = exists().where(
             RiderAssignment.batch_id == DeliveryBatch.id, RiderAssignment.status == AssignmentStatus.ACCEPTED
         )
-        rows = db.execute(
+        trips = db.execute(
             select(DeliveryBatch, Restaurant)
             .join(Restaurant, Restaurant.id == DeliveryBatch.restaurant_id)
             .where(DeliveryBatch.status == BatchStatus.PENDING, ~accepted, Restaurant.latitude.is_not(None))
             .order_by(DeliveryBatch.deliver_by)
         ).all()
-        in_range = []
-        for batch, restaurant in rows:
-            km = road_km(here, point(restaurant.latitude, restaurant.longitude), settings)
-            if km <= radius:
-                in_range.append((batch, restaurant, km))
-        if not in_range:
-            return empty
-
-        # Three queries for the whole board, however many batches: no N+1.
-        ids = [b.id for b, _, _ in in_range]
-        members = db.execute(
-            select(DeliveryBatchOrder.batch_id, Order.id, Order.distance_km)
-            .join(Order, Order.id == DeliveryBatchOrder.order_id)
-            .where(DeliveryBatchOrder.batch_id.in_(ids), DeliveryBatchOrder.released_at.is_(None))
+        # 2. Packed orders still waiting (up to the batching window) to be grouped.
+        in_a_trip = exists().where(DeliveryBatchOrder.order_id == Order.id, DeliveryBatchOrder.released_at.is_(None))
+        ready_at = (
+            select(func.max(OrderStatusEvent.created_at))
+            .where(OrderStatusEvent.order_id == Order.id, OrderStatusEvent.to_status == OrderStatus.READY)
+            .scalar_subquery()
+        )
+        loose = db.execute(
+            select(Order, Restaurant, ready_at)
+            .join(Restaurant, Restaurant.id == Order.restaurant_id)
+            .where(
+                Order.status == OrderStatus.READY,
+                Order.rider_id.is_(None),
+                ~in_a_trip,
+                Restaurant.latitude.is_not(None),
+                Order.delivery_latitude.is_not(None),
+            )
+            .order_by(Order.created_at)
         ).all()
+
+        km_to: dict[uuid.UUID, float] = {}
+        outside: list[float] = []
+
+        def near(restaurant: Restaurant) -> bool:
+            if restaurant.id not in km_to:
+                km_to[restaurant.id] = road_km(here, point(restaurant.latitude, restaurant.longitude), settings)
+            return km_to[restaurant.id] <= radius
+
+        trips_here = []
+        for batch, restaurant in trips:
+            if near(restaurant):
+                trips_here.append((batch, restaurant))
+            else:
+                outside.append(km_to[restaurant.id])
+        loose_here: dict[uuid.UUID, list] = defaultdict(list)
+        restaurants: dict[uuid.UUID, Restaurant] = {}
+        for order, restaurant, at in loose:
+            restaurants[restaurant.id] = restaurant
+            if near(restaurant):
+                loose_here[restaurant.id].append((order, at or order.updated_at))
+            else:
+                outside.append(km_to[restaurant.id])
+        out.outside_range = len(outside)
+        out.nearest_outside_km = _km(min(outside)) if outside else None
+        if not trips_here and not loose_here:
+            return out
+
+        # A handful of queries for the whole board, however many orders: no N+1.
+        ids = [b.id for b, _ in trips_here]
+        members = (
+            db.execute(
+                select(DeliveryBatchOrder.batch_id, Order.id, Order.distance_km)
+                .join(Order, Order.id == DeliveryBatchOrder.order_id)
+                .where(DeliveryBatchOrder.batch_id.in_(ids), DeliveryBatchOrder.released_at.is_(None))
+            ).all()
+            if ids
+            else []
+        )
+        order_ids = [m.id for m in members] + [o.id for group in loose_here.values() for o, _ in group]
         items = dict(
             db.execute(
                 select(OrderItem.order_id, func.sum(OrderItem.quantity))
-                .where(OrderItem.order_id.in_([m.id for m in members]))
+                .where(OrderItem.order_id.in_(order_ids))
                 .group_by(OrderItem.order_id)
             ).all()
         )
@@ -134,11 +192,9 @@ def board(db: Session, rider: User, settings: Settings | None = None) -> NearbyB
             by_batch[m.batch_id].append(m)
 
         groups: dict[uuid.UUID, NearbyRestaurant] = {}
-        for batch, restaurant, km in in_range:
-            orders = by_batch.get(batch.id, [])
-            if not orders:
-                continue
-            group = groups.setdefault(
+
+        def group_for(restaurant: Restaurant) -> NearbyRestaurant:
+            return groups.setdefault(
                 restaurant.id,
                 NearbyRestaurant(
                     restaurant_id=restaurant.id,
@@ -146,24 +202,113 @@ def board(db: Session, rider: User, settings: Settings | None = None) -> NearbyB
                     address=restaurant.address,
                     latitude=restaurant.latitude,
                     longitude=restaurant.longitude,
-                    distance_km=_km(km),
+                    distance_km=_km(km_to[restaurant.id]),
                     batches=[],
+                    waiting=None,
                 ),
             )
-            group.batches.append(
+
+        def pay(distances) -> Decimal:
+            return sum((rider_pay_for(d, settings) for d in distances), Decimal("0"))
+
+        for batch, restaurant in trips_here:
+            orders = by_batch.get(batch.id, [])
+            if not orders:
+                continue
+            group_for(restaurant).batches.append(
                 NearbyBatch(
                     batch_id=batch.id,
                     order_count=len(orders),
                     item_count=sum(int(items.get(o.id, 0)) for o in orders),
                     total_distance_km=sum((o.distance_km or Decimal("0") for o in orders), Decimal("0")),
-                    rider_pay=sum((rider_pay_for(o.distance_km, settings) for o in orders), Decimal("0")),
+                    rider_pay=pay(o.distance_km for o in orders),
                     deliver_by=batch.deliver_by,
                     fits_your_bag=len(orders) <= profile.max_orders,
                     offered_to_you=batch.id in offered_to_me,
                 )
             )
-        empty.restaurants = sorted(groups.values(), key=lambda g: g.distance_km)
-        return empty
+        for restaurant_id, group in loose_here.items():
+            orders = [o for o, _ in group]
+            group_for(restaurants[restaurant_id]).waiting = NearbyWaiting(
+                order_count=len(orders),
+                item_count=sum(int(items.get(o.id, 0)) for o in orders),
+                total_distance_km=sum((o.distance_km or Decimal("0") for o in orders), Decimal("0")),
+                rider_pay=pay(o.distance_km for o in orders),
+                ready_since=min(at for _, at in group),
+            )
+        out.restaurants = sorted(groups.values(), key=lambda g: g.distance_km)
+        return out
+
+
+def _can_take_here(db: Session, rider: User, profile: RiderProfile, restaurant: Restaurant, cfg, settings) -> None:
+    """The checks every take makes first. 409 with a plain reason."""
+    if not profile.is_online:
+        raise Conflict("Go online to take deliveries")
+    if profile.latitude is None or profile.longitude is None:
+        raise Conflict("Choose where you are first")
+    if _busy(db, rider):
+        raise Conflict("Finish your current delivery first")
+    km = road_km(point(profile.latitude, profile.longitude), point(restaurant.latitude, restaurant.longitude), settings)
+    if km > float(cfg.rider_pickup_radius_km):
+        raise Conflict(f"{restaurant.name} is {km:.1f} km away, outside your {cfg.rider_pickup_radius_km} km range")
+
+
+def take_ready(db: Session, restaurant_id: uuid.UUID, rider: User, settings: Settings | None = None) -> None:
+    """Take a restaurant's packed orders that haven't been grouped into a trip yet.
+
+    1. Batch that restaurant's READY orders now (dispatcher.batch_now), sized to
+       this rider's bag: the batching rules decide what goes together, before
+       the rider accepts anything, exactly as for any other trip.
+    2. Take the most urgent resulting trip that fits the bag, with take(): the
+       same locks and first-come rules as taking any trip from the board."""
+    settings = settings or get_settings()
+    with transaction(db):
+        restaurant = db.get(Restaurant, restaurant_id)
+        if restaurant is None:
+            raise NotFound("Restaurant not found")
+        profile = profile_for(db, rider)
+        _can_take_here(db, rider, profile, restaurant, get_config(db), settings)
+        bag = profile.max_orders
+    dispatcher.batch_now(db, restaurant_id, bag, settings)
+
+    accepted = exists().where(
+        RiderAssignment.batch_id == DeliveryBatch.id, RiderAssignment.status == AssignmentStatus.ACCEPTED
+    )
+    size = (
+        select(func.count())
+        .where(DeliveryBatchOrder.batch_id == DeliveryBatch.id, DeliveryBatchOrder.released_at.is_(None))
+        .scalar_subquery()
+    )
+    with transaction(db):
+        candidates = list(
+            db.execute(
+                select(DeliveryBatch.id)
+                .where(
+                    DeliveryBatch.restaurant_id == restaurant_id,
+                    DeliveryBatch.status == BatchStatus.PENDING,
+                    ~accepted,
+                    size <= bag,
+                )
+                .order_by(DeliveryBatch.deliver_by)
+            ).scalars()
+        )
+    for batch_id in candidates:
+        try:
+            take(db, batch_id, rider, settings)
+            return
+        except Conflict as exc:
+            if "just taken" not in str(exc):
+                raise  # not a race: a reason the rider should see
+    with transaction(db):
+        too_big = db.execute(
+            select(func.min(size)).where(
+                DeliveryBatch.restaurant_id == restaurant_id, DeliveryBatch.status == BatchStatus.PENDING, ~accepted
+            )
+        ).scalar_one_or_none()
+    if too_big:
+        # Already grouped (by an earlier pass) into trips bigger than this bag.
+        raise Conflict(f"These orders are already grouped into a trip of {too_big}; your bag takes {bag}")
+    raise Conflict("Another rider has just taken these orders")
 
 
 def take(db: Session, batch_id: uuid.UUID, rider: User, settings: Settings | None = None) -> None:
@@ -173,21 +318,10 @@ def take(db: Session, batch_id: uuid.UUID, rider: User, settings: Settings | Non
         now = menu_repo.db_now(db)
         cfg = get_config(db)
         profile: RiderProfile = profile_for(db, rider, lock=True)
-        if not profile.is_online:
-            raise Conflict("Go online to take deliveries")
-        if profile.latitude is None or profile.longitude is None:
-            raise Conflict("Choose where you are first")
-        if _busy(db, rider):
-            raise Conflict("Finish your current delivery first")
         batch = db.get(DeliveryBatch, batch_id)
         if batch is None:
             raise NotFound("Delivery not found")
-        restaurant = db.get(Restaurant, batch.restaurant_id)
-        km = road_km(
-            point(profile.latitude, profile.longitude), point(restaurant.latitude, restaurant.longitude), settings
-        )
-        if km > float(cfg.rider_pickup_radius_km):
-            raise Conflict(f"{restaurant.name} is {km:.1f} km away, outside your {cfg.rider_pickup_radius_km} km range")
+        _can_take_here(db, rider, profile, db.get(Restaurant, batch.restaurant_id), cfg, settings)
 
         # Lock order: every offer row this take will touch, then the batch row,
         # the order accept() uses (its offer row, then the batch). The offer rows
