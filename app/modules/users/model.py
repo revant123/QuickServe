@@ -1,6 +1,8 @@
 import enum
+import uuid
+from datetime import datetime
 
-from sqlalchemy import Enum, String
+from sqlalchemy import DateTime, Enum, ForeignKey, String, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base, Timestamps, UUIDPrimaryKey
@@ -21,3 +23,16 @@ class User(UUIDPrimaryKey, Timestamps, Base):
     email: Mapped[str] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(Enum(Role, name="user_role"), default=Role.CUSTOMER)
+
+
+class RoleChange(UUIDPrimaryKey, Base):
+    """Append-only record of an admin switching someone's account type: who,
+    from what, to what, and which admin did it. Rows are never updated."""
+
+    __tablename__ = "role_changes"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    changed_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    from_role: Mapped[Role] = mapped_column(Enum(Role, name="user_role", create_type=False))
+    to_role: Mapped[Role] = mapped_column(Enum(Role, name="user_role", create_type=False))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

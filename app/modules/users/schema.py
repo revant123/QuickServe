@@ -1,4 +1,5 @@
 import uuid
+from datetime import datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -23,3 +24,20 @@ class UserOut(BaseModel):
     name: str
     email: EmailStr
     role: Role
+
+
+class AdminUserOut(BaseModel):
+    """An account as the admin People page shows it."""
+
+    id: uuid.UUID
+    name: str
+    email: EmailStr
+    role: Role
+    created_at: datetime
+    # Riders only: are they online right now? (null for everyone else)
+    rider_online: bool | None
+
+
+class RoleChangeIn(BaseModel):
+    # Only these two can be switched by an admin; see users/admin.py for why.
+    role: Literal["CUSTOMER", "RIDER"]
