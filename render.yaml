@@ -1,0 +1,73 @@
+# Render Blueprint: QuickServe's backend on Render's FREE plans.
+#   Render Dashboard -> New -> Blueprint -> pick this repository -> Apply.
+# Creates three things in Singapore (the nearest region to India):
+#   quickserve-api    the API, with the worker and notifier inside (scripts/render_start.sh)
+#   quickserve-db     PostgreSQL 16 (free: 1 GB, expires 30 days after creation)
+#   quickserve-cache  Key Value, Redis-compatible (free: 25 MB, nothing kept on restart)
+# The frontend is on Vercel (frontend/vercel.json), which forwards /api here.
+services:
+  - type: web
+    name: quickserve-api
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # Migrations, the seed, the worker, the notifier, then the API. Free web
+    # services can't use preDeployCommand, so migrations run here.
+    dockerCommand: sh scripts/render_start.sh
+    healthCheckPath: /health
+    # Deploy a commit to main only after GitHub's checks (CI) pass on it.
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: quickserve-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: quickserve-cache
+          property: connectionString
+      - key: JWT_SECRET_KEY
+        generateValue: true
+      # Demo passwords: Render asks for these when you create the Blueprint.
+      # At least 12 characters each. The customer one is safe to share; the
+      # staff one (owner@, rider@, admin@) is for you.
+      - key: SEED_CUSTOMER_PASSWORD
+        sync: false
+      - key: SEED_STAFF_PASSWORD
+        sync: false
+      - key: SEED_ON_START
+        value: "true"
+      # Only the API's port is reachable on Render, and Jaeger isn't deployed.
+      - key: METRICS_PORT
+        value: "0"
+      - key: WORKER_METRICS_PORT
+        value: "0"
+      - key: NOTIFIER_METRICS_PORT
+        value: "0"
+      - key: TRACING_ENABLED
+        value: "false"
+      # 512 MB of memory holds three Python processes; keep their pools small.
+      - key: DB_POOL_SIZE
+        value: "3"
+      - key: DB_MAX_OVERFLOW
+        value: "5"
+
+  - type: keyvalue
+    name: quickserve-cache
+    plan: free
+    region: singapore
+    ipAllowList: [] # reachable only from our own Render services
+    maxmemoryPolicy: volatile-ttl
+
+databases:
+  - name: quickserve-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "16"
+    databaseName: quickserve
+    user: quickserve
