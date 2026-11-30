@@ -7,19 +7,19 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://quickserve-api.onrender.com/api/:path*"
+      "destination": "https://quickserve-api-h4n9.onrender.com/api/:path*"
     },
     {
       "source": "/health",
-      "destination": "https://quickserve-api.onrender.com/health"
+      "destination": "https://quickserve-api-h4n9.onrender.com/health"
     },
     {
       "source": "/docs",
-      "destination": "https://quickserve-api.onrender.com/docs"
+      "destination": "https://quickserve-api-h4n9.onrender.com/docs"
     },
     {
       "source": "/openapi.json",
-      "destination": "https://quickserve-api.onrender.com/openapi.json"
+      "destination": "https://quickserve-api-h4n9.onrender.com/openapi.json"
     },
     {
       "source": "/((?!api/|docs|openapi\\.json|health).*)",
