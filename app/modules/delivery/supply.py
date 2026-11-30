@@ -73,6 +73,16 @@ def estimate_ready(order: Order, restaurant: Restaurant, now: datetime, travel: 
     return ready
 
 
+def earliest_arrival(order: Order) -> datetime:
+    """The start of the window the customer wants the food in. A booked later
+    slot: its start (not before). As soon as possible: any time from the moment
+    they ordered. (Its slot is only the promise's END: an ASAP order arriving
+    in the slot before is early, which the customer is glad of.)"""
+    if order.is_asap or order.slot_start is None:
+        return order.created_at
+    return order.slot_start
+
+
 def job_for(order: Order, restaurant: Restaurant, now: datetime, travel: Travel) -> Job:
     deadline = order.slot_end or order.created_at + LEGACY_PROMISE
     return Job(
@@ -81,7 +91,7 @@ def job_for(order: Order, restaurant: Restaurant, now: datetime, travel: Travel)
         pickup=point(restaurant.latitude, restaurant.longitude),
         drop=point(order.delivery_latitude, order.delivery_longitude),
         ready_at=estimate_ready(order, restaurant, now, travel),
-        window_start=order.slot_start or order.created_at,
+        window_start=earliest_arrival(order),
         deadline=deadline,
     )
 

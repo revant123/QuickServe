@@ -232,6 +232,23 @@ def test_extra_time_tolerance_and_route_limit_are_respected():
     assert [len(b.jobs) for b in build_batches([job("A", A), job("B", B)], short_route, travel)] == [1, 1]
 
 
+def test_asap_orders_either_side_of_a_slot_boundary_still_share_a_rider():
+    """A ordered at 12:02 is promised by 12:30; B, a little further, lands in the
+    12:30-13:00 slot. Both said "as soon as possible", so arriving early is fine
+    for B and they can be batched. (Found by CI at 12:02 IST: the test above
+    them once assumed both always land in one slot.)"""
+    from types import SimpleNamespace
+
+    from app.modules.delivery.supply import earliest_arrival
+
+    asap = SimpleNamespace(is_asap=True, created_at=T0, slot_start=T0 + timedelta(minutes=28))
+    later = SimpleNamespace(is_asap=False, created_at=T0, slot_start=T0 + timedelta(hours=2))
+    assert earliest_arrival(asap) == T0 and earliest_arrival(later) == T0 + timedelta(hours=2)
+    a = Job("A", "r1", REST, (A.lat, A.lng), T0, T0, T0 + timedelta(minutes=30))
+    b = Job("B", "r1", REST, (B.lat, B.lng), T0, T0, T0 + timedelta(minutes=60))
+    assert [len(x.jobs) for x in build_batches([a, b], RULES, travel)] == [2]
+
+
 def test_other_restaurants_orders_are_never_batched_together():
     assert [len(b.jobs) for b in build_batches([job("A", A), job("B", B, restaurant="r2")], RULES, travel)] == [1, 1]
 
