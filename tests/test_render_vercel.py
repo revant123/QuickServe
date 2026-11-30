@@ -116,7 +116,9 @@ def test_render_wires_the_database_cache_and_secrets():
 
 
 def test_vercel_forwards_the_api_to_the_render_service():
-    api_url = f"https://{_api()['name']}.onrender.com"
+    # Render adds a few characters when the plain name is taken: quickserve-api-h4n9.
+    api_url = "https://quickserve-api-h4n9.onrender.com"
+    assert api_url.startswith(f"https://{_api()['name']}")
     targets = {r["source"]: r["destination"] for r in VERCEL["rewrites"]}
     assert targets["/api/:path*"] == f"{api_url}/api/:path*"
     assert targets["/health"] == f"{api_url}/health"

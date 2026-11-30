@@ -3745,7 +3745,7 @@ The script also runs `alembic upgrade head` on every start, because the free pla
    - `SEED_CUSTOMER_PASSWORD`, at least 12 characters, safe to share;
    - `SEED_STAFF_PASSWORD`, at least 12 characters, keep it to yourself.
 
-   Click **Apply**. The first build takes about 5–10 minutes. When it's done, `https://quickserve-api.onrender.com/health` answers `{"status":"alive",...}`. If Render gave the service a different address (the name was taken), put that address in the four rewrites in `frontend/vercel.json`.
+   Click **Apply**. The first build takes about 5–10 minutes. When it's done, the service's `/health` (ours: `https://quickserve-api-h4n9.onrender.com/health`) answers `{"status":"alive",...}`. Render adds a few characters to the address when the plain name is taken; whatever it gives, that address goes in the four rewrites in `frontend/vercel.json`.
 2. **Vercel:** sign in at https://vercel.com with GitHub. **Add New → Project**, import `revant123/QuickServe`, set **Root Directory** to `frontend`, and click **Deploy**. The settings come from `frontend/vercel.json`.
 3. Open the Vercel address and log in as `customer@quickserve.dev` with your customer password. To make delivery slots available, log in as `rider@quickserve.dev` in a second browser, open `/rider` and tap **Go online**.
 
