@@ -12,7 +12,8 @@ the delivery code, the state machine) still applies. Only the human is faked.
 
 Each worker pass (every 15 s):
   1. heartbeat: every fleet rider is online and "seen now"
-  2. accept offers that have waited ACCEPT_AFTER (a person takes a moment)
+  2. accept offers that have waited ACCEPT_AFTER (a person takes a moment, and
+     a real rider nearby gets the chance to take the batch from the board first)
   3. pick up READY orders once the ride to the restaurant would have taken place
   4. deliver once the ride to the customer would have taken place, giving the
      customer's code as a real rider would after asking at the door
@@ -31,15 +32,17 @@ from app.core.exceptions import DomainError
 from app.core.logging import log_event
 from app.database.session import transaction
 from app.modules.delivery import dispatcher
+from app.modules.delivery.fleet_ids import FLEET_DOMAIN, fleet_users, is_fleet  # noqa: F401 (re-exported)
 from app.modules.delivery.model import AssignmentStatus, RiderAssignment, RiderProfile
 from app.modules.menu import repository as menu_repo
 from app.modules.orders.model import Order, OrderStatus, OrderStatusEvent
-from app.modules.users.model import Role, User
+from app.modules.users.model import User
 
 log = logging.getLogger("quickserve.demo_fleet")
 
-FLEET_DOMAIN = "fleet.quickserve.dev"
-ACCEPT_AFTER = timedelta(seconds=10)
+# Long enough for a person on the "Orders near you" board to see the batch and
+# take it first; short of the 45 s offer timeout so the fleet still answers.
+ACCEPT_AFTER = timedelta(seconds=35)
 RIDE_TO_RESTAURANT = timedelta(minutes=2)
 MIN_RIDE_TO_CUSTOMER = timedelta(minutes=2)
 SPEED_KMPH = 20
@@ -53,12 +56,7 @@ class FleetReport:
     delivered: int = 0
 
 
-def is_fleet(email: str) -> bool:
-    return email.endswith("@" + FLEET_DOMAIN)
-
-
-def _fleet_users():
-    return select(User.id).where(User.role == Role.RIDER, User.email.like(f"%@{FLEET_DOMAIN}"))
+_fleet_users = fleet_users
 
 
 def _since(db: Session, order_id, status: OrderStatus) -> datetime | None:

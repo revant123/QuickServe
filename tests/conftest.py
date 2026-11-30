@@ -111,6 +111,7 @@ LEGACY_DISPATCH = {
     "rider_stale_minutes": 20,
     "assumed_rider_distance_km": Decimal("2"),
     "offer_timeout_seconds": 45,
+    "rider_pickup_radius_km": Decimal("5"),
 }
 
 

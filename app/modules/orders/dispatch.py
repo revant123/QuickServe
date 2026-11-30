@@ -63,8 +63,9 @@ def publish_assigned(db: Session, order: Order, rider: User) -> None:
     )
 
 
-def rider_order(db: Session, order: Order) -> RiderOrder:
-    restaurant = db.get(Restaurant, order.restaurant_id)
+def rider_order(db: Session, order: Order, restaurant: Restaurant | None = None) -> RiderOrder:
+    """restaurant: pass it when you already have it (a list of orders loads them all at once)."""
+    restaurant = restaurant or db.get(Restaurant, order.restaurant_id)
     return RiderOrder(
         id=order.id,
         status=order.status,

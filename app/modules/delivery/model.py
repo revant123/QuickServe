@@ -66,6 +66,11 @@ class DispatchConfig(Base):
         Numeric(4, 2), default=Decimal("2"), server_default=text("2")
     )
     offer_timeout_seconds: Mapped[int] = mapped_column(SmallInteger, default=45, server_default=text("45"))
+    # The "orders near you" board: a rider sees (and can take) batches from
+    # restaurants within this road distance of where they said they are.
+    rider_pickup_radius_km: Mapped[Decimal] = mapped_column(
+        Numeric(4, 2), default=Decimal("5"), server_default=text("5")
+    )
     # --- factor 2: batching ---
     max_batch_orders: Mapped[int] = mapped_column(SmallInteger, default=2, server_default=text("2"))
     batch_radius_km: Mapped[Decimal] = mapped_column(Numeric(4, 2), default=Decimal("1.5"), server_default=text("1.5"))
@@ -88,6 +93,7 @@ class DispatchConfig(Base):
         CheckConstraint("max_batch_orders BETWEEN 1 AND 4", name="batch_size_sane"),
         CheckConstraint("default_kitchen_capacity >= 0", name="kitchen_capacity_non_negative"),
         CheckConstraint("rider_speed_kmph > 0", name="speed_positive"),
+        CheckConstraint("rider_pickup_radius_km > 0", name="pickup_radius_positive"),
     )
 
 

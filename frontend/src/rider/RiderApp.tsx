@@ -9,10 +9,10 @@ import { BottomNav, ErrorBox, Loading, type NavItem } from '../components/ui'
 import { rupees } from '../lib/money'
 import { clock, countdown, secondsLeft, useNow } from '../lib/time'
 import { ArtDefs, RegionStrip } from '../theme/Art'
+import { NearbyBoard, SpotBar, SpotChooser, gpsFix, loadSpot, type Spot } from './Nearby'
 
 type Stop = Schemas['RiderStop']
 type Offer = Schemas['RiderOffer']
-type Point = { lat: number; lng: number }
 
 const NAV: NavItem[] = [
   {
@@ -62,97 +62,96 @@ function mapsLink(lat: string | null | undefined, lng: string | null | undefined
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`
 }
 
-/** The phone's position, or null (no GPS, permission refused, or too slow).
- * Without it the server assumes the rider is a couple of km from any restaurant. */
-function here(): Promise<Point | null> {
-  if (typeof navigator === 'undefined' || !navigator.geolocation) return Promise.resolve(null)
-  return new Promise((resolve) =>
-    navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      () => resolve(null),
-      { enableHighAccuracy: true, timeout: 8_000, maximumAge: 20_000 },
-    ),
-  )
-}
-
 /** While online, tell the server where we are every 30 s. That's also how it
- * knows the app is still open: no heartbeat for 20 minutes counts as offline. */
-function useHeartbeat(online: boolean) {
+ * knows the app is still open: no heartbeat for 20 minutes counts as offline.
+ * A rider who picked an area (not GPS) stays at that spot until they change it. */
+function useHeartbeat(online: boolean, spot: Spot | null) {
   useEffect(() => {
-    if (!online) return
+    if (!online || !spot) return
     const beat = async () => {
-      const at = await here()
-      if (at) await api.POST('/api/v1/rider/location', { body: at })
+      const at = spot.gps ? await gpsFix().catch(() => spot) : spot
+      await api.POST('/api/v1/rider/location', { body: { lat: at.lat, lng: at.lng } })
     }
     const t = setInterval(() => void beat(), HEARTBEAT_MS)
     return () => clearInterval(t)
-  }, [online])
+  }, [online, spot])
 }
 
 export function RiderHome() {
   const day = useRiderDay()
-  useHeartbeat(day.data?.online ?? false)
+  const [spot, setSpot] = useState<Spot | null>(loadSpot)
+  useHeartbeat(day.data?.online ?? false, spot)
 
   if (day.isPending) return <Loading label="Checking your deliveries" />
   if (day.isError) return <ErrorBox error={day.error} onRetry={() => day.refetch()} />
   const d = day.data
   if (d.active.length > 0) return <ActiveBatch stops={d.active} />
-  if (!d.online) return <Offline />
+  if (!d.online) return <Offline spot={d.location ? spot : null} onSpot={setSpot} />
   return (
     <main className="stack">
-      {d.offer ? (
-        <OfferCard offer={d.offer} />
-      ) : (
-        <section className="panel" aria-labelledby="waiting-title">
-          <div className="panel-body">
-            <h2 id="waiting-title" className="section-title">
-              You're online
-            </h2>
-            <p className="muted small">
-              When food near you is packed, it's offered to the nearest free rider. Two orders going the same way can come as one trip. This screen checks every
-              few seconds.
-            </p>
-          </div>
-        </section>
-      )}
-      <OnlineSwitch online />
+      <SpotBar spot={spot} radiusKm={d.pickup_radius_km} onMoved={setSpot} />
+      {d.offer && <OfferCard offer={d.offer} />}
+      <NearbyBoard />
+      <GoOffline />
     </main>
   )
 }
 
-function OnlineSwitch({ online }: { online: boolean }) {
+function useGoOnline(onDone: (s: Spot | null) => void) {
   const queryClient = useQueryClient()
-  const change = useMutation({
-    mutationFn: async () => {
-      const location = online ? null : await here()
-      return unwrap(
+  return useMutation({
+    mutationFn: async (s: Spot | null) => {
+      unwrap(
         await api.PUT('/api/v1/rider/status', {
-          body: { online: !online, location },
+          body: { online: true, location: s ? { lat: s.lat, lng: s.lng } : null },
         }),
       )
+      return s
     },
+    onSuccess: (s) => {
+      onDone(s)
+      void queryClient.invalidateQueries({ queryKey: ['rider'] })
+    },
+  })
+}
+
+function GoOffline() {
+  const queryClient = useQueryClient()
+  const change = useMutation({
+    mutationFn: async () => unwrap(await api.PUT('/api/v1/rider/status', { body: { online: false, location: null } })),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['rider'] }),
   })
   return (
     <>
       {change.isError && <ErrorBox error={change.error} />}
-      <button type="button" className={online ? 'link-btn small' : 'btn big'} onClick={() => change.mutate()} disabled={change.isPending}>
-        {change.isPending ? (online ? 'Going offline…' : 'Going online…') : online ? 'Go offline' : 'Go online'}
+      <button type="button" className="link-btn small" onClick={() => change.mutate()} disabled={change.isPending}>
+        {change.isPending ? 'Going offline…' : 'Go offline'}
       </button>
     </>
   )
 }
 
-function Offline() {
+/** Offline: step 1 is saying where you are; choosing it puts you online there. */
+function Offline({ spot, onSpot }: { spot: Spot | null; onSpot: (s: Spot) => void }) {
+  const online = useGoOnline((s) => s && onSpot(s))
   return (
     <main className="stack">
       <section className="panel" aria-labelledby="offline-title">
-        <div className="panel-body">
+        <div className="panel-body stack">
+          <p className="eyebrow">You're offline</p>
           <h2 id="offline-title" className="section-title">
-            You're offline
+            Where are you right now?
           </h2>
-          <p className="muted small">Go online to get delivery offers. Your location is shared only while you're online, to offer you orders close by.</p>
-          <OnlineSwitch online={false} />
+          <p className="muted small">
+            You'll see packed orders at restaurants near this spot, and can take one. Your location is shared only while you're online.
+          </p>
+          {spot && (
+            <button type="button" className="btn big" onClick={() => online.mutate(spot)} disabled={online.isPending}>
+              {online.isPending ? 'Going online…' : `Go online at ${spot.label}`}
+            </button>
+          )}
+          <SpotChooser current={spot} onPick={(s) => online.mutate(s)} busy={online.isPending} />
+          {online.isError && <ErrorBox error={online.error} />}
         </div>
       </section>
     </main>

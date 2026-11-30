@@ -83,7 +83,7 @@ def test_a_fleet_rider_takes_an_order_from_offer_to_the_door(db, restaurant, mak
         db.commit()
 
     assert demo_fleet.tick(db).accepted == 0  # a person takes a moment to tap Accept
-    later("UPDATE rider_assignments SET offered_at = offered_at - interval '11 seconds'")
+    later("UPDATE rider_assignments SET offered_at = offered_at - interval '36 seconds'")
     assert demo_fleet.tick(db).accepted == 1
     assert demo_fleet.tick(db).picked_up == 0  # still riding to the restaurant
     later("UPDATE orders SET rider_assigned_at = rider_assigned_at - interval '3 minutes' WHERE id = :id")

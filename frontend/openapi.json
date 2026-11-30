@@ -1113,6 +1113,23 @@
             ],
             "title": "Offer Timeout Seconds"
           },
+          "rider_pickup_radius_km": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "maximum": 30.0,
+                "type": "number"
+              },
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rider Pickup Radius Km"
+          },
           "rider_speed_kmph": {
             "anyOf": [
               {
@@ -1233,6 +1250,11 @@
             "title": "Offer Timeout Seconds",
             "type": "integer"
           },
+          "rider_pickup_radius_km": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Rider Pickup Radius Km",
+            "type": "string"
+          },
           "rider_speed_kmph": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Rider Speed Kmph",
@@ -1271,6 +1293,7 @@
           "rider_stale_minutes",
           "assumed_rider_distance_km",
           "offer_timeout_seconds",
+          "rider_pickup_radius_km",
           "max_batch_orders",
           "batch_radius_km",
           "max_extra_minutes",
@@ -1838,6 +1861,97 @@
         "title": "MenuItemPublic",
         "type": "object"
       },
+      "NearbyBatch": {
+        "description": "A batch waiting for a rider, as the board shows it. Already batched:\nits orders, stop order and deadline are fixed. No customer addresses.",
+        "properties": {
+          "batch_id": {
+            "format": "uuid",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "deliver_by": {
+            "format": "date-time",
+            "title": "Deliver By",
+            "type": "string"
+          },
+          "fits_your_bag": {
+            "title": "Fits Your Bag",
+            "type": "boolean"
+          },
+          "item_count": {
+            "title": "Item Count",
+            "type": "integer"
+          },
+          "offered_to_you": {
+            "title": "Offered To You",
+            "type": "boolean"
+          },
+          "order_count": {
+            "title": "Order Count",
+            "type": "integer"
+          },
+          "rider_pay": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Rider Pay",
+            "type": "string"
+          },
+          "total_distance_km": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Total Distance Km",
+            "type": "string"
+          }
+        },
+        "required": [
+          "batch_id",
+          "order_count",
+          "item_count",
+          "total_distance_km",
+          "rider_pay",
+          "deliver_by",
+          "fits_your_bag",
+          "offered_to_you"
+        ],
+        "title": "NearbyBatch",
+        "type": "object"
+      },
+      "NearbyBoard": {
+        "properties": {
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeoPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "online": {
+            "title": "Online",
+            "type": "boolean"
+          },
+          "radius_km": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Radius Km",
+            "type": "string"
+          },
+          "restaurants": {
+            "items": {
+              "$ref": "#/components/schemas/NearbyRestaurant"
+            },
+            "title": "Restaurants",
+            "type": "array"
+          }
+        },
+        "required": [
+          "online",
+          "location",
+          "radius_km",
+          "restaurants"
+        ],
+        "title": "NearbyBoard",
+        "type": "object"
+      },
       "NearbyPage": {
         "properties": {
           "restaurants": {
@@ -1857,6 +1971,70 @@
           "restaurants"
         ],
         "title": "NearbyPage",
+        "type": "object"
+      },
+      "NearbyRestaurant": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "batches": {
+            "items": {
+              "$ref": "#/components/schemas/NearbyBatch"
+            },
+            "title": "Batches",
+            "type": "array"
+          },
+          "distance_km": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Distance Km",
+            "type": "string"
+          },
+          "latitude": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latitude"
+          },
+          "longitude": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Longitude"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "restaurant_id": {
+            "format": "uuid",
+            "title": "Restaurant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "restaurant_id",
+          "name",
+          "address",
+          "latitude",
+          "longitude",
+          "distance_km",
+          "batches"
+        ],
+        "title": "NearbyRestaurant",
         "type": "object"
       },
       "NotificationOut": {
@@ -3278,6 +3456,16 @@
             "title": "Earnings Today",
             "type": "string"
           },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeoPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "max_orders": {
             "title": "Max Orders",
             "type": "integer"
@@ -3296,6 +3484,11 @@
             "title": "Online",
             "type": "boolean"
           },
+          "pickup_radius_km": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Pickup Radius Km",
+            "type": "string"
+          },
           "vehicle": {
             "$ref": "#/components/schemas/Vehicle"
           }
@@ -3304,6 +3497,8 @@
           "online",
           "vehicle",
           "max_orders",
+          "location",
+          "pickup_radius_km",
           "offer",
           "active",
           "delivered_today",
@@ -7209,9 +7404,58 @@
         ]
       }
     },
+    "/api/v1/rider/batches/{batch_id}/take": {
+      "post": {
+        "description": "Riders. Take a batch from the board. First to take it wins; 409 if another\nrider got there first, it's outside your range, or your bag is too small.",
+        "operationId": "take_batch_api_v1_rider_batches__batch_id__take_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "batch_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Batch Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDay"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Take Batch",
+        "tags": [
+          "riders"
+        ]
+      }
+    },
     "/api/v1/rider/location": {
       "post": {
-        "description": "Riders. The app's heartbeat while online (every ~30 s). Silent for 20 minutes = offline.",
+        "description": "Riders. The app's heartbeat while online (every ~30 s), and how the rider\nmoves their chosen location. Silent for 20 minutes = offline.",
         "operationId": "rider_location_api_v1_rider_location_post",
         "requestBody": {
           "content": {
@@ -7278,6 +7522,33 @@
           }
         ],
         "summary": "Rider Day",
+        "tags": [
+          "riders"
+        ]
+      }
+    },
+    "/api/v1/rider/nearby": {
+      "get": {
+        "description": "Riders. Orders near you: batches waiting at restaurants within your pickup\nradius of the location you chose, grouped by restaurant, nearest first.\nEvery batch is already final (batched, stop order and deadline fixed).\nEmpty until you've chosen a location and gone online. Poll every few seconds.",
+        "operationId": "nearby_board_api_v1_rider_nearby_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NearbyBoard"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Nearby Board",
         "tags": [
           "riders"
         ]
