@@ -167,6 +167,10 @@ class Settings(BaseSettings):
     # Phase 18: how long a restaurant's slot list (AVAILABLE / NOT AVAILABLE) is
     # cached. Events (a new order, a rider going offline...) clear it sooner.
     slot_cache_ttl_seconds: int = 30
+    # A simulated rider fleet for a demo site (app/modules/delivery/demo_fleet.py):
+    # riders near every restaurant who stay online, accept offers and deliver.
+    # Never on for real riders; render.yaml turns it on for the live demo.
+    demo_fleet: bool = False
     # Ratings. Fewer reviews than this shows "New" instead of an average.
     rating_min_count: int = 3
     # Ranking by rating uses a Bayesian average: every restaurant starts with this

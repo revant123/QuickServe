@@ -42,7 +42,7 @@ from app.core.metrics import WORKER_RUNS, WORKER_TIMEOUTS, start_metrics_server,
 from app.core.tracing import configure_tracing, tracer
 from app.database import models  # noqa: F401  (registers every model with SQLAlchemy)
 from app.database.session import SessionLocal, engine
-from app.modules.delivery import dispatcher
+from app.modules.delivery import demo_fleet, dispatcher
 from app.modules.orders.schema import TimeoutReport
 from app.modules.orders.service import run_timeouts
 
@@ -68,6 +68,10 @@ def run_once() -> TimeoutReport:
     # batches). Its own transaction, so a dispatch problem can't undo the timeouts.
     with tracer.start_as_current_span("worker.dispatch"), SessionLocal() as db:
         d = dispatcher.run(db)
+    # The demo site's simulated riders (off unless DEMO_FLEET=true).
+    if get_settings().demo_fleet:
+        with tracer.start_as_current_span("worker.demo_fleet"), SessionLocal() as db:
+            demo_fleet.tick(db)
     if d.batches_created or d.offers_made or d.offers_expired:
         log_event(
             log,
