@@ -12,6 +12,7 @@ without a redeploy is cheaper to operate.
 
 from decimal import Decimal
 from functools import lru_cache
+from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -179,6 +180,13 @@ class Settings(BaseSettings):
     # be when the exact search found nothing. "paner" vs "Kadhai Paneer" is 0.67.
     search_fuzzy_threshold: float = 0.4
 
+    # Render's free plan allows ONE free Postgres and ONE free Key Value per
+    # workspace. To share them with another app, QuickServe can use its own
+    # database on the same Postgres server and its own Redis database number:
+    # these replace the name / number in DATABASE_URL and REDIS_URL.
+    database_name: str | None = None
+    redis_db: int | None = None
+
     @field_validator("database_url")
     @classmethod
     def use_psycopg3_driver(cls, url: str) -> str:
@@ -191,6 +199,14 @@ class Settings(BaseSettings):
         return url
 
     @model_validator(mode="after")
+    def use_own_database_and_redis_db(self):
+        if self.database_name:
+            self.database_url = _with_path(self.database_url, self.database_name)
+        if self.redis_db is not None:
+            self.redis_url = _with_path(self.redis_url, str(self.redis_db))
+        return self
+
+    @model_validator(mode="after")
     def refuse_dev_secret_outside_local(self):
         # Fail at startup, loudly, instead of running in production with a
         # secret that is published on GitHub.
@@ -199,6 +215,12 @@ class Settings(BaseSettings):
         if len(self.jwt_secret_key) < 32:
             raise ValueError("JWT_SECRET_KEY must be at least 32 characters")
         return self
+
+
+def _with_path(url: str, path: str) -> str:
+    """The same URL (user, password, host, query) with a different /path."""
+    parts = urlsplit(url)
+    return urlunsplit(parts._replace(path="/" + path))
 
 
 @lru_cache

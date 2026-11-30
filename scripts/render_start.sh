@@ -19,6 +19,9 @@ if [ -n "${RENDER_GIT_COMMIT:-}" ]; then
   export GIT_SHA
 fi
 
+# 0. Our own database on a shared server (see scripts/ensure_database.py).
+python -m scripts.ensure_database
+
 # 1. Bring the database schema up to date. Safe to run on every start: Alembic
 #    does nothing when it's already at the newest migration.
 alembic upgrade head
