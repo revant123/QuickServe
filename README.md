@@ -3732,7 +3732,7 @@ The script also runs `alembic upgrade head` on every start, because the free pla
 
 ### Q: Who delivers on the demo site?
 
-A **simulated rider fleet**, switched on by `DEMO_FLEET=true` in `render.yaml`. The seed creates two riders per restaurant (`<restaurant>-1@fleet.quickserve.dev`, `-2@...`), waiting within about 400 m of it, with a random bike or bicycle and a bag for one or two orders. Their password is the staff password.
+A **simulated rider fleet**, switched on by `DEMO_FLEET=true` in `render.yaml`. The seed creates two riders per restaurant (`<restaurant>-1@fleet.quickserve.dev`, `-2@...`), waiting within about 500 m of it, with a random bike or bicycle and a bag for one or two orders. Their password is the staff password.
 
 Without riders, every delivery window would be **Not available**, because the rider check comes first. The fleet keeps the site orderable with nobody holding the rider app. Every worker pass (15 s), `app/modules/delivery/demo_fleet.py`:
 1. marks the fleet online, as a heartbeat;
