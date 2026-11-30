@@ -23,6 +23,9 @@ class User(UUIDPrimaryKey, Timestamps, Base):
     email: Mapped[str] = mapped_column(String(255), unique=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     role: Mapped[Role] = mapped_column(Enum(Role, name="user_role"), default=Role.CUSTOMER)
+    # Optional, unique, stored normalized as +<country><number> (e.g. +919876543210).
+    # Required for riders (support and customers need to reach them).
+    phone: Mapped[str | None] = mapped_column(String(16), unique=True)
 
 
 class RoleChange(UUIDPrimaryKey, Base):

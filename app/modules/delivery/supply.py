@@ -19,6 +19,7 @@ from app.modules.delivery.model import (
     AssignmentStatus,
     DeliveryBatchOrder,
     DispatchConfig,
+    RiderAccountStatus,
     RiderAssignment,
     RiderProfile,
 )
@@ -132,6 +133,7 @@ def snapshot(db: Session, now: datetime, cfg: DispatchConfig, travel: Travel) ->
             .where(
                 RiderProfile.is_online,
                 RiderProfile.last_seen_at >= now - timedelta(minutes=cfg.rider_stale_minutes),
+                RiderProfile.account_status == RiderAccountStatus.ACTIVE,  # only riders allowed to work count
                 User.role == Role.RIDER,
             )
         )

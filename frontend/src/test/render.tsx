@@ -8,7 +8,9 @@ import { LocationProvider } from '../location/location'
 import { ArtDefs } from '../theme/Art'
 
 /** Render a screen with every provider the real app has, at a given URL. */
-export function renderAt(path: string, routes: { path: string; element: ReactElement }[]) {
+type TestRoute = { path: string; element: ReactElement; children?: { path: string; element: ReactElement }[] }
+
+export function renderAt(path: string, routes: TestRoute[]) {
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
     <QueryClientProvider client={queryClient}>
@@ -19,7 +21,9 @@ export function renderAt(path: string, routes: { path: string; element: ReactEle
               <ArtDefs />
               <Routes>
                 {routes.map((r) => (
-                  <Route key={r.path} path={r.path} element={r.element} />
+                  <Route key={r.path} path={r.path} element={r.element}>
+                    {r.children?.map((c) => <Route key={c.path} path={c.path} element={c.element} />)}
+                  </Route>
                 ))}
               </Routes>
             </CartProvider>

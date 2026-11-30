@@ -163,6 +163,67 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/riders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Riders
+         * @description Admins. The rider directory: search, filter, sort, page.
+         */
+        get: operations["list_riders_api_v1_admin_riders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/riders/onboard": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Onboard Rider
+         * @description Admins. Turn an existing customer into a rider waiting for verification
+         *     (same account). 409 if they have an order in progress or the phone is taken.
+         */
+        post: operations["onboard_rider_api_v1_admin_riders_onboard_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/riders/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rider Summary
+         * @description Admins. Counts for the statistics cards.
+         */
+        get: operations["rider_summary_api_v1_admin_riders_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/riders/{rider_id}": {
         parameters: {
             query?: never;
@@ -181,6 +242,67 @@ export interface paths {
          * @description Rider eligibility and capacity: vehicle and orders per trip (1-4).
          */
         patch: operations["rider_profile_api_v1_admin_riders__rider_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/admin/riders/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rider Profile
+         * @description Admins. One rider's profile: details, verification, status history, recent deliveries.
+         */
+        get: operations["rider_profile_api_v1_admin_riders__user_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/riders/{user_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Rider Status
+         * @description Admins. Activate, suspend, reactivate or deactivate, with a reason.
+         *     Records are never deleted; a suspended rider finishes a trip already in hand.
+         */
+        post: operations["change_rider_status_api_v1_admin_riders__user_id__status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/riders/{user_id}/verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review Verification
+         * @description Admins. Approve (and activate a pending rider) or reject (reason required).
+         */
+        post: operations["review_verification_api_v1_admin_riders__user_id__verification_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/surge/rain": {
@@ -1351,6 +1473,13 @@ export interface components {
             rider_online: boolean | null;
             role: components["schemas"]["Role"];
         };
+        /**
+         * Availability
+         * @description What the directory's status column shows. Account status comes first:
+         *     a suspended rider shows SUSPENDED even while finishing a trip (on_delivery says so).
+         * @enum {string}
+         */
+        Availability: "AVAILABLE" | "ON_DELIVERY" | "OFFLINE" | "PENDING" | "SUSPENDED" | "DEACTIVATED";
         /** AvailabilityUpdate */
         AvailabilityUpdate: {
             /** Is Available */
@@ -1703,6 +1832,25 @@ export interface components {
             /** Units Wasted */
             units_wasted: number;
         };
+        /** DeliveryRow */
+        DeliveryRow: {
+            /** Assigned At */
+            assigned_at: string | null;
+            /** Delivered At */
+            delivered_at: string | null;
+            /** Distance Km */
+            distance_km: string | null;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Restaurant */
+            restaurant: string;
+            /** Rider Pay */
+            rider_pay: string | null;
+            status: components["schemas"]["OrderStatus"];
+        };
         /**
          * DeliverySlotOut
          * @description One delivery window as a customer sees it. Deliberately no counts, no
@@ -1729,6 +1877,11 @@ export interface components {
              */
             start: string;
         };
+        /**
+         * DirectorySort
+         * @enum {string}
+         */
+        DirectorySort: "name" | "rider_id" | "joined" | "last_seen" | "total_deliveries" | "completed_deliveries" | "cancelled_deliveries";
         /** DishHit */
         DishHit: {
             /** Description */
@@ -1842,6 +1995,11 @@ export interface components {
             /** Ran */
             ran: boolean;
         };
+        /**
+         * DocumentType
+         * @enum {string}
+         */
+        DocumentType: "DRIVING_LICENCE" | "AADHAAR" | "PAN" | "VOTER_ID" | "PASSPORT";
         /** GeoPoint */
         GeoPoint: {
             /**
@@ -2155,6 +2313,37 @@ export interface components {
             read_at: string | null;
             /** Title */
             title: string;
+        };
+        /**
+         * OnboardIn
+         * @description An admin onboarding an existing customer. Only the LAST 4 characters of
+         *     the document number are accepted: the full number is never sent or kept.
+         */
+        OnboardIn: {
+            /**
+             * Document Last4
+             * @description The last 4 characters of the document number
+             */
+            document_last4: string;
+            document_type: components["schemas"]["DocumentType"];
+            /**
+             * Max Orders
+             * @default 2
+             */
+            max_orders: number;
+            /** Phone */
+            phone: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            vehicle: components["schemas"]["Vehicle"];
+            /**
+             * Vehicle Number
+             * @description Registration plate; required for a motorbike
+             */
+            vehicle_number?: string | null;
         };
         /** OpenUpdate */
         OpenUpdate: {
@@ -2659,8 +2848,16 @@ export interface components {
             /** Reviewer */
             reviewer: string;
         };
+        /**
+         * RiderAccountStatus
+         * @description Whether a rider may work. Only ACTIVE riders go online, get offers or take trips.
+         *     Nothing is deleted at any status: delivery history and ratings stay.
+         * @enum {string}
+         */
+        RiderAccountStatus: "PENDING_VERIFICATION" | "ACTIVE" | "SUSPENDED" | "DEACTIVATED";
         /** RiderDay */
         RiderDay: {
+            account_status: components["schemas"]["RiderAccountStatus"];
             /** Active */
             active: components["schemas"]["RiderStop"][];
             /** Delivered Today */
@@ -2678,6 +2875,69 @@ export interface components {
             /** Pickup Radius Km */
             pickup_radius_km: string;
             vehicle: components["schemas"]["Vehicle"];
+        };
+        /** RiderDetail */
+        RiderDetail: {
+            account_status: components["schemas"]["RiderAccountStatus"];
+            availability: components["schemas"]["Availability"];
+            /** Avatar Url */
+            avatar_url: string | null;
+            /** Cancelled Deliveries */
+            cancelled_deliveries: number;
+            /** Completed Deliveries */
+            completed_deliveries: number;
+            /** Email */
+            email: string;
+            /** Is Demo Fleet */
+            is_demo_fleet: boolean;
+            /** Is Online */
+            is_online: boolean;
+            /**
+             * Joined At
+             * Format: date-time
+             */
+            joined_at: string;
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /** Max Orders */
+            max_orders: number;
+            /** Name */
+            name: string;
+            /** On Delivery */
+            on_delivery: boolean;
+            /** Phone */
+            phone: string | null;
+            /** Rating Avg */
+            rating_avg: string | null;
+            /** Rating Count */
+            rating_count: number;
+            /** Recent Deliveries */
+            recent_deliveries: components["schemas"]["DeliveryRow"][];
+            /** Rider Code */
+            rider_code: string;
+            /** Status History */
+            status_history: components["schemas"]["StatusChangeOut"][];
+            /** Total Deliveries */
+            total_deliveries: number;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            vehicle: components["schemas"]["Vehicle"];
+            verification: components["schemas"]["VerificationOut"];
+            verification_status: components["schemas"]["VerificationStatus"];
+        };
+        /** RiderDirectoryPage */
+        RiderDirectoryPage: {
+            /** Items */
+            items: components["schemas"]["RiderRow"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
         };
         /**
          * RiderOffer
@@ -2773,6 +3033,49 @@ export interface components {
             user_id: string;
             vehicle: components["schemas"]["Vehicle"];
         };
+        /** RiderRow */
+        RiderRow: {
+            account_status: components["schemas"]["RiderAccountStatus"];
+            availability: components["schemas"]["Availability"];
+            /** Avatar Url */
+            avatar_url: string | null;
+            /** Cancelled Deliveries */
+            cancelled_deliveries: number;
+            /** Completed Deliveries */
+            completed_deliveries: number;
+            /** Email */
+            email: string;
+            /** Is Demo Fleet */
+            is_demo_fleet: boolean;
+            /**
+             * Joined At
+             * Format: date-time
+             */
+            joined_at: string;
+            /** Last Seen At */
+            last_seen_at: string | null;
+            /** Name */
+            name: string;
+            /** On Delivery */
+            on_delivery: boolean;
+            /** Phone */
+            phone: string | null;
+            /** Rating Avg */
+            rating_avg: string | null;
+            /** Rating Count */
+            rating_count: number;
+            /** Rider Code */
+            rider_code: string;
+            /** Total Deliveries */
+            total_deliveries: number;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            vehicle: components["schemas"]["Vehicle"];
+            verification_status: components["schemas"]["VerificationStatus"];
+        };
         /** RiderStatusIn */
         RiderStatusIn: {
             location?: components["schemas"]["GeoPoint"] | null;
@@ -2818,6 +3121,28 @@ export interface components {
             /** Sequence */
             sequence: number;
             status: components["schemas"]["OrderStatus"];
+        };
+        /**
+         * RiderSummary
+         * @description The statistics cards. Each rider is counted once, by availability.
+         */
+        RiderSummary: {
+            /** Available */
+            available: number;
+            /** Awaiting Verification */
+            awaiting_verification: number;
+            /** Deactivated */
+            deactivated: number;
+            /** Offline */
+            offline: number;
+            /** On Delivery */
+            on_delivery: number;
+            /** Pending */
+            pending: number;
+            /** Suspended */
+            suspended: number;
+            /** Total */
+            total: number;
         };
         /**
          * Role
@@ -2923,6 +3248,31 @@ export interface components {
          * @enum {string}
          */
         SortBy: "distance" | "rating" | "eta";
+        /**
+         * StatusAction
+         * @enum {string}
+         */
+        StatusAction: "ACTIVATE" | "SUSPEND" | "REACTIVATE" | "DEACTIVATE";
+        /** StatusChangeIn */
+        StatusChangeIn: {
+            action: components["schemas"]["StatusAction"];
+            /** Reason */
+            reason: string;
+        };
+        /** StatusChangeOut */
+        StatusChangeOut: {
+            /** Changed By */
+            changed_by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            from_status: components["schemas"]["RiderAccountStatus"] | null;
+            /** Reason */
+            reason: string;
+            to_status: components["schemas"]["RiderAccountStatus"];
+        };
         /** StatusEventOut */
         StatusEventOut: {
             /** Actor */
@@ -3023,6 +3373,35 @@ export interface components {
          * @enum {string}
          */
         Vehicle: "BICYCLE" | "BIKE";
+        /** VerificationDecisionIn */
+        VerificationDecisionIn: {
+            /** Approve */
+            approve: boolean;
+            /** Reason */
+            reason?: string | null;
+        };
+        /** VerificationOut */
+        VerificationOut: {
+            /** Document Last4 */
+            document_last4: string | null;
+            document_type: components["schemas"]["DocumentType"] | null;
+            /** Rejection Reason */
+            rejection_reason: string | null;
+            /** Reviewed At */
+            reviewed_at: string | null;
+            /** Reviewed By */
+            reviewed_by: string | null;
+            status: components["schemas"]["VerificationStatus"];
+            /** Submitted At */
+            submitted_at: string | null;
+            /** Vehicle Number */
+            vehicle_number: string | null;
+        };
+        /**
+         * VerificationStatus
+         * @enum {string}
+         */
+        VerificationStatus: "NOT_SUBMITTED" | "PENDING" | "VERIFIED" | "REJECTED";
     };
     responses: never;
     parameters: never;
@@ -3267,6 +3646,99 @@ export interface operations {
             };
         };
     };
+    list_riders_api_v1_admin_riders_get: {
+        parameters: {
+            query?: {
+                /** @description Name, email, phone or rider ID (QSR-1001) */
+                q?: string | null;
+                availability?: components["schemas"]["Availability"][] | null;
+                verification?: components["schemas"]["VerificationStatus"] | null;
+                /** @description true: only the simulated fleet; false: exclude it */
+                demo_fleet?: boolean | null;
+                sort?: components["schemas"]["DirectorySort"];
+                descending?: boolean;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderDirectoryPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    onboard_rider_api_v1_admin_riders_onboard_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OnboardIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rider_summary_api_v1_admin_riders_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderSummary"];
+                };
+            };
+        };
+    };
     rider_profile_api_v1_admin_riders__rider_id__patch: {
         parameters: {
             query?: never;
@@ -3289,6 +3761,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RiderProfileOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rider_profile_api_v1_admin_riders__user_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_rider_status_api_v1_admin_riders__user_id__status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StatusChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    review_verification_api_v1_admin_riders__user_id__verification_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerificationDecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderDetail"];
                 };
             };
             /** @description Validation Error */
