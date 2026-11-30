@@ -2394,3 +2394,17 @@ fieldset.row {
   color: var(--maroon);
   font-weight: 700;
 }
+
+/* ---------- Rider: orders near you ---------- */
+.trip-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+}
+
+.trip-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}

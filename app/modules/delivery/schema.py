@@ -27,6 +27,8 @@ class DeliverySlotOut(BaseModel):
 
 class RiderStatusIn(BaseModel):
     online: bool
+    # Where the rider is. Needed to go online (once; it's kept for next time):
+    # offers and the "orders near you" board are worked out from it.
     location: GeoPoint | None = None
 
 
@@ -54,12 +56,50 @@ class RiderDay(BaseModel):
     online: bool
     vehicle: Vehicle
     max_orders: int
+    # The rider's last known position (null until they've chosen one) and how
+    # far from it the board looks for restaurants.
+    location: GeoPoint | None
+    pickup_radius_km: Decimal
     offer: RiderOffer | None
     # The accepted batch, in drop order (empty when free).
     active: list[RiderStop]
     delivered_today: list[RiderOrder]
     deliveries_today: int
     earnings_today: Decimal
+
+
+class NearbyBatch(BaseModel):
+    """A batch waiting for a rider, as the board shows it. Already batched:
+    its orders, stop order and deadline are fixed. No customer addresses."""
+
+    batch_id: uuid.UUID
+    order_count: int
+    item_count: int
+    total_distance_km: Decimal  # restaurant to the customers, the sum of each order's distance
+    rider_pay: Decimal
+    deliver_by: datetime
+    # False: more orders than this rider's bag takes (shown, but they can't take it).
+    fits_your_bag: bool
+    # It's also been offered to this rider: the offer card and the board point at the same trip.
+    offered_to_you: bool
+
+
+class NearbyRestaurant(BaseModel):
+    restaurant_id: uuid.UUID
+    name: str
+    address: str
+    latitude: Decimal | None
+    longitude: Decimal | None
+    distance_km: Decimal  # from the rider, estimated by road
+    batches: list[NearbyBatch]
+
+
+class NearbyBoard(BaseModel):
+    online: bool
+    location: GeoPoint | None  # null: the rider hasn't said where they are yet
+    radius_km: Decimal
+    # Nearest restaurant first; within one, the most urgent trip first.
+    restaurants: list[NearbyRestaurant]
 
 
 class RejectIn(BaseModel):
@@ -82,6 +122,7 @@ class DispatchConfigOut(BaseModel):
     rider_stale_minutes: int
     assumed_rider_distance_km: Decimal
     offer_timeout_seconds: int
+    rider_pickup_radius_km: Decimal
     max_batch_orders: int
     batch_radius_km: Decimal
     max_extra_minutes: int
@@ -104,6 +145,7 @@ class DispatchConfigIn(BaseModel):
     rider_stale_minutes: int | None = Field(default=None, ge=1, le=240)
     assumed_rider_distance_km: Decimal | None = Field(default=None, ge=0, le=20)
     offer_timeout_seconds: int | None = Field(default=None, ge=10, le=600)
+    rider_pickup_radius_km: Decimal | None = Field(default=None, gt=0, le=30)
     max_batch_orders: int | None = Field(default=None, ge=1, le=4)
     batch_radius_km: Decimal | None = Field(default=None, ge=0, le=20)
     max_extra_minutes: int | None = Field(default=None, ge=0, le=60)

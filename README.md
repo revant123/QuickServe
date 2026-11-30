@@ -3736,11 +3736,11 @@ A **simulated rider fleet**, switched on by `DEMO_FLEET=true` in `render.yaml`. 
 
 Without riders, every delivery window would be **Not available**, because the rider check comes first. The fleet keeps the site orderable with nobody holding the rider app. Every worker pass (15 s), `app/modules/delivery/demo_fleet.py`:
 1. marks the fleet online, as a heartbeat;
-2. accepts offers that have waited 10 seconds;
+2. accepts offers that have waited 35 seconds (long enough for a real rider nearby to take the trip from the "Orders near you" board first);
 3. picks up READY orders 2 minutes after accepting;
 4. delivers once the ride would have taken (distance at 20 km/h, at least 2 minutes), with the customer's code.
 
-It goes through the same code as a real rider: the dispatcher offers to it, `dispatcher.accept()`, `change_status()`, the delivery code check. Only the person is simulated. The real demo rider, `rider@quickserve.dev`, isn't part of the fleet and still works through the rider app. The restaurant still has to accept and cook each order (as `owner@quickserve.dev`); otherwise it's auto-rejected after 4 minutes, as on a real platform.
+It goes through the same code as a real rider: the dispatcher offers to it, `dispatcher.accept()`, `change_status()`, the delivery code check. Only the person is simulated. The real demo rider, `rider@quickserve.dev`, isn't part of the fleet and still works through the rider app. Real riders come first: a person within range of the restaurant gets the offer before any fleet rider, and can take any nearby trip from **Orders near you** (see that section under *Intelligent Delivery Slot Management*). The restaurant still has to accept and cook each order (as `owner@quickserve.dev`); otherwise it's auto-rejected after 4 minutes, as on a real platform.
 
 ### Q: What does the free plan cost me in behaviour?
 
@@ -4192,8 +4192,10 @@ Phase 14's partial unique index "one active order per rider" no longer fits, sin
 | GET | `/restaurants/{id}/delivery-slots?lat=&lng=` | logged in | Windows for this address, each `available` true or false; the first is ASAP |
 | POST | `/orders`, `/orders/quote` | customer | New field `delivery_slot_start` (null = ASAP). The quote adds `slot_available`; the order is refused with the generic `409` |
 | GET | `/rider/me` | rider | Online?, the offer to answer, the batch in hand (stops in order), today's earnings |
-| PUT | `/rider/status` | rider | Go online (with location) or offline (`409` while holding a delivery; an open offer lapses) |
-| POST | `/rider/location` | rider | Heartbeat every ~30 s while online |
+| PUT | `/rider/status` | rider | Go online (with location; `409` if the rider has never said where they are) or offline (`409` while holding a delivery; an open offer lapses) |
+| POST | `/rider/location` | rider | Heartbeat every ~30 s while online, and how the rider moves their chosen spot |
+| GET | `/rider/nearby` | rider | **Orders near you:** finished batches at restaurants within the pickup radius, grouped by restaurant (section 15) |
+| POST | `/rider/batches/{id}/take` | rider | Take a batch from the board, first come first served (`409` if taken, out of range, or too big for the bag) |
 | POST | `/rider/offers/{id}/accept`, `/reject` | rider | Answer an offer (`409` if it expired) |
 | POST | `/rider/batch/give-back` | rider | Hand back an accepted batch before pickup |
 | GET / PATCH | `/admin/dispatch-config` | admin | Every dial (section 13) |
@@ -4256,6 +4258,7 @@ QuickServe has no admin screens, so the settings are a database row with API end
 | `rider_speed_kmph`, `handover_minutes` | 20, 3 | Travel estimate |
 | `rider_stale_minutes`, `assumed_rider_distance_km` | 20, 2 | Heartbeat timeout; where an unlocated rider is assumed to be |
 | `offer_timeout_seconds` | 45 | How long a rider has to accept |
+| `rider_pickup_radius_km` | 5 | How far (by road) from the rider's chosen spot the "Orders near you" board looks |
 | `max_batch_orders`, `batch_radius_km` | 2, 1.5 | Batch size; max distance between doors |
 | `max_extra_minutes`, `max_route_minutes` | 8, 45 | Extra-time tolerance; longest route |
 | `batching_window_seconds` | 75 | Longest a READY order waits for a partner |
@@ -4310,6 +4313,110 @@ Lowering a limit below what's already booked keeps those bookings (the window ju
 4. Order for a later window and pay. As `owner@quickserve.dev`, accept, start preparing, mark ready. Within 75 seconds (or at once with `POST /admin/jobs/dispatch`) the rider gets an offer with a countdown. Accept, pick up, deliver with the customer's code.
 
 **Verified end to end:** I ran the API, the worker, PostgreSQL, Redis and the Vite app, and Playwright drove two real browsers (a customer on a laptop, a rider on a phone with GPS) through those four steps. The order went from checkout to **DELIVERED**, its batch and assignment to **COMPLETED**. The screenshots in this section come from that run.
+
+#### 15. Orders near you: the rider says where they are, then picks a trip
+
+**What changed.** Before, a rider could only wait for the dispatcher to *push* one offer at them. Now the rider app works in two steps:
+
+1. **Where are you right now?** Going online needs a location: the phone's GPS, or one of the demo areas. The server keeps it, so next time **Go online at Sector 22** is one tap. **Change** moves it later.
+2. **Orders near you.** A live list (it refreshes every 5 seconds) of trips waiting at restaurants within 5 km by road of that spot, grouped by restaurant, nearest first. Each trip shows the number of orders, items, the ride to the customers, the deadline and the pay. **Take this trip** makes it yours.
+
+![Step 1: where are you right now?](docs/screenshots/rider-where-are-you.png) ![Step 2: orders near you, grouped by restaurant](docs/screenshots/rider-orders-near-you.png)
+
+Push offers still happen alongside: if the dispatcher picks you, the offer card appears above the list, and the list marks that trip **Offered to you**.
+
+##### Q: Why must the rider choose a location before seeing anything?
+
+Because "near you" means nothing without it. Both the board's radius and the dispatcher's "nearest rider first" are measured from it. Real platforms ask the same question first. A DoorDash Dasher taps **Dash Now** and chooses a zone to work in [178], and scheduling a dash also starts with choosing a starting point [179]. Instacart decides which batches a shopper sees partly by how close they are to the store [180].
+
+The server enforces it, not only the app. `PUT /rider/status {"online": true}` with no location returns `409 Choose where you are before going online`, unless the rider has given one before.
+
+##### Q: What exactly is on the board? Aren't the orders batched after a rider accepts?
+
+No. Batching happens **before** anything reaches the board, which is what you asked for. A trip appears only once the dispatcher has **finalized** a batch (section 4):
+- its orders are chosen by greedy insertion;
+- their stop order and planned arrival times are fixed;
+- the batching window has closed (it's full, it waited 75 s, or waiting longer would break a promise).
+
+An order the kitchen hasn't marked READY, or a READY order still waiting for a partner, isn't shown. Taking a trip never changes what's in it. The test `test_the_board_shows_only_finished_batches_grouped_by_restaurant` checks both halves.
+
+As with offers, the board shows the restaurant, pay, items and distance but **no customer addresses** until the rider has the trip.
+
+##### Q: Two riders tap "Take" on the same trip at the same moment. Who gets it?
+
+The first one to commit. `nearby.take()` runs in one transaction:
+1. It expires anyone else's open **offer** for that batch. If the rider has an offer for a *different* batch, that one lapses too, since a rider holds one live assignment.
+2. It locks the **batch** row (`SELECT … FOR UPDATE`) [159] and checks it's still `PENDING`.
+3. It records the rider's `ACCEPTED` assignment.
+4. It hands every order over through the same `_hand_over()` that `accept()` uses.
+
+The second rider's transaction waits on the batch lock. When it gets the lock, it re-reads the row with `populate_existing` and finds `ASSIGNED`, so it gets `409 Another rider has just taken this one`. PostgreSQL's Read Committed mode re-checks a waiting UPDATE's WHERE clause against the newly committed row [1], which is why the step 1 UPDATE is safe too.
+
+The partial UNIQUE indexes (one live assignment per batch, one per rider) remain the backstop if that logic were ever bypassed. `test_two_riders_tapping_take_at_once_one_wins` runs five riders in parallel threads: exactly one wins.
+
+##### Q: What if the trip was already offered to another rider?
+
+The board still shows it, and taking it **withdraws that offer**. The offer is marked `EXPIRED` with the reason *Taken by a rider nearby*. If that rider then taps Accept, they get `409 Another rider nearby took this delivery first`, not a confusing "expired".
+
+Lock order matters here. `accept()` updates the offer row and then locks the batch. `take()` does the same (offer rows first, then the batch). Two transactions that take the same locks in the same order can't deadlock.
+
+##### Q: A list where anyone can grab a trip, or one rider at a time: which is better?
+
+Each has a cost, and the platforms have tried both.
+
+| | Push: one offer at a time | Pull: a list anyone nearby can take |
+|---|---|---|
+| Who decides | The platform: nearest free rider, deadlines first | The rider: they choose by pay, distance, restaurant |
+| Speed | One rider's 45 s, then the next | Whoever is quickest |
+| Fairness risk | Low: everyone gets a turn | The fastest thumbs win; others see trips vanish |
+
+Instacart ran a real-time list of available batches that "update in real time" as other shoppers accept them [181]. It later tested **offering batches directly** instead, giving a shopper time to review "without other shoppers being able to accept the batch" [182]. That is exactly the race above. Dispatch software often makes this a setting: pull, where couriers pick, or push, either one by one to the nearest or to everyone in a radius at once [183].
+
+QuickServe keeps **both**:
+- Push offers keep deliveries moving when nobody is looking at the list.
+- The board gives a rider who is there the choice you asked for.
+
+##### Q: Why didn't my test order show up for `rider@quickserve.dev`?
+
+From the live logs (Render, 30 November, UTC):
+
+| Time | What happened |
+|---|---|
+| 07:27:38 | You placed the order |
+| 07:27:47 | You paid |
+| 07:30:11–07:30:18 | The restaurant accepted it, started preparing, and marked it READY |
+| 07:31:43 | The dispatcher made a batch and offered it to the **nearest** free rider: a demo-fleet rider parked about 500 m from the restaurant |
+| 07:31:59 | The fleet rider accepted, 16 seconds later |
+| 07:34 | Picked up |
+| 07:36 | Delivered |
+
+`rider@quickserve.dev` was never the nearest, and push offers went to one rider at a time, so it never saw the order. Three changes fix that:
+- **The board.** Any rider within range sees the trip, even while it's offered to someone else.
+- **People before the simulated fleet.** A real rider who is within their pickup radius of the restaurant now gets the push offer before any fleet rider, even a nearer one. A person outside the radius doesn't jump the queue. `test_a_person_in_range_is_offered_the_batch_before_a_nearer_fleet_rider` checks both.
+- **The fleet waits longer.** It now accepts after 35 seconds instead of 10. That gives you time to take the trip from the board while the fleet's offer is still open, and it stays under the 45-second offer timeout.
+
+##### Q: The logs also showed "suspected N+1 queries" on `/rider/me`. What was that?
+
+It was the tracer from Phase 16 doing its job. `GET /rider/me` ran **35 queries**, 26 of them the same `SELECT … FROM restaurants`, once per delivery in the demo rider's history.
+
+Why didn't SQLAlchemy's identity map stop the repeats? All 26 orders come from a few restaurants. The answer is that the session holds loaded objects only **weakly**: once nothing else refers to one, Python can garbage-collect it and it drops out of the session [184]. `rider_order()` copied the restaurant's fields into the response and let the object go. The next `db.get(Restaurant, …)` for the same restaurant went back to the database.
+
+The fix loads what the loop needs up front:
+- one query for all the restaurants, kept in a dictionary that holds them;
+- one `selectinload` query for all the order items.
+
+`rider_order()` now takes the restaurant as an argument. `test_my_day_runs_the_same_number_of_queries_however_many_deliveries` counts real SQL statements with one delivery and with four: the number is the same.
+
+##### Q: How do I try it?
+
+On the live site, once this is deployed:
+1. Log in as `rider@quickserve.dev`. If you're online, tap **Go offline**.
+2. Choose **Sector 22, Chandigarh**.
+3. In another browser, order as the customer from a restaurant within 5 km of there (Marwar Rasoi, Sindhi Sweets, Seven Sisters Kitchen and Dosa Junction all are). Pay.
+4. As `owner@quickserve.dev`, accept the order, start preparing, and mark it ready.
+5. Within about 15 seconds (the worker's pass), the trip appears under **Orders near you** on the rider's screen, and usually as an offer card too. Tap **Take this trip**, then pick up and deliver with the customer's code.
+
+Locally, the same steps work after `python -m scripts.seed`, using the public local passwords.
 
 #### What's not built (limitations)
 
@@ -4984,3 +5091,10 @@ Business and tax figures change often; the dates show when each was reported.
 175. Render, *How much does cloud application hosting cost for small businesses* (background workers start at Starter, no free tier; free Key Value is 25 MB with no persistence). https://render.com/articles/how-much-does-cloud-application-hosting-cost-for-small-businesses
 176. Render documentation, *Your first deploy* (instance types: Free is 512 MB RAM / 0.1 CPU). https://render.com/docs/llms-full.txt
 177. Render documentation, *Blueprint YAML reference* (`dockerCommand`, `autoDeployTrigger: checksPass`, `generateValue`, `sync: false`; `preDeployCommand` is for paid services). https://render.com/docs/blueprint-spec
+178. DoorDash, *What to expect when starting to dash* (tap "Dash Now" and choose your zone). https://dasher.doordash.com/en-us/blog/what-to-expect-when-starting-to-dash
+179. DoorDash Help, *How to schedule and/or edit a Dash* (choose a starting point and available times). https://help.doordash.com/en-us/dashers/article/how-to-schedule-a-dash
+180. Instacart, *How accessing batches works at Instacart* (batches are made available based on the shopper's proximity to the store). https://company.instacart.ca/shoppers/access-batches
+181. Instacart, *Introducing On-Demand: a new, more flexible way to shop* (available batches update in real time as orders are placed or other shoppers accept). https://www.instacart.com/company/shopper-community/introducing-on-demand-a-new-more-flexible-way-to-shop/
+182. Instacart, *Maximizing Your Access to Batches* (testing batches offered directly instead of a list view, with time to review before others can accept). https://company.instacart.com/shopper-community/maximizing-your-access-to-batches
+183. DelivApp, *How DelivApp Auto-Dispatch Works* (auto pull vs auto push; offer one by one to the nearest, or notify everyone within a radius). https://delivapp.freshdesk.com/en/support/solutions/articles/66000532326-how-delivapp-auto-dispatch-works-and-what-controls-it-
+184. SQLAlchemy documentation, *State Management: Session Referencing Behavior* (objects in the session are weakly referenced and can be garbage collected). https://docs.sqlalchemy.org/en/20/orm/session_state_management.html
