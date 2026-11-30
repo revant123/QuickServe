@@ -383,7 +383,7 @@ def _slug(name: str) -> str:
 
 
 def add_demo_fleet(db, password: str) -> int:
-    """FLEET_PER_RESTAURANT riders for every restaurant, waiting within ~400 m
+    """FLEET_PER_RESTAURANT riders for every restaurant, waiting within about 500 m
     of it. Random but repeatable (seeded by the email), and safe to run twice:
     existing fleet riders are left alone. Returns how many were added."""
     added = 0
