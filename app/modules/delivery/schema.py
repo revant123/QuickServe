@@ -84,6 +84,18 @@ class NearbyBatch(BaseModel):
     offered_to_you: bool
 
 
+class NearbyWaiting(BaseModel):
+    """READY orders at a restaurant that the dispatcher hasn't grouped into a
+    trip yet (they're waiting, up to the batching window, for a partner).
+    Taking them batches them on the spot, then hands the trip over."""
+
+    order_count: int
+    item_count: int
+    total_distance_km: Decimal
+    rider_pay: Decimal  # if every one of them fits one trip
+    ready_since: datetime  # when the first was packed
+
+
 class NearbyRestaurant(BaseModel):
     restaurant_id: uuid.UUID
     name: str
@@ -91,7 +103,8 @@ class NearbyRestaurant(BaseModel):
     latitude: Decimal | None
     longitude: Decimal | None
     distance_km: Decimal  # from the rider, estimated by road
-    batches: list[NearbyBatch]
+    batches: list[NearbyBatch]  # finished trips
+    waiting: NearbyWaiting | None  # packed orders not grouped yet (null: none)
 
 
 class NearbyBoard(BaseModel):
@@ -100,6 +113,11 @@ class NearbyBoard(BaseModel):
     radius_km: Decimal
     # Nearest restaurant first; within one, the most urgent trip first.
     restaurants: list[NearbyRestaurant]
+    # Packed orders that are OUTSIDE the radius: how many, and the nearest one's
+    # distance. So an empty board can say "3 ready orders 7.2 km away" instead
+    # of looking broken.
+    outside_range: int
+    nearest_outside_km: Decimal | None
 
 
 class RejectIn(BaseModel):

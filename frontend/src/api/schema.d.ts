@@ -1167,6 +1167,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rider/restaurants/{restaurant_id}/take-ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take Ready
+         * @description Riders. Take a restaurant's packed orders that aren't grouped into a trip
+         *     yet: they're batched now (sized to your bag), then the trip is yours. 409 if
+         *     another rider got there first, it's outside your range, or you're busy.
+         */
+        post: operations["take_ready_api_v1_rider_restaurants__restaurant_id__take_ready_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rider/status": {
         parameters: {
             query?: never;
@@ -2051,8 +2073,12 @@ export interface components {
         /** NearbyBoard */
         NearbyBoard: {
             location: components["schemas"]["GeoPoint"] | null;
+            /** Nearest Outside Km */
+            nearest_outside_km: string | null;
             /** Online */
             online: boolean;
+            /** Outside Range */
+            outside_range: number;
             /** Radius Km */
             radius_km: string;
             /** Restaurants */
@@ -2084,6 +2110,28 @@ export interface components {
              * Format: uuid
              */
             restaurant_id: string;
+            waiting: components["schemas"]["NearbyWaiting"] | null;
+        };
+        /**
+         * NearbyWaiting
+         * @description READY orders at a restaurant that the dispatcher hasn't grouped into a
+         *     trip yet (they're waiting, up to the batching window, for a partner).
+         *     Taking them batches them on the spot, then hands the trip over.
+         */
+        NearbyWaiting: {
+            /** Item Count */
+            item_count: number;
+            /** Order Count */
+            order_count: number;
+            /**
+             * Ready Since
+             * Format: date-time
+             */
+            ready_since: string;
+            /** Rider Pay */
+            rider_pay: string;
+            /** Total Distance Km */
+            total_distance_km: string;
         };
         /** NotificationOut */
         NotificationOut: {
@@ -4966,6 +5014,37 @@ export interface operations {
                 "application/json": components["schemas"]["RejectIn"] | null;
             };
         };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderDay"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    take_ready_api_v1_rider_restaurants__restaurant_id__take_ready_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             200: {
