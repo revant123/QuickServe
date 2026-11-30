@@ -8,7 +8,12 @@ Batches are FINAL before any rider sees them. The order of work in one pass:
      batching window (60-90 s), or when waiting any longer would break a
      delivery promise. Otherwise its orders wait for a partner, never longer.
   3. offer each waiting batch, most urgent first, to the nearest free online
-     rider whose bag fits it and who hasn't already turned it down
+     rider whose bag fits it and who hasn't already turned it down. A person
+     within their pickup radius comes before the simulated demo fleet.
+
+A batch can also be TAKEN from the rider's "orders near you" board
+(nearby.py). That path and accept() share _hand_over(), so a batch is handed
+to a rider in exactly one way, however they got it.
 
 The pass runs in the worker every few seconds, and right after an order
 becomes READY or a rider rejects / comes online.
@@ -39,8 +44,9 @@ from app.core.logging import log_event
 from app.core.tracing import tracer
 from app.database.session import transaction
 from app.modules.delivery.availability import invalidate
-from app.modules.delivery.config import assumed_minutes, get_config, rules
+from app.modules.delivery.config import assumed_minutes, get_config, road_km, rules
 from app.modules.delivery.config import travel as make_travel
+from app.modules.delivery.fleet_ids import fleet_users
 from app.modules.delivery.model import (
     AssignmentStatus,
     BatchStatus,
@@ -60,6 +66,8 @@ from app.modules.users.model import Role, User
 log = logging.getLogger("quickserve.dispatch")
 
 DISPATCH_LOCK = 18_002
+# The reason on an offer that lapsed because a nearby rider took the batch from the board.
+TAKEN = "Taken by a rider nearby"
 
 
 @dataclass
@@ -199,6 +207,8 @@ def _make_offers(db: Session, now: datetime, cfg, travel) -> int:
         return 0
     riders = free_riders(db, now, cfg)
     assumed = assumed_minutes(cfg)
+    radius = float(cfg.rider_pickup_radius_km)
+    fleet = set(db.execute(fleet_users()).scalars())
     made = 0
     for batch in pending:
         if not riders:
@@ -221,11 +231,19 @@ def _make_offers(db: Session, now: datetime, cfg, travel) -> int:
         candidates = [p for p in riders if p.max_orders >= size and p.user_id not in said_no]
         if not candidates:
             continue
+
+        def person_in_range(p, pickup=pickup) -> bool:
+            if p.user_id in fleet or p.latitude is None:
+                return False
+            return road_km(point(p.latitude, p.longitude), pickup) <= radius
+
         chosen = min(
             candidates,
             key=lambda p, pickup=pickup: (
                 p.user_id in seen,
-                # nearest first; an unknown location counts as the assumed distance
+                # a real person who said they're near this restaurant, before the demo fleet
+                not person_in_range(p),
+                # then nearest first; an unknown location counts as the assumed distance
                 assumed if p.latitude is None else travel(point(p.latitude, p.longitude), pickup),
             ),
         )
@@ -303,6 +321,33 @@ def _offer_for(db: Session, assignment_id: uuid.UUID, rider: User) -> RiderAssig
     return a
 
 
+def _hand_over(db: Session, batch: DeliveryBatch, rider: User, now: datetime, settings: Settings) -> list[Order]:
+    """The batch is the rider's: every order in it gets the rider and their pay.
+    Inside the caller's transaction, with the rider's assignment already ACCEPTED."""
+    batch.status = BatchStatus.ASSIGNED
+    orders = (
+        db.execute(
+            select(Order)
+            .join(DeliveryBatchOrder, DeliveryBatchOrder.order_id == Order.id)
+            .where(DeliveryBatchOrder.batch_id == batch.id, DeliveryBatchOrder.released_at.is_(None))
+            .order_by(Order.id)
+            .with_for_update(of=Order)
+            .execution_options(populate_existing=True)
+        )
+        .scalars()
+        .all()
+    )
+    for order in orders:
+        if order.rider_id is not None:
+            raise Conflict("This delivery has been given to someone else")
+        order.rider_id = rider.id
+        order.rider_assigned_at = now
+        order.rider_pay = rider_pay_for(order.distance_km, settings)
+        publish_assigned(db, order, rider)
+    invalidate(db)
+    return orders
+
+
 def accept(db: Session, assignment_id: uuid.UUID, rider: User, settings: Settings | None = None) -> RiderAssignment:
     settings = settings or get_settings()
     with transaction(db):
@@ -322,29 +367,11 @@ def accept(db: Session, assignment_id: uuid.UUID, rider: User, settings: Setting
             a = _offer_for(db, assignment_id, rider)
             if a.status is AssignmentStatus.ACCEPTED:
                 raise Conflict("You've already accepted this delivery")
+            if a.reason == TAKEN:
+                raise Conflict("Another rider nearby took this delivery first")
             raise Conflict("This offer has expired")
         batch = db.execute(select(DeliveryBatch).where(DeliveryBatch.id == won).with_for_update()).scalar_one()
-        batch.status = BatchStatus.ASSIGNED
-        orders = (
-            db.execute(
-                select(Order)
-                .join(DeliveryBatchOrder, DeliveryBatchOrder.order_id == Order.id)
-                .where(DeliveryBatchOrder.batch_id == batch.id, DeliveryBatchOrder.released_at.is_(None))
-                .order_by(Order.id)
-                .with_for_update(of=Order)
-                .execution_options(populate_existing=True)
-            )
-            .scalars()
-            .all()
-        )
-        for order in orders:
-            if order.rider_id is not None:
-                raise Conflict("This delivery has been given to someone else")
-            order.rider_id = rider.id
-            order.rider_assigned_at = now
-            order.rider_pay = rider_pay_for(order.distance_km, settings)
-            publish_assigned(db, order, rider)
-        invalidate(db)
+        orders = _hand_over(db, batch, rider, now, settings)
         assignment = db.get(RiderAssignment, assignment_id)
     log_event(log, logging.INFO, "batch accepted", batch_id=batch.id, orders=len(orders))
     return assignment

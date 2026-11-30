@@ -4,12 +4,13 @@ from decimal import Decimal
 
 from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import Conflict
 from app.database.session import transaction
 from app.modules.delivery.availability import invalidate
+from app.modules.delivery.config import get_config
 from app.modules.delivery.dispatcher import kick
 from app.modules.delivery.model import (
     AssignmentStatus,
@@ -38,6 +39,9 @@ def set_status(db: Session, rider: User, body: RiderStatusIn) -> RiderProfile:
     with transaction(db):
         profile = profile_for(db, rider, lock=True)
         now = menu_repo.db_now(db)
+        if body.online and body.location is None and profile.latitude is None:
+            # Offers and the nearby board are worked out from where the rider is.
+            raise Conflict("Choose where you are before going online")
         if not body.online:
             accepted = db.execute(
                 select(RiderAssignment.id).where(
@@ -146,17 +150,32 @@ def my_day(db: Session, rider: User, settings: Settings | None = None) -> RiderD
                     Order.created_at < end,
                 )
                 .order_by(Order.created_at.desc())
+                .options(selectinload(Order.items))
             )
             .scalars()
             .all()
         )
+        # Load what rider_order() reads up front: one query for the restaurants and
+        # one for the items, instead of two per delivery (an N+1 the tracer flagged
+        # on the live site: 35 queries for a rider with 26 deliveries).
+        restaurants = {
+            r.id: r
+            for r in db.execute(select(Restaurant).where(Restaurant.id.in_({o.restaurant_id for o in delivered})))
+            .scalars()
+            .all()
+        }
+        cfg = get_config(db)
         return RiderDay(
             online=profile.is_online,
             vehicle=profile.vehicle,
             max_orders=profile.max_orders,
+            location=None
+            if profile.latitude is None
+            else GeoPoint(lat=float(profile.latitude), lng=float(profile.longitude)),
+            pickup_radius_km=cfg.rider_pickup_radius_km,
             offer=_offer(db, rider, settings),
             active=_active(db, rider),
-            delivered_today=[rider_order(db, o) for o in delivered],
+            delivered_today=[rider_order(db, o, restaurants[o.restaurant_id]) for o in delivered],
             deliveries_today=len(delivered),
             earnings_today=sum((o.rider_pay or Decimal("0") for o in delivered), Decimal("0")),
         )

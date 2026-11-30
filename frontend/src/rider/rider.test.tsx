@@ -28,6 +28,8 @@ const day = (over: object = {}) => ({
   online: true,
   vehicle: 'BIKE',
   max_orders: 2,
+  location: { lat: 30.7333, lng: 76.7794 },
+  pickup_radius_km: '5.00',
   offer: null,
   active: [],
   delivered_today: [],
@@ -47,6 +49,39 @@ const OFFER = {
   deliver_by: new Date(Date.now() + 25 * 60_000).toISOString(),
 }
 
+const trip = (over: object) => ({
+  batch_id: 'b1',
+  order_count: 1,
+  item_count: 2,
+  total_distance_km: '2.0',
+  rider_pay: '32.00',
+  deliver_by: new Date(Date.now() + 30 * 60_000).toISOString(),
+  fits_your_bag: true,
+  offered_to_you: false,
+  ...over,
+})
+const RESTAURANTS = [
+  {
+    restaurant_id: 'r1',
+    name: 'Marwar Rasoi',
+    address: 'Sector 21',
+    latitude: '30.727',
+    longitude: '76.793',
+    distance_km: '1.2',
+    batches: [trip({}), trip({ batch_id: 'b2', offered_to_you: true })],
+  },
+  {
+    restaurant_id: 'r2',
+    name: 'Pal Dhaba',
+    address: 'Sector 28',
+    latitude: '30.721',
+    longitude: '76.805',
+    distance_km: '3.4',
+    batches: [trip({ batch_id: 'b3', order_count: 2, item_count: 3, fits_your_bag: false })],
+  },
+]
+const BOARD = (restaurants: object[] = []) => ({ online: true, location: { lat: 30.7333, lng: 76.7794 }, radius_km: '5.00', restaurants })
+
 beforeEach(() => {
   localStorage.clear()
   sessionStorage.clear()
@@ -54,11 +89,12 @@ beforeEach(() => {
 })
 
 describe('Rider', () => {
-  it('goes online from the offline screen', async () => {
+  it('asks where the rider is first, and going online sends that spot', async () => {
     let online = false
     const api = fakeApi((url, request) => {
       if (url.pathname === '/api/v1/users/me') return { body: RIDER }
-      if (url.pathname === '/api/v1/rider/me') return { body: day({ online }) }
+      if (url.pathname === '/api/v1/rider/me') return { body: day({ online, location: online ? { lat: 30.723, lng: 76.7595 } : null }) }
+      if (url.pathname === '/api/v1/rider/nearby') return { body: BOARD() }
       if (url.pathname === '/api/v1/rider/status' && request.method === 'PUT') {
         online = true
         return { body: { user_id: 'd1', is_online: true, vehicle: 'BIKE', max_orders: 2, last_seen_at: null } }
@@ -66,16 +102,72 @@ describe('Rider', () => {
       return undefined
     })
     renderAt('/rider', [{ path: '/rider', element: <RiderHome /> }])
-    await userEvent.click(await screen.findByRole('button', { name: 'Go online' }))
-    expect(await screen.findByText("You're online")).toBeInTheDocument()
-    // No GPS in the test browser: the server is told "online, location unknown".
-    expect(api.calls.find((c) => c.method === 'PUT')?.body).toEqual({ online: true, location: null })
+    expect(await screen.findByRole('heading', { name: 'Where are you right now?' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^Go online at/ })).not.toBeInTheDocument() // nothing chosen yet
+    await userEvent.click(screen.getByRole('button', { name: 'Sector 35, Chandigarh' }))
+    expect(api.calls.find((c) => c.method === 'PUT')?.body).toEqual({ online: true, location: { lat: 30.723, lng: 76.7595 } })
+    expect(await screen.findByRole('heading', { name: 'Sector 35, Chandigarh' })).toBeInTheDocument()
+    expect(screen.getByText('Showing packed orders at restaurants within 5 km of here.')).toBeInTheDocument()
+    expect(JSON.parse(localStorage.getItem('qs.rider.spot') ?? '{}')).toMatchObject({ label: 'Sector 35, Chandigarh', gps: false })
+  })
+
+  it('lists nearby trips by restaurant, without addresses, and takes one', async () => {
+    let taken = false
+    const api = fakeApi((url, request) => {
+      if (url.pathname === '/api/v1/users/me') return { body: RIDER }
+      if (url.pathname === '/api/v1/rider/me') return { body: day({ active: taken ? [stop({})] : [] }) }
+      if (url.pathname === '/api/v1/rider/nearby') return { body: BOARD(RESTAURANTS) }
+      if (url.pathname === '/api/v1/rider/batches/b2/take' && request.method === 'POST') {
+        taken = true
+        return { body: day({ active: [stop({})] }) }
+      }
+      return undefined
+    })
+    renderAt('/rider', [{ path: '/rider', element: <RiderHome /> }])
+    expect(await screen.findByRole('heading', { name: 'Marwar Rasoi' })).toBeInTheDocument()
+    expect(screen.getByText('1.2 km away')).toBeInTheDocument()
+    expect(screen.getByText('3 trips')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Pal Dhaba' })).toBeInTheDocument()
+    expect(screen.getByText('2 orders, one trip')).toBeInTheDocument()
+    expect(screen.queryByText(/House 12/)).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Too many orders for your bag' })).toBeDisabled()
+    const takes = screen.getAllByRole('button', { name: 'Take this trip' })
+    await userEvent.click(takes[1]!)
+    expect(api.calls.some((c) => c.method === 'POST' && c.path === '/api/v1/rider/batches/b2/take')).toBe(true)
+    expect(await screen.findByRole('button', { name: "I've picked it up" })).toBeInTheDocument()
+  })
+
+  it('says so when another rider took the trip first', async () => {
+    fakeApi((url, request) => {
+      if (url.pathname === '/api/v1/users/me') return { body: RIDER }
+      if (url.pathname === '/api/v1/rider/me') return { body: day() }
+      if (url.pathname === '/api/v1/rider/nearby') return { body: BOARD(RESTAURANTS) }
+      if (url.pathname === '/api/v1/rider/batches/b1/take' && request.method === 'POST')
+        return { status: 409, body: { detail: 'Another rider has just taken this one' } }
+      return undefined
+    })
+    renderAt('/rider', [{ path: '/rider', element: <RiderHome /> }])
+    await userEvent.click((await screen.findAllByRole('button', { name: 'Take this trip' }))[0]!)
+    expect(await screen.findByText('Another rider has just taken this one')).toBeInTheDocument()
+  })
+
+  it('shows an empty board while nothing is packed nearby', async () => {
+    fakeApi((url) => {
+      if (url.pathname === '/api/v1/users/me') return { body: RIDER }
+      if (url.pathname === '/api/v1/rider/me') return { body: day() }
+      if (url.pathname === '/api/v1/rider/nearby') return { body: BOARD() }
+      return undefined
+    })
+    renderAt('/rider', [{ path: '/rider', element: <RiderHome /> }])
+    expect(await screen.findByText(/No packed orders within 5 km right now/)).toBeInTheDocument()
+    expect(screen.getByText('None yet')).toBeInTheDocument()
   })
 
   it('shows a two-order offer without addresses, with a countdown, and accepts it', async () => {
     const api = fakeApi((url, request) => {
       if (url.pathname === '/api/v1/users/me') return { body: RIDER }
       if (url.pathname === '/api/v1/rider/me') return { body: day({ offer: OFFER }) }
+      if (url.pathname === '/api/v1/rider/nearby') return { body: BOARD() }
       if (url.pathname === '/api/v1/rider/offers/a1/accept' && request.method === 'POST')
         return { status: 409, body: { detail: 'This offer has expired' } }
       return undefined
