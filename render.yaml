@@ -52,6 +52,11 @@ services:
         sync: false
       - key: SEED_ON_START
         value: "true"
+      # A simulated rider fleet (2 riders near every restaurant, *@fleet.quickserve.dev)
+      # that stays online, accepts offers and delivers. Without it a demo site has
+      # no riders, so every delivery slot is NOT AVAILABLE. See app/modules/delivery/demo_fleet.py.
+      - key: DEMO_FLEET
+        value: "true"
       # Only the API's port is reachable on Render, and Jaeger isn't deployed.
       - key: METRICS_PORT
         value: "0"

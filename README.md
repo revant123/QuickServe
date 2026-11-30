@@ -3730,6 +3730,18 @@ Render's free plan covers web services, Postgres and Key Value [173]. Background
 
 The script also runs `alembic upgrade head` on every start, because the free plan can't use Render's pre-deploy command [177]. If `SEED_ON_START=true`, it then runs the seed, which skips anything already loaded and refuses the public demo passwords on a live server.
 
+### Q: Who delivers on the demo site?
+
+A **simulated rider fleet**, switched on by `DEMO_FLEET=true` in `render.yaml`. The seed creates two riders per restaurant (`<restaurant>-1@fleet.quickserve.dev`, `-2@...`), waiting within about 500 m of it, with a random bike or bicycle and a bag for one or two orders. Their password is the staff password.
+
+Without riders, every delivery window would be **Not available**, because the rider check comes first. The fleet keeps the site orderable with nobody holding the rider app. Every worker pass (15 s), `app/modules/delivery/demo_fleet.py`:
+1. marks the fleet online, as a heartbeat;
+2. accepts offers that have waited 10 seconds;
+3. picks up READY orders 2 minutes after accepting;
+4. delivers once the ride would have taken (distance at 20 km/h, at least 2 minutes), with the customer's code.
+
+It goes through the same code as a real rider: the dispatcher offers to it, `dispatcher.accept()`, `change_status()`, the delivery code check. Only the person is simulated. The real demo rider, `rider@quickserve.dev`, isn't part of the fleet and still works through the rider app. The restaurant still has to accept and cook each order (as `owner@quickserve.dev`); otherwise it's auto-rejected after 4 minutes, as on a real platform.
+
 ### Q: What does the free plan cost me in behaviour?
 
 - **The first visit after a quiet spell is slow.** A free web service spins down after 15 minutes without traffic, and spinning up takes up to a minute [173]. An open rider app sends a heartbeat every 30 seconds, which keeps the API awake while you demo.

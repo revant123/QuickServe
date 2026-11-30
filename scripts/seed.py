@@ -10,11 +10,13 @@ without them. The live server's seed.sh reads both from Parameter Store.
 """
 
 import os
+import random
+import re
 import secrets
 from decimal import Decimal
 from itertools import cycle
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 import app.database.models  # noqa: F401
 from app.core.config import get_settings
@@ -22,6 +24,8 @@ from app.core.security import hash_password
 from app.database.session import SessionLocal
 from app.modules.coupons.model import Coupon, CouponFunder
 from app.modules.delivery import capacity, dispatcher, riders
+from app.modules.delivery.demo_fleet import FLEET_DOMAIN
+from app.modules.delivery.model import RiderProfile, Vehicle
 from app.modules.delivery.schema import RiderStatusIn
 from app.modules.menu.model import MenuItem
 from app.modules.menu.schema import MenuItemCreate
@@ -333,6 +337,97 @@ def add_phase11_data(db) -> None:
     db.commit()
 
 
+# The demo rider fleet: riders near every restaurant, so a demo site has
+# delivery capacity with nobody holding the rider app. Made-up names.
+FLEET_PER_RESTAURANT = 2
+FLEET_FIRST = [
+    "Aman",
+    "Simran",
+    "Gurpreet",
+    "Rohit",
+    "Neha",
+    "Harjeet",
+    "Vikram",
+    "Pooja",
+    "Arjun",
+    "Manpreet",
+    "Karan",
+    "Ritika",
+    "Sandeep",
+    "Anjali",
+    "Jaspreet",
+    "Deepak",
+    "Navneet",
+    "Sunil",
+    "Kavya",
+    "Rajat",
+]
+FLEET_LAST = [
+    "Sharma",
+    "Gill",
+    "Sandhu",
+    "Verma",
+    "Bansal",
+    "Arora",
+    "Bhatia",
+    "Mehta",
+    "Chauhan",
+    "Thakur",
+    "Rana",
+    "Malhotra",
+]
+
+
+def _slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
+
+
+def add_demo_fleet(db, password: str) -> int:
+    """FLEET_PER_RESTAURANT riders for every restaurant, waiting within about 500 m
+    of it. Random but repeatable (seeded by the email), and safe to run twice:
+    existing fleet riders are left alone. Returns how many were added."""
+    added = 0
+    password_hash = None
+    taken = set(db.execute(select(User.name).where(User.email.like(f"%@{FLEET_DOMAIN}"))).scalars())
+    for r in db.execute(select(Restaurant).order_by(Restaurant.name)).scalars():
+        if r.latitude is None:
+            continue
+        for i in range(1, FLEET_PER_RESTAURANT + 1):
+            email = f"{_slug(r.name)}-{i}@{FLEET_DOMAIN}"
+            if db.execute(select(User).where(User.email == email)).scalar_one_or_none():
+                continue
+            rng = random.Random(email)
+            name = f"{rng.choice(FLEET_FIRST)} {rng.choice(FLEET_LAST)}"
+            while name in taken:  # no two fleet riders with the same name
+                name = f"{rng.choice(FLEET_FIRST)} {rng.choice(FLEET_LAST)}"
+            taken.add(name)
+            password_hash = password_hash or hash_password(password)  # Argon2 is slow: hash once
+            user = User(
+                name=name,
+                email=email,
+                role=Role.RIDER,
+                password_hash=password_hash,
+            )
+            db.add(user)
+            db.flush()
+            db.add(
+                RiderProfile(
+                    user_id=user.id,
+                    is_online=True,
+                    vehicle=rng.choice([Vehicle.BIKE, Vehicle.BIKE, Vehicle.BICYCLE]),
+                    max_orders=rng.choice([1, 2, 2]),
+                    latitude=Decimal(str(round(float(r.latitude) + rng.uniform(-0.0035, 0.0035), 6))),
+                    longitude=Decimal(str(round(float(r.longitude) + rng.uniform(-0.0035, 0.0035), 6))),
+                    last_seen_at=func.now(),
+                )
+            )
+            added += 1
+    db.commit()
+    if added:
+        print(f"Added {added} demo fleet riders (*@{FLEET_DOMAIN}), {FLEET_PER_RESTAURANT} per restaurant")
+    return added
+
+
 def main() -> None:
     passwords = demo_passwords()  # first, so a live server without passwords stops before writing anything
     with SessionLocal() as db:
@@ -346,6 +441,7 @@ def main() -> None:
             db.commit()
             add_phase11_data(db)
             add_phase12_data(db)
+            add_demo_fleet(db, passwords["rider@quickserve.dev"])
             print("Demo restaurants already loaded.")
             print_discovery_examples()
             print_logins()
@@ -380,6 +476,7 @@ def main() -> None:
                 print(f"  {item_name:<16} menu_item_id {item.id}  stock={stock}")
         add_phase11_data(db)
         add_phase12_data(db)
+        add_demo_fleet(db, passwords["rider@quickserve.dev"])
         print_discovery_examples()
         print_logins()
 
