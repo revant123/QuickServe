@@ -104,7 +104,8 @@ def new_job(
     ready = now + timedelta(minutes=restaurant.avg_prep_minutes)
     if not asap:
         ready = max(ready, slot.start - timedelta(minutes=travel(pickup, drop)))
-    return Job(NEW_ORDER, restaurant.id, pickup, drop, ready, slot.start, slot.end)
+    # ASAP: any arrival from now on is welcome (see supply.earliest_arrival).
+    return Job(NEW_ORDER, restaurant.id, pickup, drop, ready, now if asap else slot.start, slot.end)
 
 
 # ---------- Which slots exist for this order ----------
