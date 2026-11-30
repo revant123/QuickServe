@@ -115,3 +115,14 @@ export function useRiderDay() {
     refetchInterval: 5_000,
   })
 }
+
+/** Orders near you: finished batches at restaurants within the rider's radius.
+ * Polled like the rider's day, so a new batch shows up within ~5 s. */
+export function useNearby(enabled: boolean) {
+  return useQuery({
+    queryKey: ['rider', 'nearby'],
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/rider/nearby', { signal })),
+    refetchInterval: 5_000,
+    enabled,
+  })
+}

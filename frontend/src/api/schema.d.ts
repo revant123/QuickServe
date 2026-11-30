@@ -1000,6 +1000,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rider/batches/{batch_id}/take": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take Batch
+         * @description Riders. Take a batch from the board. First to take it wins; 409 if another
+         *     rider got there first, it's outside your range, or your bag is too small.
+         */
+        post: operations["take_batch_api_v1_rider_batches__batch_id__take_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rider/location": {
         parameters: {
             query?: never;
@@ -1011,7 +1032,8 @@ export interface paths {
         put?: never;
         /**
          * Rider Location
-         * @description Riders. The app's heartbeat while online (every ~30 s). Silent for 20 minutes = offline.
+         * @description Riders. The app's heartbeat while online (every ~30 s), and how the rider
+         *     moves their chosen location. Silent for 20 minutes = offline.
          */
         post: operations["rider_location_api_v1_rider_location_post"];
         delete?: never;
@@ -1032,6 +1054,29 @@ export interface paths {
          * @description Riders. Online or not, an offer waiting for an answer, the batch you're delivering, today's earnings.
          */
         get: operations["rider_day_api_v1_rider_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rider/nearby": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Nearby Board
+         * @description Riders. Orders near you: batches waiting at restaurants within your pickup
+         *     radius of the location you chose, grouped by restaurant, nearest first.
+         *     Every batch is already final (batched, stop order and deadline fixed).
+         *     Empty until you've chosen a location and gone online. Poll every few seconds.
+         */
+        get: operations["nearby_board_api_v1_rider_nearby_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1638,6 +1683,8 @@ export interface components {
             max_route_minutes?: number | null;
             /** Offer Timeout Seconds */
             offer_timeout_seconds?: number | null;
+            /** Rider Pickup Radius Km */
+            rider_pickup_radius_km?: number | string | null;
             /** Rider Speed Kmph */
             rider_speed_kmph?: number | string | null;
             /** Rider Stale Minutes */
@@ -1676,6 +1723,8 @@ export interface components {
             max_route_minutes: number;
             /** Offer Timeout Seconds */
             offer_timeout_seconds: number;
+            /** Rider Pickup Radius Km */
+            rider_pickup_radius_km: string;
             /** Rider Speed Kmph */
             rider_speed_kmph: string;
             /** Rider Stale Minutes */
@@ -1902,12 +1951,71 @@ export interface components {
              */
             units_left: number | null;
         };
+        /**
+         * NearbyBatch
+         * @description A batch waiting for a rider, as the board shows it. Already batched:
+         *     its orders, stop order and deadline are fixed. No customer addresses.
+         */
+        NearbyBatch: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /**
+             * Deliver By
+             * Format: date-time
+             */
+            deliver_by: string;
+            /** Fits Your Bag */
+            fits_your_bag: boolean;
+            /** Item Count */
+            item_count: number;
+            /** Offered To You */
+            offered_to_you: boolean;
+            /** Order Count */
+            order_count: number;
+            /** Rider Pay */
+            rider_pay: string;
+            /** Total Distance Km */
+            total_distance_km: string;
+        };
+        /** NearbyBoard */
+        NearbyBoard: {
+            location: components["schemas"]["GeoPoint"] | null;
+            /** Online */
+            online: boolean;
+            /** Radius Km */
+            radius_km: string;
+            /** Restaurants */
+            restaurants: components["schemas"]["NearbyRestaurant"][];
+        };
         /** NearbyPage */
         NearbyPage: {
             /** Restaurants */
             restaurants: components["schemas"]["RestaurantCard"][];
             /** Total */
             total: number;
+        };
+        /** NearbyRestaurant */
+        NearbyRestaurant: {
+            /** Address */
+            address: string;
+            /** Batches */
+            batches: components["schemas"]["NearbyBatch"][];
+            /** Distance Km */
+            distance_km: string;
+            /** Latitude */
+            latitude: string | null;
+            /** Longitude */
+            longitude: string | null;
+            /** Name */
+            name: string;
+            /**
+             * Restaurant Id
+             * Format: uuid
+             */
+            restaurant_id: string;
         };
         /** NotificationOut */
         NotificationOut: {
@@ -2445,11 +2553,14 @@ export interface components {
             deliveries_today: number;
             /** Earnings Today */
             earnings_today: string;
+            location: components["schemas"]["GeoPoint"] | null;
             /** Max Orders */
             max_orders: number;
             offer: components["schemas"]["RiderOffer"] | null;
             /** Online */
             online: boolean;
+            /** Pickup Radius Km */
+            pickup_radius_km: string;
             vehicle: components["schemas"]["Vehicle"];
         };
         /**
@@ -4561,6 +4672,37 @@ export interface operations {
             };
         };
     };
+    take_batch_api_v1_rider_batches__batch_id__take_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                batch_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderDay"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     rider_location_api_v1_rider_location_post: {
         parameters: {
             query?: never;
@@ -4610,6 +4752,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RiderDay"];
+                };
+            };
+        };
+    };
+    nearby_board_api_v1_rider_nearby_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NearbyBoard"];
                 };
             };
         };

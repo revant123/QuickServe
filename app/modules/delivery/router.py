@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.modules.auth.dependencies import get_current_user, require_roles
-from app.modules.delivery import admin, availability, dispatcher, riders
+from app.modules.delivery import admin, availability, dispatcher, nearby, riders
 from app.modules.delivery.config import get_config
 from app.modules.delivery.schema import (
     DeliverySlotOut,
@@ -14,6 +14,7 @@ from app.modules.delivery.schema import (
     DispatchConfigOut,
     DispatchReportOut,
     KitchenCapacityIn,
+    NearbyBoard,
     RejectIn,
     RiderDay,
     RiderProfileIn,
@@ -63,7 +64,8 @@ def rider_status(body: RiderStatusIn, db: Session = Depends(get_db), user: User 
 
 @router.post("/rider/location", response_model=RiderProfileOut, tags=["riders"])
 def rider_location(body: GeoPoint, db: Session = Depends(get_db), user: User = Depends(require_roles(Role.RIDER))):
-    """Riders. The app's heartbeat while online (every ~30 s). Silent for 20 minutes = offline."""
+    """Riders. The app's heartbeat while online (every ~30 s), and how the rider
+    moves their chosen location. Silent for 20 minutes = offline."""
     return riders.heartbeat(db, user, body)
 
 
@@ -85,6 +87,23 @@ def reject_offer(
 ):
     """Riders. Turn the offer down; it goes to the next rider."""
     dispatcher.reject(db, assignment_id, user, body.reason if body else None)
+    return riders.my_day(db, user)
+
+
+@router.get("/rider/nearby", response_model=NearbyBoard, tags=["riders"])
+def nearby_board(db: Session = Depends(get_db), user: User = Depends(require_roles(Role.RIDER))):
+    """Riders. Orders near you: batches waiting at restaurants within your pickup
+    radius of the location you chose, grouped by restaurant, nearest first.
+    Every batch is already final (batched, stop order and deadline fixed).
+    Empty until you've chosen a location and gone online. Poll every few seconds."""
+    return nearby.board(db, user)
+
+
+@router.post("/rider/batches/{batch_id}/take", response_model=RiderDay, tags=["riders"])
+def take_batch(batch_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(require_roles(Role.RIDER))):
+    """Riders. Take a batch from the board. First to take it wins; 409 if another
+    rider got there first, it's outside your range, or your bag is too small."""
+    nearby.take(db, batch_id, user)
     return riders.my_day(db, user)
 
 
