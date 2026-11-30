@@ -4,7 +4,7 @@ from decimal import Decimal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.modules.delivery.model import Vehicle
+from app.modules.delivery.model import RiderAccountStatus, Vehicle
 from app.modules.orders.schema import GeoPoint, RiderOrder
 
 # ---------- Customers: AVAILABLE or NOT AVAILABLE, nothing else ----------
@@ -54,6 +54,8 @@ class RiderStop(RiderOrder):
 
 class RiderDay(BaseModel):
     online: bool
+    # Only ACTIVE riders can go online; the app explains the others.
+    account_status: RiderAccountStatus
     vehicle: Vehicle
     max_orders: int
     # The rider's last known position (null until they've chosen one) and how

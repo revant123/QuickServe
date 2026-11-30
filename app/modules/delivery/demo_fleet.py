@@ -33,7 +33,7 @@ from app.core.logging import log_event
 from app.database.session import transaction
 from app.modules.delivery import dispatcher
 from app.modules.delivery.fleet_ids import FLEET_DOMAIN, fleet_users, is_fleet  # noqa: F401 (re-exported)
-from app.modules.delivery.model import AssignmentStatus, RiderAssignment, RiderProfile
+from app.modules.delivery.model import AssignmentStatus, RiderAccountStatus, RiderAssignment, RiderProfile
 from app.modules.menu import repository as menu_repo
 from app.modules.orders.model import Order, OrderStatus, OrderStatusEvent
 from app.modules.users.model import User
@@ -74,7 +74,10 @@ def tick(db: Session) -> FleetReport:
         report.online = len(
             db.execute(
                 update(RiderProfile)
-                .where(RiderProfile.user_id.in_(_fleet_users()))
+                # A fleet rider an admin suspended stays off the road, like anyone else.
+                .where(
+                    RiderProfile.user_id.in_(_fleet_users()), RiderProfile.account_status == RiderAccountStatus.ACTIVE
+                )
                 .values(is_online=True, last_seen_at=now)
                 .returning(RiderProfile.user_id)
             ).all()

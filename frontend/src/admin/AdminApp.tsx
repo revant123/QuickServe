@@ -1,10 +1,12 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState } from 'react'
+import { Suspense, useEffect, useState } from 'react'
+import { NavLink, Outlet } from 'react-router'
 import { api, unwrap, type Schemas } from '../api/client'
 import { useAuth } from '../auth/AuthProvider'
 import { RequireRole } from '../auth/RequireRole'
 import { ErrorBox, Loading } from '../components/ui'
 import { ArtDefs, RegionStrip } from '../theme/Art'
+import { OnboardDialog } from './riders/dialogs'
 
 type Person = Schemas['AdminUserOut']
 type Role = Schemas['Role']
@@ -24,7 +26,12 @@ const FILTERS: { label: string; role: Role | null }[] = [
   { label: 'Admins', role: 'ADMIN' },
 ]
 
-/** The admin area. For now one page: People, where an admin switches an account between customer and rider. */
+const SECTIONS = [
+  { to: '/admin/riders', label: 'Rider Management' },
+  { to: '/admin/people', label: 'People' },
+]
+
+/** The admin area: a sidebar (a row of tabs on a phone) and the chosen section. */
 export function AdminApp() {
   const { user, logout } = useAuth()
   return (
@@ -43,7 +50,20 @@ export function AdminApp() {
           </div>
           <RegionStrip region="plain" height={10} />
         </header>
-        <PeoplePage />
+        <div className="admin-body">
+          <nav className="admin-nav" aria-label="Admin sections">
+            {SECTIONS.map((s) => (
+              <NavLink key={s.to} to={s.to} className={({ isActive }) => `admin-nav-link ${isActive ? 'active' : ''}`}>
+                {s.label}
+              </NavLink>
+            ))}
+          </nav>
+          <div className="admin-main">
+            <Suspense fallback={<Loading />}>
+              <Outlet />
+            </Suspense>
+          </div>
+        </div>
       </RequireRole>
     </div>
   )
@@ -78,7 +98,7 @@ export function PeoplePage() {
             People
           </h2>
           <p className="muted small">
-            Make a customer a delivery rider, or a rider a customer again. It takes effect the next time they use the app; they don't need to log in again.
+            Every account. Make a customer a delivery rider (they're onboarded and verified first), or a rider a customer again. Changes apply the next time they use the app.
           </p>
           <div className="search-box">
             <label htmlFor="people-q" className="visually-hidden">
@@ -120,6 +140,7 @@ function PersonRow({ person }: { person: Person }) {
   const { user } = useAuth()
   const queryClient = useQueryClient()
   const [confirming, setConfirming] = useState(false)
+  const [onboarding, setOnboarding] = useState(false)
   const to: 'RIDER' | 'CUSTOMER' | null = person.role === 'CUSTOMER' ? 'RIDER' : person.role === 'RIDER' ? 'CUSTOMER' : null
   const change = useMutation({
     mutationFn: async (role: 'RIDER' | 'CUSTOMER') =>
@@ -146,10 +167,11 @@ function PersonRow({ person }: { person: Person }) {
         </div>
         {change.isError && <ErrorBox error={change.error} />}
         {to && !self && !confirming && (
-          <button type="button" className="btn ghost" onClick={() => setConfirming(true)}>
+          <button type="button" className="btn ghost" onClick={() => (to === 'RIDER' ? setOnboarding(true) : setConfirming(true))}>
             {to === 'RIDER' ? 'Make rider' : 'Make customer'}
           </button>
         )}
+        {onboarding && <OnboardDialog person={person} onClose={() => setOnboarding(false)} />}
         {to && confirming && (
           <div className="stack" role="group" aria-label={`Confirm change for ${person.name}`}>
             <p className="small">

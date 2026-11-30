@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import Conflict, NotFound
 from app.core.logging import log_event
 from app.database.session import transaction
-from app.modules.delivery.model import AssignmentStatus, RiderAssignment, RiderProfile
+from app.modules.delivery.model import AssignmentStatus, RiderAssignment, RiderProfile, RiderStatusChange
 from app.modules.delivery.riders import profile_for, set_status
 from app.modules.delivery.schema import RiderStatusIn
 from app.modules.orders.dispatch import ACTIVE
@@ -119,7 +119,20 @@ def change_role(db: Session, user_id: uuid.UUID, to: Role, admin: User) -> Admin
 
     if to is Role.RIDER:
         with transaction(db):
-            profile_for(db, user)  # offline, a bike, 2 orders: they choose where they are when they go online
+            fresh = db.get(RiderProfile, user.id) is None
+            profile = profile_for(db, user)  # offline, a bike, 2 orders, PENDING_VERIFICATION
+            if fresh:
+                # A new rider must be verified before riding (Rider Management): the
+                # history says so. A former rider keeps the status they had.
+                db.add(
+                    RiderStatusChange(
+                        user_id=user.id,
+                        from_status=None,
+                        to_status=profile.account_status,
+                        reason="Made a rider by an admin; documents to be checked",
+                        changed_by=admin.id,
+                    )
+                )
     else:
         # Off the road: lapses any open offer so no batch waits for them.
         # (Their rider profile stays, so switching back keeps vehicle and bag size.)

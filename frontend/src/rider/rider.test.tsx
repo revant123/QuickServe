@@ -26,6 +26,7 @@ const stop = (over: object) => ({
 })
 const day = (over: object = {}) => ({
   online: true,
+  account_status: 'ACTIVE',
   vehicle: 'BIKE',
   max_orders: 2,
   location: { lat: 30.7333, lng: 76.7794 },

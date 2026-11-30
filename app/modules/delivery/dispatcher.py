@@ -52,6 +52,7 @@ from app.modules.delivery.model import (
     BatchStatus,
     DeliveryBatch,
     DeliveryBatchOrder,
+    RiderAccountStatus,
     RiderAssignment,
     RiderProfile,
 )
@@ -96,6 +97,7 @@ def free_riders(db: Session, now: datetime, cfg) -> list[RiderProfile]:
             .join(User, User.id == RiderProfile.user_id)
             .where(
                 User.role == Role.RIDER,
+                RiderProfile.account_status == RiderAccountStatus.ACTIVE,  # pending/suspended riders get no work
                 RiderProfile.is_online,
                 RiderProfile.last_seen_at >= now - timedelta(minutes=cfg.rider_stale_minutes),
                 ~has_live,
@@ -287,7 +289,9 @@ def run(
         travel = make_travel(cfg, settings)
         max_capacity = db.execute(
             select(func.max(RiderProfile.max_orders)).where(
-                RiderProfile.is_online, RiderProfile.last_seen_at >= now - timedelta(minutes=cfg.rider_stale_minutes)
+                RiderProfile.account_status == RiderAccountStatus.ACTIVE,
+                RiderProfile.is_online,
+                RiderProfile.last_seen_at >= now - timedelta(minutes=cfg.rider_stale_minutes),
             )
         ).scalar_one_or_none()
         report = DispatchReport(ran=True)

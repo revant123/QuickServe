@@ -22,11 +22,18 @@ from sqlalchemy import func, select
 import app.database.models  # noqa: F401
 from app.core.config import get_settings
 from app.core.security import hash_password
-from app.database.session import SessionLocal
+from app.database.session import SessionLocal, transaction
 from app.modules.coupons.model import Coupon, CouponFunder
-from app.modules.delivery import capacity, dispatcher, riders
+from app.modules.delivery import capacity, dispatcher, rider_accounts, riders
 from app.modules.delivery.demo_fleet import FLEET_DOMAIN
-from app.modules.delivery.model import RiderProfile, Vehicle
+from app.modules.delivery.model import (
+    RiderAccountStatus,
+    RiderProfile,
+    RiderStatusChange,
+    RiderVerification,
+    Vehicle,
+    VerificationStatus,
+)
 from app.modules.delivery.schema import RiderStatusIn
 from app.modules.menu.model import MenuItem
 from app.modules.menu.schema import MenuItemCreate
@@ -269,6 +276,16 @@ def deliver_and_review(db, restaurant: Restaurant, reviewer: User, owner: User, 
     create_review(db, order.id, ReviewCreate(rating=rating, comment=comment), reviewer)
 
 
+def activate_demo_rider(db) -> None:
+    """The demo rider is verified and active from the start. Only when it has no
+    rider profile yet: an admin who suspends it on the live site isn't undone
+    by the next deploy's seed run."""
+    rider = db.execute(select(User).where(User.email == "rider@quickserve.dev")).scalar_one()
+    if db.get(RiderProfile, rider.id) is None:
+        with transaction(db):
+            rider_accounts.start_active(db, rider, "Demo rider, created by the seed script")
+
+
 def add_phase12_data(db) -> None:
     """Cuisines, two more restaurants, and demo reviews. Safe to run again."""
     owner = db.execute(select(User).where(User.email == "owner@quickserve.dev")).scalar_one()
@@ -429,6 +446,13 @@ def add_demo_fleet(db, password: str) -> int:
                     latitude=Decimal(str(round(float(r.latitude) + rng.uniform(-0.0035, 0.0035), 6))),
                     longitude=Decimal(str(round(float(r.longitude) + rng.uniform(-0.0035, 0.0035), 6))),
                     last_seen_at=func.now(),
+                    account_status=RiderAccountStatus.ACTIVE,
+                )
+            )
+            db.add(RiderVerification(user_id=user.id, status=VerificationStatus.VERIFIED, reviewed_at=func.now()))
+            db.add(
+                RiderStatusChange(
+                    user_id=user.id, from_status=None, to_status=RiderAccountStatus.ACTIVE, reason="Demo fleet rider"
                 )
             )
             added += 1
@@ -449,6 +473,7 @@ def main() -> None:
                     db.add(User(name=name, email=email, role=role, password_hash=hash_password(passwords[email])))
                     print(f"Added missing demo account: {email}")
             db.commit()
+            activate_demo_rider(db)
             add_phase11_data(db)
             add_phase12_data(db)
             add_demo_fleet(db, passwords["rider@quickserve.dev"])
@@ -484,6 +509,7 @@ def main() -> None:
                 )
                 item = create_menu_item(db, r.id, data, owner)
                 print(f"  {item_name:<16} menu_item_id {item.id}  stock={stock}")
+        activate_demo_rider(db)
         add_phase11_data(db)
         add_phase12_data(db)
         add_demo_fleet(db, passwords["rider@quickserve.dev"])
