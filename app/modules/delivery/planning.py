@@ -48,7 +48,7 @@ class Job:
     pickup: Point  # the restaurant
     drop: Point  # the customer
     ready_at: datetime  # earliest pickup (food packed)
-    window_start: datetime
+    window_start: datetime  # earliest welcome arrival (ASAP orders: when ordered)
     deadline: datetime  # promised: at the door by this time
 
 

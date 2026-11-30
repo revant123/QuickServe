@@ -50,7 +50,7 @@ from app.modules.delivery.model import (
     RiderProfile,
 )
 from app.modules.delivery.planning import Batch, Job, build_batches
-from app.modules.delivery.supply import LIVE, point
+from app.modules.delivery.supply import LIVE, earliest_arrival, point
 from app.modules.menu import repository as menu_repo
 from app.modules.orders.dispatch import ACTIVE, publish_assigned, rider_pay_for
 from app.modules.orders.model import Order, OrderStatus, OrderStatusEvent
@@ -152,7 +152,7 @@ def _form_batches(db: Session, now: datetime, cfg, travel, max_capacity: int, no
                 pickup=point(restaurant.latitude, restaurant.longitude),
                 drop=point(order.delivery_latitude, order.delivery_longitude),
                 ready_at=now,  # it's READY
-                window_start=order.slot_start or order.created_at,
+                window_start=earliest_arrival(order),
                 deadline=order.slot_end or order.created_at + timedelta(minutes=60),
             )
         )
