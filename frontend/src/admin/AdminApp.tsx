@@ -1,0 +1,173 @@
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { api, unwrap, type Schemas } from '../api/client'
+import { useAuth } from '../auth/AuthProvider'
+import { RequireRole } from '../auth/RequireRole'
+import { ErrorBox, Loading } from '../components/ui'
+import { ArtDefs, RegionStrip } from '../theme/Art'
+
+type Person = Schemas['AdminUserOut']
+type Role = Schemas['Role']
+
+const ROLE_LABEL: Record<Role, string> = {
+  CUSTOMER: 'Customer',
+  RIDER: 'Rider',
+  RESTAURANT_OWNER: 'Restaurant owner',
+  ADMIN: 'Admin',
+}
+
+const FILTERS: { label: string; role: Role | null }[] = [
+  { label: 'Everyone', role: null },
+  { label: 'Customers', role: 'CUSTOMER' },
+  { label: 'Riders', role: 'RIDER' },
+  { label: 'Owners', role: 'RESTAURANT_OWNER' },
+  { label: 'Admins', role: 'ADMIN' },
+]
+
+/** The admin area. For now one page: People, where an admin switches an account between customer and rider. */
+export function AdminApp() {
+  const { user, logout } = useAuth()
+  return (
+    <div className="app admin">
+      <ArtDefs />
+      <RequireRole role="ADMIN">
+        <header className="partner-header">
+          <div className="partner-header-row">
+            <div className="grow">
+              <p className="eyebrow">QuickServe Admin</p>
+              <h1 className="partner-name">{user?.name}</h1>
+            </div>
+            <button type="button" className="link-btn small" onClick={() => void logout()}>
+              Log out
+            </button>
+          </div>
+          <RegionStrip region="plain" height={10} />
+        </header>
+        <PeoplePage />
+      </RequireRole>
+    </div>
+  )
+}
+
+/** Wait until typing pauses, so each keystroke isn't a request. */
+function useDebounced<T>(value: T, ms = 300): T {
+  const [v, setV] = useState(value)
+  useEffect(() => {
+    const t = setTimeout(() => setV(value), ms)
+    return () => clearTimeout(t)
+  }, [value, ms])
+  return v
+}
+
+export function PeoplePage() {
+  const [text, setText] = useState('')
+  const [role, setRole] = useState<Role | null>(null)
+  const q = useDebounced(text.trim())
+  const people = useQuery({
+    queryKey: ['admin', 'users', q, role],
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/admin/users', { params: { query: { q: q || undefined, role: role ?? undefined, limit: 50 } }, signal })),
+    placeholderData: keepPreviousData,
+  })
+
+  return (
+    <main className="stack">
+      <section className="panel" aria-labelledby="people-title">
+        <div className="panel-body stack">
+          <h2 id="people-title" className="section-title">
+            People
+          </h2>
+          <p className="muted small">
+            Make a customer a delivery rider, or a rider a customer again. It takes effect the next time they use the app; they don't need to log in again.
+          </p>
+          <div className="search-box">
+            <label htmlFor="people-q" className="visually-hidden">
+              Search by name or email
+            </label>
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#6E1423" strokeWidth="2" strokeLinecap="round">
+              <circle cx="11" cy="11" r="7" />
+              <path d="M20 20l-3.5-3.5" />
+            </svg>
+            <input id="people-q" type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Name or email" />
+          </div>
+          <div className="chips" role="group" aria-label="Show">
+            {FILTERS.map((f) => (
+              <button key={f.label} type="button" className="chip" aria-pressed={role === f.role} onClick={() => setRole(f.role)}>
+                {f.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      </section>
+      {people.isPending ? (
+        <Loading label="Finding people" />
+      ) : people.isError ? (
+        <ErrorBox error={people.error} onRetry={() => people.refetch()} />
+      ) : people.data.length === 0 ? (
+        <p className="notice">No one matches that.</p>
+      ) : (
+        <ul className="plain-list stack" aria-label="People">
+          {people.data.map((p) => (
+            <PersonRow key={p.id} person={p} />
+          ))}
+        </ul>
+      )}
+    </main>
+  )
+}
+
+function PersonRow({ person }: { person: Person }) {
+  const { user } = useAuth()
+  const queryClient = useQueryClient()
+  const [confirming, setConfirming] = useState(false)
+  const to: 'RIDER' | 'CUSTOMER' | null = person.role === 'CUSTOMER' ? 'RIDER' : person.role === 'RIDER' ? 'CUSTOMER' : null
+  const change = useMutation({
+    mutationFn: async (role: 'RIDER' | 'CUSTOMER') =>
+      unwrap(await api.PATCH('/api/v1/admin/users/{user_id}/role', { params: { path: { user_id: person.id } }, body: { role } })),
+    onSuccess: () => {
+      setConfirming(false)
+      void queryClient.invalidateQueries({ queryKey: ['admin', 'users'] })
+    },
+  })
+  const self = user?.id === person.id
+  const first = person.name.split(' ')[0]
+  return (
+    <li className="panel">
+      <div className="panel-body stack">
+        <div className="row between nowrap">
+          <div className="grow">
+            <strong>{person.name}</strong>
+            <p className="muted small">{person.email}</p>
+          </div>
+          <span className="status-chip">
+            {ROLE_LABEL[person.role]}
+            {person.rider_online ? ' · online' : ''}
+          </span>
+        </div>
+        {change.isError && <ErrorBox error={change.error} />}
+        {to && !self && !confirming && (
+          <button type="button" className="btn ghost" onClick={() => setConfirming(true)}>
+            {to === 'RIDER' ? 'Make rider' : 'Make customer'}
+          </button>
+        )}
+        {to && confirming && (
+          <div className="stack" role="group" aria-label={`Confirm change for ${person.name}`}>
+            <p className="small">
+              {to === 'RIDER'
+                ? `Make ${first} a delivery rider? They'll get the rider app instead of ordering food. They choose where they are when they go online.`
+                : `Make ${first} a customer again? They'll be taken offline and get the ordering app.`}
+            </p>
+            <div className="row nowrap">
+              <button type="button" className="btn" onClick={() => change.mutate(to)} disabled={change.isPending}>
+                {change.isPending ? 'Saving…' : to === 'RIDER' ? 'Yes, make rider' : 'Yes, make customer'}
+              </button>
+              <button type="button" className="btn ghost" onClick={() => setConfirming(false)} disabled={change.isPending}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    </li>
+  )
+}
