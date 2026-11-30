@@ -9,6 +9,7 @@ import { clock } from '../lib/time'
 
 type Board = Schemas['NearbyBoard']
 type Trip = Schemas['NearbyBatch']
+type Waiting = Schemas['NearbyWaiting']
 
 /** Where the rider said they are. `gps`: follow the phone; otherwise a fixed spot they picked. */
 export interface Spot {
@@ -152,7 +153,7 @@ export function NearbyBoard() {
 }
 
 function BoardList({ board }: { board: Board }) {
-  const trips = board.restaurants.reduce((n, r) => n + r.batches.length, 0)
+  const trips = board.restaurants.reduce((n, r) => n + r.batches.length + (r.waiting ? 1 : 0), 0)
   return (
     <section className="panel" aria-labelledby="nearby-title">
       <div className="panel-body stack">
@@ -165,10 +166,18 @@ function BoardList({ board }: { board: Board }) {
           </span>
         </div>
         {board.restaurants.length === 0 ? (
-          <p className="muted small">
-            No packed orders within {Number(board.radius_km)} km right now. Orders appear here once the kitchen has packed them and they've been grouped into
-            trips. This list updates every few seconds.
-          </p>
+          <>
+            <p className="muted small">
+              No packed orders within {Number(board.radius_km)} km right now. An order appears here as soon as the kitchen marks it ready. This list updates
+              every few seconds.
+            </p>
+            {board.outside_range > 0 && board.nearest_outside_km && (
+              <p className="notice" role="status">
+                {board.outside_range} packed {board.outside_range === 1 ? 'order is' : 'orders are'} waiting further away (the nearest {board.nearest_outside_km}{' '}
+                km from you). Tap <strong>Change</strong> above and pick a spot closer to the restaurants to see {board.outside_range === 1 ? 'it' : 'them'}.
+              </p>
+            )}
+          </>
         ) : (
           board.restaurants.map((r) => (
             <article key={r.restaurant_id} className="offer-card" aria-labelledby={`r-${r.restaurant_id}`}>
@@ -180,6 +189,7 @@ function BoardList({ board }: { board: Board }) {
               </div>
               <p className="muted small">{r.address}</p>
               <ul className="plain-list stack" aria-label={`Trips from ${r.name}`}>
+                {r.waiting && <WaitingRow restaurantId={r.restaurant_id} waiting={r.waiting} />}
                 {r.batches.map((t) => (
                   <TripRow key={t.batch_id} trip={t} />
                 ))}
@@ -190,6 +200,38 @@ function BoardList({ board }: { board: Board }) {
         <p className="footnote">Customer addresses show after you take a trip.</p>
       </div>
     </section>
+  )
+}
+
+/** Packed orders the dispatcher hasn't grouped into a trip yet (it waits up to a
+ * minute or so for a second order going the same way). "Take now" groups them
+ * for this rider's bag on the spot, then the trip is theirs. */
+function WaitingRow({ restaurantId, waiting }: { restaurantId: string; waiting: Waiting }) {
+  const queryClient = useQueryClient()
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ['rider'] })
+  const take = useMutation({
+    mutationFn: async () =>
+      unwrap(await api.POST('/api/v1/rider/restaurants/{restaurant_id}/take-ready', { params: { path: { restaurant_id: restaurantId } } })),
+    onSuccess: refresh,
+    onError: refresh,
+  })
+  const n = waiting.order_count
+  return (
+    <li className="trip-row">
+      <div className="row between nowrap">
+        <strong>{n === 1 ? '1 order ready now' : `${n} orders ready now`}</strong>
+        <strong className="pay">{rupees(waiting.rider_pay)}</strong>
+      </div>
+      <p className="small">
+        {waiting.item_count} item{waiting.item_count === 1 ? '' : 's'} · {waiting.total_distance_km} km to {n === 1 ? 'the customer' : 'the customers'} · packed{' '}
+        {clock(waiting.ready_since)}
+      </p>
+      <p className="muted small">Not grouped into a trip yet. Take it now and it's grouped for your bag first.</p>
+      {take.isError && <ErrorBox error={take.error} />}
+      <button type="button" className="btn" onClick={() => take.mutate()} disabled={take.isPending}>
+        {take.isPending ? 'Taking…' : 'Take now'}
+      </button>
+    </li>
   )
 }
 

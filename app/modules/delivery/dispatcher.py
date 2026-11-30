@@ -34,7 +34,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import exists, func, select, update
+from sqlalchemy import exists, func, select, true, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -128,7 +128,10 @@ def _decide(batch: Batch, waited_seconds: float, cfg, rule_size: int, assumed: f
     return slack - assumed * 60 <= cfg.batching_window_seconds
 
 
-def _form_batches(db: Session, now: datetime, cfg, travel, max_capacity: int, no_wait: bool) -> int:
+def _form_batches(
+    db: Session, now: datetime, cfg, travel, max_capacity: int, no_wait: bool, only: uuid.UUID | None = None
+) -> int:
+    """only: batch just this restaurant's READY orders (a rider taking them from the board)."""
     ready_since = (
         select(OrderStatusEvent.order_id, func.max(OrderStatusEvent.created_at).label("at"))
         .where(OrderStatusEvent.to_status == OrderStatus.READY)
@@ -140,6 +143,7 @@ def _form_batches(db: Session, now: datetime, cfg, travel, max_capacity: int, no
         .join(Restaurant, Restaurant.id == Order.restaurant_id)
         .outerjoin(ready_since, ready_since.c.order_id == Order.id)
         .where(Order.status == OrderStatus.READY, Order.rider_id.is_(None), ~_live_membership())
+        .where(Order.restaurant_id == only if only is not None else true())
         .order_by(Order.restaurant_id, Order.created_at)
         # Lock the orders being batched; another pass (if the lock were bypassed) skips them.
         .with_for_update(of=Order, skip_locked=True)
@@ -300,6 +304,26 @@ def run(
             }
         )
     return report
+
+
+def batch_now(db: Session, restaurant_id: uuid.UUID, bag: int, settings: Settings | None = None) -> int:
+    """Batch one restaurant's READY orders right now, without waiting out the
+    batching window, into trips that fit a bag of `bag` orders. For a rider who
+    is taking those orders from the board: the batching rules still decide what
+    goes together, it just happens now instead of in up to 75 s.
+
+    Waits for a running pass (a blocking advisory lock, not the try-lock run()
+    uses): the rider tapped a button and expects an answer, and a pass takes
+    milliseconds. Makes no offers; the caller takes the trip."""
+    settings = settings or get_settings()
+    with transaction(db):
+        db.execute(select(func.pg_advisory_xact_lock(DISPATCH_LOCK)))
+        now = menu_repo.db_now(db)
+        cfg = get_config(db)
+        created = _form_batches(db, now, cfg, make_travel(cfg, settings), bag, no_wait=True, only=restaurant_id)
+        if created:
+            invalidate(db)
+    return created
 
 
 def kick(db: Session) -> None:
