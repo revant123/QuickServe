@@ -16,8 +16,9 @@ Who wins when two people want the same batch:
   - two riders tap Take: the batch row is locked (SELECT ... FOR UPDATE) and
     must still be PENDING; the second finds it ASSIGNED and gets a 409.
   - the board vs a push offer to someone else: taking expires that offer
-    (reason TAKEN) in the same transaction, touching the offer row before the
-    batch row, the same order accept() uses, so the two can't deadlock.
+    (reason TAKEN) in the same transaction. Offer rows are locked before the
+    batch row, all in one statement in id order, the same order accept() uses,
+    so takers and accepters queue instead of deadlocking.
     Whichever commits first wins; the other's conditional UPDATE matches nothing.
   - the partial UNIQUE indexes (one live assignment per batch, one per rider)
     are the backstop if any of that were bypassed.
@@ -188,7 +189,23 @@ def take(db: Session, batch_id: uuid.UUID, rider: User, settings: Settings | Non
         if km > float(cfg.rider_pickup_radius_km):
             raise Conflict(f"{restaurant.name} is {km:.1f} km away, outside your {cfg.rider_pickup_radius_km} km range")
 
-        # Offer rows first, then the batch row: the lock order accept() uses.
+        # Lock order: every offer row this take will touch, then the batch row,
+        # the order accept() uses (its offer row, then the batch). The offer rows
+        # are locked in ONE statement, in id order: this batch's offers (anyone's,
+        # this rider's included) and this rider's offer for another batch. Two
+        # takers then queue on the same rows in the same order instead of each
+        # holding one row the other needs (a deadlock CI caught: one rider had
+        # locked the batch and wanted its own offer row, which another taker had
+        # already locked while expiring it).
+        db.execute(
+            select(RiderAssignment.id)
+            .where(
+                RiderAssignment.status == AssignmentStatus.OFFERED,
+                (RiderAssignment.batch_id == batch_id) | (RiderAssignment.rider_id == rider.id),
+            )
+            .order_by(RiderAssignment.id)
+            .with_for_update()
+        ).all()
         db.execute(
             update(RiderAssignment)
             .where(

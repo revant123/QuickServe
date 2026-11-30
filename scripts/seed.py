@@ -13,6 +13,7 @@ import os
 import random
 import re
 import secrets
+import time
 from decimal import Decimal
 from itertools import cycle
 
@@ -247,8 +248,17 @@ def deliver_and_review(db, restaurant: Restaurant, reviewer: User, owner: User, 
         change_status(db, order.id, status, actor)
     # Phase 18: the dispatcher batches it and offers it to the rider, who
     # accepts, picks it up, and delivers it with the customer's code.
-    dispatcher.run(db, no_wait=True)
-    offer = riders.my_day(db, rider).offer
+    # When the worker is running too (Docker Compose, Kubernetes), its pass may
+    # hold the dispatch lock right now; ours then skips by design. Try again shortly.
+    offer = None
+    for _ in range(40):
+        dispatcher.run(db, no_wait=True)
+        offer = riders.my_day(db, rider).offer
+        if offer is not None:
+            break
+        time.sleep(0.5)
+    if offer is None:
+        raise SystemExit("seed: the dispatcher never offered the demo order to the demo rider")
     dispatcher.accept(db, offer.assignment_id, rider)
     change_status(db, order.id, OrderStatus.OUT_FOR_DELIVERY, rider)
     change_status(db, order.id, OrderStatus.DELIVERED, rider, delivery_code=order.delivery_code)
