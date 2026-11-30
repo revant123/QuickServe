@@ -42,6 +42,7 @@ The business logic is modelled on how Zomato and Swiggy behave: restaurants must
    - [Restaurant and rider apps (Phase 14)](#restaurant-and-rider-apps-phase-14)
    - [Tracing (Phase 15)](#tracing-phase-15)
    - [Live on AWS (Phase 16)](#live-on-aws-phase-16)
+   - [Free hosting: backend on Render, frontend on Vercel](#free-hosting-backend-on-render-frontend-on-vercel)
    - [Persistent Shopping Cart Architecture](#persistent-shopping-cart-architecture)
    - [Intelligent Delivery Slot Management and Automatic Order Batching](#intelligent-delivery-slot-management-and-automatic-order-batching)
 9. [DevOps already in the project](#9-devops-already-in-the-project)
@@ -248,6 +249,7 @@ Set `SQL_ECHO=true` in `.env` and restart uvicorn to see every SQL statement in 
 | Login, roles and permissions (Phase 3) | [Section 7](#7-login-tokens-and-permissions); `app/modules/auth/`, `app/core/security.py`, `tests/test_auth.py` |
 | Restaurant and rider apps (Phase 14) | [Partner and rider Q&A](#restaurant-and-rider-apps-phase-14); `app/modules/orders/dispatch.py` (rider pay and helpers; the pool and claims were replaced by push offers in the delivery-slots change), `app/modules/orders/kitchen.py` (order board, sales and payout), the delivery code in `app/modules/orders/service.py`, `frontend/src/partner/`, `frontend/src/rider/`, `tests/test_partners.py` |
 | Tracing (Phase 15) | [Tracing Q&A](#tracing-phase-15); `app/core/tracing.py` (setup, SQL spans, N+1 detector, trace helpers), `trace_parent` in `app/modules/outbox/`, `app/notifier.py`, `infra/k8s/tracing/` (Jaeger v2 and its config), `scripts/trace_check.py`, `tests/test_tracing.py` |
+| Free hosting: Render (backend) + Vercel (frontend) | [Free hosting Q&A](#free-hosting-backend-on-render-frontend-on-vercel); `render.yaml`, `scripts/render_start.sh`, `frontend/vercel.json`, `tests/test_render_vercel.py` |
 | Live on AWS with continuous deployment (Phase 16) | [Live on AWS Q&A](#live-on-aws-phase-16); [infra/README.md](infra/README.md#phase-16-live-with-https-and-automatic-deploys) (step by step); `infra/modules/app_server/templates/` (Caddyfile, boot script with blue/green `deploy.sh`), `infra/modules/github_deploy/` (OIDC role), the `deploy` job in `.github/workflows/ci.yml`, `scripts/live_deploy.sh`, `scripts/live_check.py` |
 | Delivery slots, batching before assignment, kitchen capacity | [Intelligent Delivery Slot Management](#intelligent-delivery-slot-management-and-automatic-order-batching); `app/modules/delivery/` (slots, planning, supply, availability, capacity, dispatcher, riders, admin), the delivery migration, `slots.book()` in `place_order`, `frontend/src/pages/CheckoutPage.tsx` (`SlotPicker`), `frontend/src/rider/RiderApp.tsx`, `tests/test_delivery.py` |
 | Persistent shopping cart (Amazon/Flipkart-style) | [Persistent Shopping Cart Architecture](#persistent-shopping-cart-architecture); `app/modules/cart/` (model, service, router), the `carts` / `cart_items` migration, `remove_ordered` in `app/modules/orders/service.py`, `frontend/src/cart/CartProvider.tsx`, `frontend/src/pages/CheckoutPage.tsx`, `tests/test_cart.py` |
@@ -3694,6 +3696,52 @@ Step by step in [infra/README.md](infra/README.md#phase-16-live-with-https-and-a
 - **Alerts from the live server.** Prometheus, Grafana and Alertmanager run in Kubernetes, but not on the single server. CloudWatch agent or Grafana Cloud's free tier would cover it.
 - **Backups you've tested.** RDS keeps automatic backups, but a restore you've never tried isn't a backup plan.
 
+### Free hosting: backend on Render, frontend on Vercel
+
+Phase 16's AWS setup needs a fully activated AWS account. This is the free alternative, and the one the demo runs on: the API on **Render**, the React app on **Vercel**. Both deploy from GitHub by themselves. Nothing here replaces the AWS or Kubernetes setups; it's a third way to run the same image.
+
+```mermaid
+flowchart LR
+    B[Browser] -->|https://your-app.vercel.app| V[Vercel CDN<br/>the React app]
+    V -->|/api/*, /docs, /health<br/>rewrite, same origin| R[Render web service<br/>quickserve-api]
+    subgraph R1 [one container: scripts/render_start.sh]
+      R --- W[worker<br/>timeouts + dispatcher]
+      R --- N[notifier<br/>outbox]
+    end
+    R --> P[(Render Postgres 16)]
+    R --> K[(Render Key Value)]
+```
+
+### Q: Why does the browser talk only to Vercel?
+
+`frontend/vercel.json` **rewrites** `/api/*`, `/docs` and `/health` to the Render service. Vercel calls this an external rewrite: it forwards the request and returns the answer, so Vercel acts as a reverse proxy [174]. To the browser, everything is one origin, just as with nginx in Docker Compose or the Gateway in Kubernetes. So the strict Content Security Policy (`connect-src 'self'`) stays unchanged, the frontend code needs no API address, and no CORS settings are needed. Any other path gets `index.html`, so `/orders/123` loads the app and React Router shows the screen.
+
+### Q: Why are the worker and notifier inside the API's container?
+
+Render's free plan covers web services, Postgres and Key Value [173]. Background workers start at the paid Starter plan, with no free option [175]. So `scripts/render_start.sh` starts the worker and the notifier in the background, then runs the API in the foreground. Both loops already tolerate a second copy of themselves (`SKIP LOCKED`, advisory locks), and they catch their own errors. Measured here, the three processes use about 265 MB together, inside the free instance's 512 MB [176]. On a paid plan they'd be three services again, as in Compose and Kubernetes.
+
+The script also runs `alembic upgrade head` on every start, because the free plan can't use Render's pre-deploy command [177]. If `SEED_ON_START=true`, it then runs the seed, which skips anything already loaded and refuses the public demo passwords on a live server.
+
+### Q: What does the free plan cost me in behaviour?
+
+- **The first visit after a quiet spell is slow.** A free web service spins down after 15 minutes without traffic, and spinning up takes up to a minute [173]. An open rider app sends a heartbeat every 30 seconds, which keeps the API awake while you demo.
+- **The database expires.** A free Render Postgres is deleted 30 days after creation unless you upgrade it [173]. Fine for a 1–2 week demo; the seed recreates the demo data on a new one.
+- **The cache keeps nothing.** Free Key Value has 25 MB and no persistence [175]. QuickServe only caches and counts there (slot lists, login failures), so a restart just empties it.
+- **Background jobs pause while the service sleeps.** Unpaid orders past their deadline are expired when it wakes up (the timeout job catches up).
+- **Rate limits by IP are coarse.** Behind Vercel and Render, the address the API sees is a proxy's, not the customer's. The per-account login limit still applies.
+
+### Q: How do I deploy it?
+
+1. **Render:** sign in at https://dashboard.render.com with GitHub. **New → Blueprint**, pick `revant123/QuickServe`. Render reads `render.yaml` and asks for two values:
+   - `SEED_CUSTOMER_PASSWORD`, at least 12 characters, safe to share;
+   - `SEED_STAFF_PASSWORD`, at least 12 characters, keep it to yourself.
+
+   Click **Apply**. The first build takes about 5–10 minutes. When it's done, `https://quickserve-api.onrender.com/health` answers `{"status":"alive",...}`. If Render gave the service a different address (the name was taken), put that address in the four rewrites in `frontend/vercel.json`.
+2. **Vercel:** sign in at https://vercel.com with GitHub. **Add New → Project**, import `revant123/QuickServe`, set **Root Directory** to `frontend`, and click **Deploy**. The settings come from `frontend/vercel.json`.
+3. Open the Vercel address and log in as `customer@quickserve.dev` with your customer password. To make delivery slots available, log in as `rider@quickserve.dev` in a second browser, open `/rider` and tap **Go online**.
+
+From then on, every merge to `main` redeploys both. Render waits until GitHub's checks pass on the commit (`autoDeployTrigger: checksPass`). `tests/test_render_vercel.py` checks the two files against each other and against the code: free plans, the rewrite target, the secrets never in Git, the same security headers as nginx.
+
 ---
 
 ### Persistent Shopping Cart Architecture
@@ -4910,3 +4958,8 @@ Business and tax figures change often; the dates show when each was reported.
 170. PostgreSQL documentation, *Advisory Lock Functions* (`pg_advisory_xact_lock`, `pg_try_advisory_xact_lock`; transaction-level locks are released at commit or rollback). https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADVISORY-LOCKS
 171. PostgreSQL documentation, *Constraints* (CHECK constraints). https://www.postgresql.org/docs/current/ddl-constraints.html
 172. Redis documentation, *INCR* (atomic increment). https://redis.io/docs/latest/commands/incr/
+173. Render documentation, *Deploy for Free* (free web services, Postgres and Key Value; spin-down after 15 minutes; free Postgres expires after 30 days). https://render.com/docs/free
+174. Vercel documentation, *Rewrites* (external rewrites forward requests to an outside API, so Vercel works as a reverse proxy). https://vercel.com/docs/routing/rewrites
+175. Render, *How much does cloud application hosting cost for small businesses* (background workers start at Starter, no free tier; free Key Value is 25 MB with no persistence). https://render.com/articles/how-much-does-cloud-application-hosting-cost-for-small-businesses
+176. Render documentation, *Your first deploy* (instance types: Free is 512 MB RAM / 0.1 CPU). https://render.com/docs/llms-full.txt
+177. Render documentation, *Blueprint YAML reference* (`dockerCommand`, `autoDeployTrigger: checksPass`, `generateValue`, `sync: false`; `preDeployCommand` is for paid services). https://render.com/docs/blueprint-spec

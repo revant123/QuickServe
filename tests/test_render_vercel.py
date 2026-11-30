@@ -1,0 +1,110 @@
+"""The free-hosting setup: Render runs the backend, Vercel serves the frontend.
+
+These check the configuration files against each other and against the code,
+so a rename in one place can't silently break the deploy."""
+
+import json
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+from app.core.config import Settings
+
+ROOT = Path(__file__).resolve().parents[1]
+BLUEPRINT = yaml.safe_load((ROOT / "render.yaml").read_text())
+VERCEL = json.loads((ROOT / "frontend" / "vercel.json").read_text())
+SECRET = "x" * 40
+
+
+@pytest.mark.parametrize(
+    "given",
+    [
+        "postgres://u:p@dpg-abc.singapore-postgres.render.com/quickserve",  # Render, Heroku
+        "postgresql://u:p@dpg-abc.singapore-postgres.render.com/quickserve",
+        "postgresql+psycopg://u:p@dpg-abc.singapore-postgres.render.com/quickserve",
+    ],
+)
+def test_any_hosts_database_url_uses_the_installed_driver(given):
+    url = Settings(database_url=given, jwt_secret_key=SECRET).database_url
+    assert url == "postgresql+psycopg://u:p@dpg-abc.singapore-postgres.render.com/quickserve"
+
+
+def _api():
+    return next(s for s in BLUEPRINT["services"] if s["type"] == "web")
+
+
+def _env(service) -> dict:
+    return {e["key"]: e for e in service["envVars"]}
+
+
+def test_render_runs_everything_on_free_plans_near_india():
+    plans = [s["plan"] for s in BLUEPRINT["services"]] + [d["plan"] for d in BLUEPRINT["databases"]]
+    assert set(plans) == {"free"}
+    regions = {s.get("region") for s in BLUEPRINT["services"]} | {d["region"] for d in BLUEPRINT["databases"]}
+    assert regions == {"singapore"}
+
+
+def test_the_start_script_exists_and_runs_every_piece():
+    api = _api()
+    script = ROOT / api["dockerCommand"].split()[-1]
+    text = script.read_text()
+    for step in (
+        "alembic upgrade head",
+        "python -m app.worker &",
+        "python -m app.notifier &",
+        "exec uvicorn app.main:app",
+    ):
+        assert step in text
+    assert api["healthCheckPath"] == "/health"
+    assert api["autoDeployTrigger"] == "checksPass"  # only commits whose CI passed
+
+
+def test_render_wires_the_database_cache_and_secrets():
+    api, env = _api(), _env(_api())
+    assert env["DATABASE_URL"]["fromDatabase"]["name"] == BLUEPRINT["databases"][0]["name"]
+    cache = next(s for s in BLUEPRINT["services"] if s["type"] == "keyvalue")
+    assert env["REDIS_URL"]["fromService"]["name"] == cache["name"] and cache["ipAllowList"] == []
+    assert env["JWT_SECRET_KEY"] == {"key": "JWT_SECRET_KEY", "generateValue": True}
+    # Never in Git: Render asks for them when the Blueprint is created.
+    for key in ("SEED_CUSTOMER_PASSWORD", "SEED_STAFF_PASSWORD"):
+        assert env[key]["sync"] is False and "value" not in env[key]
+    assert env["ENVIRONMENT"]["value"] not in ("local", "test", "ci")  # so the seed refuses public passwords
+    assert BLUEPRINT["databases"][0]["postgresMajorVersion"] == "16"  # what CI tests against
+    assert api["name"] == "quickserve-api"
+
+
+def test_vercel_forwards_the_api_to_the_render_service():
+    api_url = f"https://{_api()['name']}.onrender.com"
+    targets = {r["source"]: r["destination"] for r in VERCEL["rewrites"]}
+    assert targets["/api/:path*"] == f"{api_url}/api/:path*"
+    assert targets["/health"] == f"{api_url}/health"
+
+
+@pytest.mark.parametrize(
+    ("path", "spa"),
+    [
+        ("/", True),
+        ("/orders/123", True),
+        ("/rider", True),
+        ("/checkout", True),
+        ("/api/v1/restaurants", False),
+        ("/docs", False),
+        ("/openapi.json", False),
+        ("/health", False),
+    ],
+)
+def test_screens_get_the_app_and_api_paths_dont(path, spa):
+    fallback = VERCEL["rewrites"][-1]
+    assert fallback["destination"] == "/index.html"
+    pattern = "^" + fallback["source"].replace("/((?!", "/(?:(?!").rstrip(")") + ")$"
+    assert bool(re.match(pattern, path)) is spa
+
+
+def test_the_frontend_keeps_its_security_headers_on_vercel():
+    nginx = (ROOT / "frontend" / "security-headers.conf").read_text()
+    csp_in_nginx = re.search(r'Content-Security-Policy "([^"]+)"', nginx).group(1)
+    headers = {h["key"]: h["value"] for h in VERCEL["headers"][0]["headers"]}
+    assert headers["Content-Security-Policy"] == csp_in_nginx
+    assert headers["X-Content-Type-Options"] == "nosniff"

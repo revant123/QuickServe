@@ -13,7 +13,7 @@ without a redeploy is cheaper to operate.
 from decimal import Decimal
 from functools import lru_cache
 
-from pydantic import model_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_JWT_SECRET = "dev-only-insecure-secret-change-me-before-deploying"
@@ -178,6 +178,17 @@ class Settings(BaseSettings):
     # Typo tolerance: how similar (0-1, pg_trgm word_similarity) a dish name must
     # be when the exact search found nothing. "paner" vs "Kadhai Paneer" is 0.67.
     search_fuzzy_threshold: float = 0.4
+
+    @field_validator("database_url")
+    @classmethod
+    def use_psycopg3_driver(cls, url: str) -> str:
+        """Hosts hand out URLs like postgres://... (Render, Heroku) or postgresql://...
+        Both mean "PostgreSQL, default driver", which SQLAlchemy reads as psycopg2,
+        not installed here. Rewrite the scheme so any host's URL works as given."""
+        for scheme in ("postgres://", "postgresql://"):
+            if url.startswith(scheme):
+                return "postgresql+psycopg://" + url[len(scheme) :]
+        return url
 
     @model_validator(mode="after")
     def refuse_dev_secret_outside_local(self):
