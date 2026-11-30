@@ -111,6 +111,7 @@ def test_render_wires_the_database_cache_and_secrets():
     # Never in Git: Render asks for them when the Blueprint is created.
     for key in ("SEED_CUSTOMER_PASSWORD", "SEED_STAFF_PASSWORD"):
         assert env[key]["sync"] is False and "value" not in env[key]
+    assert env["DEMO_FLEET"]["value"] == "true"  # the demo site's simulated riders
     assert env["ENVIRONMENT"]["value"] not in ("local", "test", "ci")  # so the seed refuses public passwords
     assert api["name"] == "quickserve-api"
 
