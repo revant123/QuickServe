@@ -81,7 +81,7 @@ def test_only_admins_can_see_or_switch_accounts(client, customer, rider, owner):
 def test_only_customer_and_rider_can_be_switched(client, db, admin, owner, make_user):
     boss = login(client, admin)
     # Not to owner or admin: those are refused by the request schema...
-    for role in ("ADMIN", "RESTAURANT_OWNER"):
+    for role in ("ADMIN", "STORE_OWNER"):
         assert (
             client.patch(f"/api/v1/admin/users/{owner.id}/role", json={"role": role}, headers=boss).status_code == 422
         )
@@ -92,7 +92,7 @@ def test_only_customer_and_rider_can_be_switched(client, db, admin, owner, make_
         assert r.status_code == 409 and "Only customer and rider" in r.json()["detail"]
     r = client.patch(f"/api/v1/admin/users/{admin.id}/role", json={"role": "RIDER"}, headers=boss)
     assert r.status_code == 409 and "your own account" in r.json()["detail"]
-    assert role_of(db, owner) is Role.RESTAURANT_OWNER and role_of(db, admin) is Role.ADMIN
+    assert role_of(db, owner) is Role.STORE_OWNER and role_of(db, admin) is Role.ADMIN
     assert db.execute(select(RoleChange)).first() is None
 
 

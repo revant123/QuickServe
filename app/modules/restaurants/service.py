@@ -7,16 +7,21 @@ from app.core.exceptions import Forbidden, NotFound
 from app.database.session import transaction
 from app.modules.restaurants.model import Restaurant
 from app.modules.restaurants.schema import LocationUpdate, ProfileUpdate, RestaurantCreate
+from app.modules.stores import access
+from app.modules.stores.model import StoreManagerAssignment
 from app.modules.users.model import Role, User
 
 
-def create_restaurant(db: Session, data: RestaurantCreate, owner: User) -> Restaurant:
-    if owner.role not in (Role.RESTAURANT_OWNER, Role.ADMIN):
-        raise Forbidden("Only restaurant owners can create restaurants")
+def create_restaurant(db: Session, data: RestaurantCreate, admin: User) -> Restaurant:
+    """Admins only. A new store starts with no manager; an admin assigns one in
+    Store Manager Management. Store owners can't create stores, because that would
+    let them assign themselves to more stores (privilege escalation)."""
+    if admin.role is not Role.ADMIN:
+        raise Forbidden("Only admins create stores; an admin then assigns them to a store owner")
     with transaction(db):
         fields = data.model_dump()
         fields["cuisines"] = ", ".join(fields["cuisines"])  # stored as one text column
-        restaurant = Restaurant(owner_id=owner.id, **fields)
+        restaurant = Restaurant(**fields)
         db.add(restaurant)
     return restaurant
 
@@ -36,26 +41,29 @@ def list_restaurants(db: Session, limit: int, offset: int) -> list[Restaurant]:
 
 
 def ensure_can_manage(db: Session, restaurant_id: uuid.UUID, user: User) -> Restaurant:
-    """Public interface for other modules: may this user manage this restaurant?
+    """Public interface for other modules: may this user manage this store?
 
-    Being a RESTAURANT_OWNER isn't enough. You must own THIS restaurant.
-    Checking the role but forgetting the ownership is one of the most common
-    API security bugs: owner A edits owner B's menu just by changing an ID in
-    the URL. OWASP lists it as the top API risk (Broken Object Level Authorization).
+    Being a STORE_OWNER isn't enough: the store must be assigned to you
+    (store_manager_assignments) and your account must be ACTIVE. Checking the
+    role but forgetting the assignment is one of the most common API security
+    bugs: owner A edits owner B's menu just by changing an ID in the URL. OWASP
+    lists it as the top API risk (Broken Object Level Authorization).
     """
     restaurant = db.get(Restaurant, restaurant_id)
     if restaurant is None:
         raise NotFound("Restaurant not found")
     if user.role is Role.ADMIN:
         return restaurant
-    if user.role is not Role.RESTAURANT_OWNER or restaurant.owner_id != user.id:
-        raise Forbidden("You can only manage your own restaurant")
-    return restaurant
+    if user.role is Role.STORE_OWNER:
+        access.ensure_active_owner(db, user)  # suspended/deactivated: told why
+        if access.is_assigned(db, restaurant_id, user):
+            return restaurant
+    raise Forbidden("You can only manage stores assigned to you")
 
 
 def owns_restaurant(db: Session, restaurant_id: uuid.UUID, user: User) -> bool:
-    restaurant = db.get(Restaurant, restaurant_id)
-    return restaurant is not None and user.role is Role.RESTAURANT_OWNER and restaurant.owner_id == user.id
+    """An ACTIVE store owner this store is assigned to (admins: use ensure_can_manage)."""
+    return access.is_assigned(db, restaurant_id, user)
 
 
 def set_location(db: Session, restaurant_id: uuid.UUID, data: LocationUpdate, user: User) -> Restaurant:
@@ -75,9 +83,16 @@ def set_profile(db: Session, restaurant_id: uuid.UUID, data: ProfileUpdate, user
 
 
 def list_mine(db: Session, owner: User) -> list[Restaurant]:
-    """The partner app's restaurant picker (Phase 14). Uses the index on owner_id."""
+    """The partner app's store picker: the stores assigned to this owner.
+    A suspended or deactivated owner gets 403 with the reason, not an empty list."""
+    access.ensure_active_owner(db, owner)
     return list(
-        db.execute(select(Restaurant).where(Restaurant.owner_id == owner.id).order_by(Restaurant.name)).scalars()
+        db.execute(
+            select(Restaurant)
+            .join(StoreManagerAssignment, StoreManagerAssignment.store_id == Restaurant.id)
+            .where(StoreManagerAssignment.manager_id == owner.id)
+            .order_by(Restaurant.name)
+        ).scalars()
     )
 
 

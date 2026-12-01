@@ -7,10 +7,9 @@ import { OrdersBoard } from './OrdersBoard'
 import { PartnerApp, PartnerTestProvider } from './PartnerApp'
 import { SalesPage } from './SalesPage'
 
-const OWNER = { id: 'o1', name: 'Demo Owner', email: 'owner@x.dev', role: 'RESTAURANT_OWNER' }
+const OWNER = { id: 'o1', name: 'Demo Owner', email: 'owner@x.dev', role: 'STORE_OWNER' }
 const RESTAURANT = {
   id: 'r1',
-  owner_id: 'o1',
   name: 'Marwar Rasoi',
   address: 'Sector 21',
   is_open: true,
@@ -66,10 +65,54 @@ describe('Partner app', () => {
     expect(api.calls.find((c) => c.method === 'PUT')?.body).toEqual({ is_open: false })
   })
 
-  it('tells a customer this screen is for restaurant partners', async () => {
+  it('asks an owner with a one-time password to choose their own before anything else', async () => {
+    let changed = false
+    const api = fakeApi((url, request) => {
+      if (url.pathname === '/api/v1/users/me') return { body: { ...OWNER, must_change_password: !changed } }
+      if (url.pathname === '/api/v1/auth/change-password' && request.method === 'POST') {
+        changed = true
+        return { body: {} }
+      }
+      if (url.pathname === '/api/v1/restaurants/mine') return { body: [RESTAURANT] }
+      if (url.pathname === '/api/v1/store-owner/me') return { body: { owner_code: 'QSO-1001' } }
+      return undefined
+    })
+    renderAt('/partner', [{ path: '/partner', element: <PartnerApp /> }])
+    expect(await screen.findByRole('heading', { name: 'Choose your password' })).toBeInTheDocument()
+    expect(api.calls.some((c) => c.path.startsWith('/api/v1/restaurants/mine'))).toBe(false)
+    await userEvent.type(screen.getByLabelText('One-time password'), 'temp-pass-1234')
+    await userEvent.type(screen.getByLabelText('New password (at least 8 characters)'), 'my-own-pass')
+    await userEvent.type(screen.getByLabelText('New password again'), 'my-own-pass')
+    await userEvent.click(screen.getByRole('button', { name: 'Save and continue' }))
+    expect(api.calls.find((c) => c.method === 'POST')?.body).toEqual({ current_password: 'temp-pass-1234', new_password: 'my-own-pass' })
+    expect(await screen.findByText('Marwar Rasoi')).toBeInTheDocument()
+    expect(await screen.findByText('Owner ID QSO-1001')).toBeInTheDocument()
+  })
+
+  it('says when no stores are assigned yet, and why a suspended owner is locked out', async () => {
+    fakeApi((url) => {
+      if (url.pathname === '/api/v1/users/me') return { body: OWNER }
+      if (url.pathname === '/api/v1/restaurants/mine') return { body: [] }
+      return undefined
+    })
+    const first = renderAt('/partner', [{ path: '/partner', element: <PartnerApp /> }])
+    expect(await screen.findByText(/No stores are assigned to you yet/)).toBeInTheDocument()
+    first.unmount()
+
+    fakeApi((url) => {
+      if (url.pathname === '/api/v1/users/me') return { body: OWNER }
+      if (url.pathname === '/api/v1/restaurants/mine')
+        return { status: 403, body: { detail: 'Your store-owner account is suspended. Please contact QuickServe support.' } }
+      return undefined
+    })
+    renderAt('/partner', [{ path: '/partner', element: <PartnerApp /> }])
+    expect(await screen.findByText(/account is suspended/)).toBeInTheDocument()
+  })
+
+  it('tells a customer this screen is for store owners', async () => {
     fakeApi((url) => (url.pathname === '/api/v1/users/me' ? { body: { ...OWNER, role: 'CUSTOMER', name: 'Asha' } } : undefined))
     renderAt('/partner', [{ path: '/partner', element: <PartnerApp /> }])
-    expect(await screen.findByText(/This screen is for restaurant partners/)).toBeInTheDocument()
+    expect(await screen.findByText(/This screen is for store owners/)).toBeInTheDocument()
   })
 })
 

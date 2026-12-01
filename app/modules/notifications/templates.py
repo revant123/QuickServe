@@ -26,7 +26,9 @@ def _rupees(amount: str) -> str:
 
 def messages_for(event_type: str, p: dict) -> list[Message]:
     """Turn one outbox event into the notifications it causes (possibly none)."""
-    customer, owner, place = p["customer_id"], p["owner_id"], p["restaurant_name"]
+    customer, place = p["customer_id"], p["restaurant_name"]
+    # The store's managers. Events written before store management carry one owner_id.
+    managers = p.get("manager_ids") or ([p["owner_id"]] if p.get("owner_id") else [])
     total = _rupees(p["grand_total"])
 
     if event_type == "order.placed":
@@ -50,11 +52,14 @@ def messages_for(event_type: str, p: dict) -> list[Message]:
     if status == "PAID":
         return [
             Message(customer, "order.paid", "Payment received", f"We've sent your order to {place}."),
-            Message(
-                owner,
-                "order.new_for_restaurant",
-                f"New order: {total}, {p['item_count']} item(s)",
-                "Accept it within 4 minutes, or it is rejected automatically and refunded.",
+            *(
+                Message(
+                    manager,
+                    "order.new_for_restaurant",
+                    f"New order: {total}, {p['item_count']} item(s)",
+                    "Accept it within 4 minutes, or it is rejected automatically and refunded.",
+                )
+                for manager in managers
             ),
         ]
     customer_only = {
@@ -86,6 +91,9 @@ def messages_for(event_type: str, p: dict) -> list[Message]:
         refund = f" Your refund of {total} has been started." if previous != "PLACED" else ""
         msgs = [Message(customer, "order.cancelled", "Order cancelled", f"{reason}{refund}"[:300])]
         if previous != "PLACED":  # the restaurant only ever saw paid orders
-            msgs.append(Message(owner, "order.cancelled_for_restaurant", f"Order cancelled: {total}", reason[:300]))
+            msgs += [
+                Message(manager, "order.cancelled_for_restaurant", f"Order cancelled: {total}", reason[:300])
+                for manager in managers
+            ]
         return msgs
     return []  # a status nobody needs to hear about

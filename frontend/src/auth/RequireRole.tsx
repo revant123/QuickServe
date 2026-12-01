@@ -3,12 +3,13 @@ import { Link, Navigate, useLocation } from 'react-router'
 import type { Schemas } from '../api/client'
 import { Loading } from '../components/ui'
 import { useAuth } from './AuthProvider'
+import { ChangePasswordScreen } from './ChangePassword'
 
 type Role = Schemas['Role']
 
 const FOR: Record<Role, string> = {
   RIDER: 'delivery partners',
-  RESTAURANT_OWNER: 'restaurant partners',
+  STORE_OWNER: 'store owners',
   ADMIN: 'QuickServe admins',
   CUSTOMER: 'customers',
 }
@@ -23,6 +24,7 @@ export function RequireRole({ role, children }: { role: Role; children: ReactNod
   const location = useLocation()
   if (!loggedIn) return <Navigate to={`/login?next=${encodeURIComponent(location.pathname)}`} replace />
   if (loading || !user) return <Loading />
+  if (user.must_change_password) return <ChangePasswordScreen />
   if (user.role !== role) {
     return (
       <main className="stack center">
@@ -43,7 +45,7 @@ export function RequireRole({ role, children }: { role: Role; children: ReactNod
 
 /** Where each kind of account starts. */
 export function homeFor(role: Role | undefined): string {
-  if (role === 'RESTAURANT_OWNER') return '/partner'
+  if (role === 'STORE_OWNER') return '/partner'
   if (role === 'RIDER') return '/rider'
   if (role === 'ADMIN') return '/admin'
   return '/'

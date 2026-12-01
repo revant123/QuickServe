@@ -378,6 +378,135 @@
         "title": "AlertUpdateIn",
         "type": "object"
       },
+      "AssignIn": {
+        "properties": {
+          "as_primary": {
+            "default": false,
+            "title": "As Primary",
+            "type": "boolean"
+          },
+          "store_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 50,
+            "minItems": 1,
+            "title": "Store Ids",
+            "type": "array"
+          }
+        },
+        "required": [
+          "store_ids"
+        ],
+        "title": "AssignIn",
+        "type": "object"
+      },
+      "AssignedStore": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "assigned_at": {
+            "format": "date-time",
+            "title": "Assigned At",
+            "type": "string"
+          },
+          "is_open": {
+            "title": "Is Open",
+            "type": "boolean"
+          },
+          "is_primary": {
+            "title": "Is Primary",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "other_managers": {
+            "title": "Other Managers",
+            "type": "integer"
+          },
+          "store_id": {
+            "format": "uuid",
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store_id",
+          "name",
+          "address",
+          "is_open",
+          "is_primary",
+          "assigned_at",
+          "other_managers"
+        ],
+        "title": "AssignedStore",
+        "type": "object"
+      },
+      "AssignmentAction": {
+        "enum": [
+          "ASSIGNED",
+          "REMOVED",
+          "PRIMARY_SET",
+          "PRIMARY_UNSET"
+        ],
+        "title": "AssignmentAction",
+        "type": "string"
+      },
+      "AssignmentEvent": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/AssignmentAction"
+          },
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "manager_id": {
+            "format": "uuid",
+            "title": "Manager Id",
+            "type": "string"
+          },
+          "manager_name": {
+            "title": "Manager Name",
+            "type": "string"
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "store_id": {
+            "format": "uuid",
+            "title": "Store Id",
+            "type": "string"
+          },
+          "store_name": {
+            "title": "Store Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store_id",
+          "store_name",
+          "manager_id",
+          "manager_name",
+          "action",
+          "note",
+          "by",
+          "created_at"
+        ],
+        "title": "AssignmentEvent",
+        "type": "object"
+      },
       "Availability": {
         "description": "What the directory's status column shows. Account status comes first:\na suspended rider shows SUSPENDED even while finishing a trip (on_delivery says so).",
         "enum": [
@@ -583,6 +712,34 @@
           "password"
         ],
         "title": "Body_login_api_v1_auth_login_post",
+        "type": "object"
+      },
+      "Body_my_avatar_api_v1_store_owner_me_avatar_put": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_my_avatar_api_v1_store_owner_me_avatar_put",
+        "type": "object"
+      },
+      "Body_owner_avatar_api_v1_admin_store_owners__user_id__avatar_put": {
+        "properties": {
+          "file": {
+            "contentMediaType": "application/octet-stream",
+            "title": "File",
+            "type": "string"
+          }
+        },
+        "required": [
+          "file"
+        ],
+        "title": "Body_owner_avatar_api_v1_admin_store_owners__user_id__avatar_put",
         "type": "object"
       },
       "CancelRequest": {
@@ -2439,6 +2596,71 @@
         "title": "MyLocations",
         "type": "object"
       },
+      "MyOwnerProfile": {
+        "description": "What a store owner sees about their own account.",
+        "properties": {
+          "account_status": {
+            "$ref": "#/components/schemas/OwnerAccountStatus"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "has_avatar": {
+            "title": "Has Avatar",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_code": {
+            "title": "Owner Code",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "stores": {
+            "items": {
+              "$ref": "#/components/schemas/AssignedStore"
+            },
+            "title": "Stores",
+            "type": "array"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "owner_code",
+          "name",
+          "email",
+          "phone",
+          "account_status",
+          "created_at",
+          "has_avatar",
+          "stores"
+        ],
+        "title": "MyOwnerProfile",
+        "type": "object"
+      },
       "NearbyBatch": {
         "description": "A batch waiting for a rider, as the board shows it. Already batched:\nits orders, stop order and deadline are fixed. No customer addresses.",
         "properties": {
@@ -3253,6 +3475,369 @@
         "title": "OrderSummary",
         "type": "object"
       },
+      "OwnerAccountStatus": {
+        "enum": [
+          "ACTIVE",
+          "SUSPENDED",
+          "DEACTIVATED"
+        ],
+        "title": "OwnerAccountStatus",
+        "type": "string"
+      },
+      "OwnerConvertIn": {
+        "properties": {
+          "phone": {
+            "anyOf": [
+              {
+                "maxLength": 20,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Needed if the account has none",
+            "title": "Phone"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "title": "OwnerConvertIn",
+        "type": "object"
+      },
+      "OwnerCreateIn": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "title": "Email",
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Name",
+            "type": "string"
+          },
+          "phone": {
+            "maxLength": 20,
+            "minLength": 8,
+            "title": "Phone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "email",
+          "phone"
+        ],
+        "title": "OwnerCreateIn",
+        "type": "object"
+      },
+      "OwnerCreated": {
+        "properties": {
+          "owner": {
+            "$ref": "#/components/schemas/OwnerDetail"
+          },
+          "temporary_password": {
+            "title": "Temporary Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "owner",
+          "temporary_password"
+        ],
+        "title": "OwnerCreated",
+        "type": "object"
+      },
+      "OwnerDetail": {
+        "properties": {
+          "account_status": {
+            "$ref": "#/components/schemas/OwnerAccountStatus"
+          },
+          "assignment_history": {
+            "items": {
+              "$ref": "#/components/schemas/AssignmentEvent"
+            },
+            "title": "Assignment History",
+            "type": "array"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "has_avatar": {
+            "title": "Has Avatar",
+            "type": "boolean"
+          },
+          "must_change_password": {
+            "title": "Must Change Password",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_code": {
+            "title": "Owner Code",
+            "type": "string"
+          },
+          "owner_since": {
+            "format": "date-time",
+            "title": "Owner Since",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "status_history": {
+            "items": {
+              "$ref": "#/components/schemas/StatusEvent"
+            },
+            "title": "Status History",
+            "type": "array"
+          },
+          "stores": {
+            "items": {
+              "$ref": "#/components/schemas/AssignedStore"
+            },
+            "title": "Stores",
+            "type": "array"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "owner_code",
+          "name",
+          "email",
+          "phone",
+          "account_status",
+          "created_at",
+          "owner_since",
+          "has_avatar",
+          "must_change_password",
+          "stores",
+          "status_history",
+          "assignment_history"
+        ],
+        "title": "OwnerDetail",
+        "type": "object"
+      },
+      "OwnerPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OwnerRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "OwnerPage",
+        "type": "object"
+      },
+      "OwnerRow": {
+        "properties": {
+          "account_status": {
+            "$ref": "#/components/schemas/OwnerAccountStatus"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "has_avatar": {
+            "title": "Has Avatar",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_code": {
+            "title": "Owner Code",
+            "type": "string"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "primary_stores": {
+            "title": "Primary Stores",
+            "type": "integer"
+          },
+          "stores": {
+            "title": "Stores",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "owner_code",
+          "name",
+          "email",
+          "phone",
+          "account_status",
+          "stores",
+          "primary_stores",
+          "created_at",
+          "has_avatar"
+        ],
+        "title": "OwnerRow",
+        "type": "object"
+      },
+      "OwnerSort": {
+        "enum": [
+          "name",
+          "newest",
+          "stores"
+        ],
+        "title": "OwnerSort",
+        "type": "string"
+      },
+      "OwnerStatusIn": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OwnerAccountStatus"
+          }
+        },
+        "required": [
+          "status",
+          "reason"
+        ],
+        "title": "OwnerStatusIn",
+        "type": "object"
+      },
+      "OwnerSummary": {
+        "properties": {
+          "active": {
+            "title": "Active",
+            "type": "integer"
+          },
+          "deactivated": {
+            "title": "Deactivated",
+            "type": "integer"
+          },
+          "owners": {
+            "title": "Owners",
+            "type": "integer"
+          },
+          "stores": {
+            "title": "Stores",
+            "type": "integer"
+          },
+          "stores_without_active_primary": {
+            "title": "Stores Without Active Primary",
+            "type": "integer"
+          },
+          "suspended": {
+            "title": "Suspended",
+            "type": "integer"
+          },
+          "unassigned_stores": {
+            "title": "Unassigned Stores",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "owners",
+          "active",
+          "suspended",
+          "deactivated",
+          "stores",
+          "unassigned_stores",
+          "stores_without_active_primary"
+        ],
+        "title": "OwnerSummary",
+        "type": "object"
+      },
+      "PasswordChangeIn": {
+        "properties": {
+          "current_password": {
+            "maxLength": 128,
+            "minLength": 1,
+            "title": "Current Password",
+            "type": "string"
+          },
+          "new_password": {
+            "maxLength": 128,
+            "minLength": 8,
+            "title": "New Password",
+            "type": "string"
+          }
+        },
+        "required": [
+          "current_password",
+          "new_password"
+        ],
+        "title": "PasswordChangeIn",
+        "type": "object"
+      },
       "PaymentOut": {
         "properties": {
           "amount": {
@@ -3319,6 +3904,50 @@
         ],
         "title": "PaymentStatus",
         "type": "string"
+      },
+      "PerformanceReport": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "stores": {
+            "items": {
+              "$ref": "#/components/schemas/StorePerformance"
+            },
+            "title": "Stores",
+            "type": "array"
+          },
+          "totals": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StorePerformance"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "until": {
+            "format": "date-time",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "days",
+          "since",
+          "until",
+          "stores",
+          "totals"
+        ],
+        "title": "PerformanceReport",
+        "type": "object"
       },
       "PricingInfo": {
         "description": "What the app shows on a \"why am I paying this?\" screen.",
@@ -3697,6 +4326,26 @@
           "restaurants_corrected"
         ],
         "title": "RatingsReport",
+        "type": "object"
+      },
+      "ReassignIn": {
+        "properties": {
+          "from_manager_id": {
+            "format": "uuid",
+            "title": "From Manager Id",
+            "type": "string"
+          },
+          "to_manager_id": {
+            "format": "uuid",
+            "title": "To Manager Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from_manager_id",
+          "to_manager_id"
+        ],
+        "title": "ReassignIn",
         "type": "object"
       },
       "RejectIn": {
@@ -4086,11 +4735,6 @@
             "title": "Name",
             "type": "string"
           },
-          "owner_id": {
-            "format": "uuid",
-            "title": "Owner Id",
-            "type": "string"
-          },
           "packaging_charge": {
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Packaging Charge",
@@ -4115,7 +4759,6 @@
         },
         "required": [
           "id",
-          "owner_id",
           "name",
           "address",
           "is_open",
@@ -5373,7 +6016,7 @@
       "Role": {
         "enum": [
           "CUSTOMER",
-          "RESTAURANT_OWNER",
+          "STORE_OWNER",
           "RIDER",
           "ADMIN"
         ],
@@ -5529,6 +6172,20 @@
           "dishes"
         ],
         "title": "SearchResult",
+        "type": "object"
+      },
+      "SetPrimaryIn": {
+        "properties": {
+          "manager_id": {
+            "format": "uuid",
+            "title": "Manager Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "manager_id"
+        ],
+        "title": "SetPrimaryIn",
         "type": "object"
       },
       "SimulatedOutcome": {
@@ -5692,6 +6349,45 @@
         "title": "StatusChangeOut",
         "type": "object"
       },
+      "StatusEvent": {
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OwnerAccountStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "to_status": {
+            "$ref": "#/components/schemas/OwnerAccountStatus"
+          }
+        },
+        "required": [
+          "from_status",
+          "to_status",
+          "reason",
+          "by",
+          "created_at"
+        ],
+        "title": "StatusEvent",
+        "type": "object"
+      },
       "StatusEventOut": {
         "properties": {
           "actor": {
@@ -5812,6 +6508,223 @@
           "planned_at"
         ],
         "title": "StopOut",
+        "type": "object"
+      },
+      "StoreManager": {
+        "properties": {
+          "account_status": {
+            "$ref": "#/components/schemas/OwnerAccountStatus"
+          },
+          "is_primary": {
+            "title": "Is Primary",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "owner_code": {
+            "title": "Owner Code",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "name",
+          "owner_code",
+          "is_primary",
+          "account_status"
+        ],
+        "title": "StoreManager",
+        "type": "object"
+      },
+      "StorePage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/StoreRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "StorePage",
+        "type": "object"
+      },
+      "StorePerformance": {
+        "properties": {
+          "avg_order_value": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Order Value"
+          },
+          "avg_prep_minutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avg Prep Minutes"
+          },
+          "cancelled_or_rejected": {
+            "title": "Cancelled Or Rejected",
+            "type": "integer"
+          },
+          "completion_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completion Rate"
+          },
+          "delivered": {
+            "title": "Delivered",
+            "type": "integer"
+          },
+          "food_sales": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Food Sales",
+            "type": "string"
+          },
+          "is_primary": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Primary"
+          },
+          "missed": {
+            "title": "Missed",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "rating_count": {
+            "title": "Rating Count",
+            "type": "integer"
+          },
+          "store_id": {
+            "format": "uuid",
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store_id",
+          "name",
+          "orders",
+          "delivered",
+          "cancelled_or_rejected",
+          "missed",
+          "food_sales",
+          "avg_order_value",
+          "avg_prep_minutes",
+          "completion_rate",
+          "rating",
+          "rating_count"
+        ],
+        "title": "StorePerformance",
+        "type": "object"
+      },
+      "StoreRow": {
+        "properties": {
+          "address": {
+            "title": "Address",
+            "type": "string"
+          },
+          "is_open": {
+            "title": "Is Open",
+            "type": "boolean"
+          },
+          "managers": {
+            "items": {
+              "$ref": "#/components/schemas/StoreManager"
+            },
+            "title": "Managers",
+            "type": "array"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "needs_attention": {
+            "title": "Needs Attention",
+            "type": "boolean"
+          },
+          "store_id": {
+            "format": "uuid",
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store_id",
+          "name",
+          "address",
+          "is_open",
+          "managers",
+          "needs_attention"
+        ],
+        "title": "StoreRow",
         "type": "object"
       },
       "TimeoutReport": {
@@ -6262,7 +7175,6 @@
             "default": "CUSTOMER",
             "enum": [
               "CUSTOMER",
-              "RESTAURANT_OWNER",
               "RIDER"
             ],
             "title": "Role",
@@ -6288,6 +7200,11 @@
             "format": "uuid",
             "title": "Id",
             "type": "string"
+          },
+          "must_change_password": {
+            "default": false,
+            "title": "Must Change Password",
+            "type": "boolean"
           },
           "name": {
             "title": "Name",
@@ -7748,6 +8665,839 @@
         ]
       }
     },
+    "/api/v1/admin/store-owners": {
+      "get": {
+        "description": "Admins. Every store owner, with how many stores each manages.",
+        "operationId": "owners_api_v1_admin_store_owners_get",
+        "parameters": [
+          {
+            "description": "Name, email, phone or owner ID (QSO-...)",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Name, email, phone or owner ID (QSO-...)",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/OwnerAccountStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/OwnerSort",
+              "default": "name"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Owners",
+        "tags": [
+          "admin: store owners"
+        ]
+      },
+      "post": {
+        "description": "Admins. A new store-owner account. The response carries a one-time password,\nshown once: the owner must replace it at first login. An email that already\nhas an account is refused (convert that account instead).",
+        "operationId": "create_owner_api_v1_admin_store_owners_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerCreateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerCreated"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Create Owner",
+        "tags": [
+          "admin: store owners"
+        ]
+      }
+    },
+    "/api/v1/admin/store-owners/convert": {
+      "post": {
+        "description": "Admins. An existing customer becomes a store owner: the same account, so\ntheir orders and history stay. Refused while they have an order in progress.",
+        "operationId": "convert_api_v1_admin_store_owners_convert_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerConvertIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Convert",
+        "tags": [
+          "admin: store owners"
+        ]
+      }
+    },
+    "/api/v1/admin/store-owners/summary": {
+      "get": {
+        "description": "Admins. Counts for the stat cards, including stores that need a manager.",
+        "operationId": "owners_summary_api_v1_admin_store_owners_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Owners Summary",
+        "tags": [
+          "admin: store owners"
+        ]
+      }
+    },
+    "/api/v1/admin/store-owners/{user_id}": {
+      "get": {
+        "description": "Admins. Profile, assigned stores, status and assignment history.",
+        "operationId": "owner_api_v1_admin_store_owners__user_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Owner",
+        "tags": [
+          "admin: store owners"
+        ]
+      }
+    },
+    "/api/v1/admin/store-owners/{user_id}/avatar": {
+      "delete": {
+        "operationId": "owner_avatar_remove_api_v1_admin_store_owners__user_id__avatar_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Owner Avatar Remove",
+        "tags": [
+          "admin: store owners"
+        ]
+      },
+      "put": {
+        "description": "Admins. Set the profile picture (PNG, JPEG or WebP, up to 256 KB).",
+        "operationId": "owner_avatar_api_v1_admin_store_owners__user_id__avatar_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_owner_avatar_api_v1_admin_store_owners__user_id__avatar_put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Owner Avatar",
+        "tags": [
+          "admin: store owners"
+        ]
+      }
+    },
+    "/api/v1/admin/store-owners/{user_id}/performance": {
+      "get": {
+        "description": "Admins. Owner-wise store performance: each assigned store, and the total.",
+        "operationId": "owner_performance_api_v1_admin_store_owners__user_id__performance_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many days back from now",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "How many days back from now",
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerformanceReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Owner Performance",
+        "tags": [
+          "admin: store owners"
+        ]
+      }
+    },
+    "/api/v1/admin/store-owners/{user_id}/status": {
+      "post": {
+        "description": "Admins. Activate, suspend or deactivate, with a reason. Takes effect on the\nowner's next request. Deactivating is refused while they're a store's primary manager.",
+        "operationId": "owner_status_api_v1_admin_store_owners__user_id__status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnerStatusIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Owner Status",
+        "tags": [
+          "admin: store owners"
+        ]
+      }
+    },
+    "/api/v1/admin/store-owners/{user_id}/stores": {
+      "post": {
+        "description": "Admins. Assign one or more stores. A store's first manager becomes its primary;\n`as_primary` makes this owner primary where someone else was.",
+        "operationId": "assign_api_v1_admin_store_owners__user_id__stores_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Assign",
+        "tags": [
+          "admin: store owners"
+        ]
+      }
+    },
+    "/api/v1/admin/store-owners/{user_id}/stores/{store_id}": {
+      "delete": {
+        "description": "Admins. Remove a store from an owner. The primary can only be removed if\nanother of the store's managers takes over.",
+        "operationId": "unassign_api_v1_admin_store_owners__user_id__stores__store_id__delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Needed when removing the primary manager",
+            "in": "query",
+            "name": "new_primary_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Needed when removing the primary manager",
+              "title": "New Primary Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnerDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Unassign",
+        "tags": [
+          "admin: store owners"
+        ]
+      }
+    },
+    "/api/v1/admin/stores": {
+      "get": {
+        "description": "Admins. Every store with its managers (primary first). `attention_only`:\nstores with no manager, or whose primary isn't active.",
+        "operationId": "stores_api_v1_admin_stores_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "attention_only",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Attention Only",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StorePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Stores",
+        "tags": [
+          "admin: store owners"
+        ]
+      }
+    },
+    "/api/v1/admin/stores/{store_id}/primary": {
+      "post": {
+        "description": "Admins. Make one of the store's managers its primary manager.",
+        "operationId": "set_primary_api_v1_admin_stores__store_id__primary_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPrimaryIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreRow"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Set Primary",
+        "tags": [
+          "admin: store owners"
+        ]
+      }
+    },
+    "/api/v1/admin/stores/{store_id}/reassign": {
+      "post": {
+        "description": "Admins. Move a store from one owner to another; the new owner takes the old one's place.",
+        "operationId": "reassign_api_v1_admin_stores__store_id__reassign_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReassignIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreRow"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Reassign",
+        "tags": [
+          "admin: store owners"
+        ]
+      }
+    },
     "/api/v1/admin/surge/rain": {
       "delete": {
         "operationId": "end_rain_api_v1_admin_surge_rain_delete",
@@ -8049,6 +9799,46 @@
         "tags": [
           "users",
           "admin"
+        ]
+      }
+    },
+    "/api/v1/auth/change-password": {
+      "post": {
+        "description": "Anyone logged in: choose a new password (needs the current one). Accounts an\nadmin created with a one-time password must do this before anything else.",
+        "operationId": "change_password_api_v1_auth_change_password_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Change Password",
+        "tags": [
+          "auth"
         ]
       }
     },
@@ -9633,7 +11423,7 @@
         ]
       },
       "post": {
-        "description": "Restaurant owners only. You become the owner of the restaurant you create.",
+        "description": "Admins only. The new store has no manager until an admin assigns one\n(Store Manager Management: POST /admin/store-owners/{id}/stores).",
         "operationId": "create_restaurant_api_v1_restaurants_post",
         "requestBody": {
           "content": {
@@ -9680,7 +11470,7 @@
     },
     "/api/v1/restaurants/mine": {
       "get": {
-        "description": "Restaurant owners: the restaurants you own (Phase 14).",
+        "description": "Store owners: the stores assigned to you. 403 with the reason if your account is suspended or deactivated.",
         "operationId": "my_restaurants_api_v1_restaurants_mine_get",
         "responses": {
           "200": {
@@ -10386,6 +12176,70 @@
         "summary": "Order Board",
         "tags": [
           "orders",
+          "partners"
+        ]
+      }
+    },
+    "/api/v1/restaurants/{restaurant_id}/performance": {
+      "get": {
+        "description": "The store's managers (and admins). Orders, completion, sales, average order\nvalue, prep time and rating over the last `days` days.",
+        "operationId": "store_performance_api_v1_restaurants__restaurant_id__performance_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "restaurant_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Restaurant Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "How many days back from now",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 30,
+              "description": "How many days back from now",
+              "maximum": 365,
+              "minimum": 1,
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PerformanceReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Store Performance",
+        "tags": [
+          "admin: store owners",
           "partners"
         ]
       }
@@ -11110,6 +12964,122 @@
         "summary": "Search",
         "tags": [
           "discovery"
+        ]
+      }
+    },
+    "/api/v1/store-owner/me": {
+      "get": {
+        "description": "Store owners. Your owner ID, account status and assigned stores (works while\nsuspended, so the app can say why).",
+        "operationId": "me_api_v1_store_owner_me_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyOwnerProfile"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Me",
+        "tags": [
+          "admin: store owners",
+          "partners"
+        ]
+      }
+    },
+    "/api/v1/store-owner/me/avatar": {
+      "put": {
+        "operationId": "my_avatar_api_v1_store_owner_me_avatar_put",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_my_avatar_api_v1_store_owner_me_avatar_put"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "My Avatar",
+        "tags": [
+          "admin: store owners",
+          "partners"
+        ]
+      }
+    },
+    "/api/v1/store-owners/{user_id}/avatar": {
+      "get": {
+        "description": "The picture itself: admins, or the owner themselves.",
+        "operationId": "avatar_api_v1_store_owners__user_id__avatar_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Avatar",
+        "tags": [
+          "admin: store owners",
+          "partners"
         ]
       }
     },

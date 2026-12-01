@@ -129,7 +129,7 @@ def order_board(
     view: Literal["active", "recent"] = "active",
     limit: int = Query(50, ge=1, le=100),
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(Role.RESTAURANT_OWNER, Role.ADMIN)),
+    user: User = Depends(require_roles(Role.STORE_OWNER, Role.ADMIN)),
 ):
     """The restaurant's owner. `active`: paid orders the kitchen still has to act on, oldest first.
     `recent`: finished, cancelled and picked-up orders, newest first."""
@@ -141,7 +141,7 @@ def sales_report(
     restaurant_id: uuid.UUID,
     day: date | None = None,
     db: Session = Depends(get_db),
-    user: User = Depends(require_roles(Role.RESTAURANT_OWNER, Role.ADMIN)),
+    user: User = Depends(require_roles(Role.STORE_OWNER, Role.ADMIN)),
 ):
     """The restaurant's owner. One day's orders, sales, commission and estimated payout
     (default: today in the restaurant's time zone)."""

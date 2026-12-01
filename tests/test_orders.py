@@ -76,7 +76,7 @@ def test_illegal_transitions_are_refused(db, restaurant, customer, make_item, ow
 def test_who_you_are_decides_what_you_can_do(db, restaurant, customer, make_item, make_user, owner, rider):
     item = make_item(stock=10)
     order = _paid_order(db, customer, restaurant, (item, 1))
-    other_owner = make_user(Role.RESTAURANT_OWNER)
+    other_owner = make_user(Role.STORE_OWNER)
     other_customer = make_user(Role.CUSTOMER)
 
     with pytest.raises(Forbidden, match="As customer"):

@@ -2993,3 +2993,64 @@ button.stat-card {
 .sharing-note.off::before {
   background: #9a9a9a;
 }
+
+/* ---------- Store Manager Management (admin) ---------- */
+.own-ACTIVE {
+  background: #dcefe1;
+  color: var(--green);
+}
+
+.own-SUSPENDED {
+  background: #fbecc9;
+  color: #7a5212;
+}
+
+.own-DEACTIVATED {
+  background: #fdecea;
+  color: var(--danger);
+}
+
+img.avatar {
+  object-fit: cover;
+}
+
+.temp-password {
+  font-size: 20px;
+  padding: 10px 14px;
+  border: 1px dashed var(--maroon);
+  border-radius: 10px;
+  background: var(--paper);
+  user-select: all;
+  word-break: break-all;
+}
+
+.review-card.attention {
+  border-color: #e7a19a;
+}
+
+.manager-list {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.pick-list {
+  display: grid;
+  gap: 6px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.sticky-actions {
+  position: sticky;
+  bottom: 0;
+  background: var(--ivory);
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+  justify-content: space-between;
+}
+
+.owner-id {
+  font-size: 12px;
+  margin: 0;
+}
