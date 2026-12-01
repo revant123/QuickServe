@@ -56,6 +56,10 @@ class RiderDay(BaseModel):
     online: bool
     # Only ACTIVE riders can go online; the app explains the others.
     account_status: RiderAccountStatus
+    # The rider's own average rating (null until enough customers have rated) and
+    # how many ratings. Riders see their own numbers only, never who rated them.
+    rating: Decimal | None
+    rating_count: int
     vehicle: Vehicle
     max_orders: int
     # The rider's last known position (null until they've chosen one) and how

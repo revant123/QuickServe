@@ -142,3 +142,70 @@ export function initials(name: string): string {
   const parts = name.trim().split(/\s+/)
   return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? (parts[parts.length - 1]?.[0] ?? '') : '')).toUpperCase() || '?'
 }
+
+// ---------- ratings, reviews and reports (phase 2) ----------
+
+export type AdminReview = Schemas['AdminRiderReview']
+export type ReportStatus = Schemas['ReportStatus']
+export type ProblemCategory = Schemas['ProblemCategory']
+
+export function useRiderReviews(userId: string, f: { stars: number | null; reported: boolean | null; page: number }) {
+  return useQuery({
+    queryKey: ['admin', 'riders', 'reviews', userId, f],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/admin/riders/{user_id}/reviews', {
+          params: { path: { user_id: userId }, query: { stars: f.stars ?? undefined, reported: f.reported ?? undefined, page: f.page, page_size: 10 } },
+          signal,
+        }),
+      ),
+    placeholderData: keepPreviousData,
+  })
+}
+
+export function useReportQueue(statuses: ReportStatus[], page: number) {
+  return useQuery({
+    queryKey: ['admin', 'reports', statuses, page],
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/admin/rider-reports', { params: { query: { status: statuses, page, page_size: 20 } }, signal })),
+    placeholderData: keepPreviousData,
+    refetchInterval: 30_000,
+  })
+}
+
+/** Open + investigating, for the sidebar badge. */
+export function useOpenReportCount() {
+  const q = useReportQueue(['OPEN', 'INVESTIGATING'], 1)
+  return q.data ? q.data.open + q.data.investigating : 0
+}
+
+export function useUpdateReport(reviewId: string) {
+  const refresh = useRefresh()
+  return useMutation({
+    mutationFn: async (body: { status: ReportStatus; note: string }) =>
+      unwrap(await api.PATCH('/api/v1/admin/rider-reports/{review_id}', { params: { path: { review_id: reviewId } }, body })),
+    onSuccess: refresh,
+  })
+}
+
+export const REPORT_LABEL: Record<ReportStatus, string> = {
+  OPEN: 'Open',
+  INVESTIGATING: 'Investigating',
+  RESOLVED: 'Resolved',
+  DISMISSED: 'Dismissed',
+}
+
+export const PROBLEM_SHORT: Record<ProblemCategory, string> = {
+  LATE: 'Late',
+  RUDE_OR_UNSAFE: 'Rude or unsafe',
+  FOOD_DAMAGED: 'Food damaged',
+  WRONG_ORDER: 'Wrong order',
+  NOT_DELIVERED: 'Not delivered',
+  OTHER: 'Other',
+}
+
+/** Where a report can go next (the server checks again). */
+export function nextReportSteps(s: ReportStatus): ReportStatus[] {
+  if (s === 'OPEN') return ['INVESTIGATING', 'RESOLVED', 'DISMISSED']
+  if (s === 'INVESTIGATING') return ['INVESTIGATING', 'RESOLVED', 'DISMISSED']
+  return ['INVESTIGATING']
+}

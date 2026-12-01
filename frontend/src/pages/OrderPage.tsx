@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router'
 import { api, ApiError, unwrap } from '../api/client'
 import { useOrder, useTimeline } from '../api/queries'
 import type { OrderStatus } from '../api/types'
+import { RiderReviewForm } from './RiderReviewForm'
 import { ErrorBox, Loading, TopBar } from '../components/ui'
 import { rupees } from '../lib/money'
 import { STATUS_LABEL } from '../lib/status'
@@ -183,6 +184,7 @@ export function OrderPage() {
           {cancel.isError && <ErrorBox error={cancel.error} />}
 
           {o.status === 'DELIVERED' && <ReviewForm orderId={o.id} restaurantId={o.restaurant_id} />}
+          {o.status === 'DELIVERED' && o.rider_name && <RiderReviewForm orderId={o.id} riderName={o.rider_name} />}
 
           {timeline.data && timeline.data.length > 0 && (
             <details className="panel">

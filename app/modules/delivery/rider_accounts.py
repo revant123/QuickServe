@@ -25,10 +25,11 @@ import re
 import uuid
 from datetime import timedelta
 
-from sqlalchemy import Select, and_, case, exists, func, literal, or_, select, update
+from sqlalchemy import Numeric, Select, and_, case, cast, exists, func, literal, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.exceptions import Conflict, NotFound, Unprocessable
 from app.core.logging import log_event
 from app.database.session import transaction
@@ -319,8 +320,8 @@ def _row(r) -> RiderRow:
         email=user.email,
         phone=user.phone,
         avatar_url=None,  # needs file storage; the app shows initials
-        rating_avg=None,  # rider ratings arrive in phase 2
-        rating_count=0,
+        rating_avg=profile.rating,  # None until rating_min_count customers have rated
+        rating_count=profile.rating_count,
         total_deliveries=r.total,
         completed_deliveries=r.completed,
         cancelled_deliveries=r.cancelled,
@@ -378,6 +379,14 @@ def directory(
             DirectorySort.TOTAL: c["total"],
             DirectorySort.COMPLETED: c["completed"],
             DirectorySort.CANCELLED: c["cancelled"],
+            # The average once enough people have rated; riders with too few sort last.
+            DirectorySort.RATING: case(
+                (
+                    RiderProfile.rating_count >= get_settings().rating_min_count,
+                    cast(RiderProfile.rating_sum, Numeric) / RiderProfile.rating_count,
+                ),
+                else_=None,
+            ),
         }[sort]
         order = key.desc().nulls_last() if descending else key.asc().nulls_last()
         rows = db.execute(_page(query.order_by(order, RiderProfile.user_id), page, page_size)).all()
