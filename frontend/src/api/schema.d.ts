@@ -409,6 +409,258 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/store-owners": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owners
+         * @description Admins. Every store owner, with how many stores each manages.
+         */
+        get: operations["owners_api_v1_admin_store_owners_get"];
+        put?: never;
+        /**
+         * Create Owner
+         * @description Admins. A new store-owner account. The response carries a one-time password,
+         *     shown once: the owner must replace it at first login. An email that already
+         *     has an account is refused (convert that account instead).
+         */
+        post: operations["create_owner_api_v1_admin_store_owners_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/store-owners/convert": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Convert
+         * @description Admins. An existing customer becomes a store owner: the same account, so
+         *     their orders and history stay. Refused while they have an order in progress.
+         */
+        post: operations["convert_api_v1_admin_store_owners_convert_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/store-owners/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owners Summary
+         * @description Admins. Counts for the stat cards, including stores that need a manager.
+         */
+        get: operations["owners_summary_api_v1_admin_store_owners_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/store-owners/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owner
+         * @description Admins. Profile, assigned stores, status and assignment history.
+         */
+        get: operations["owner_api_v1_admin_store_owners__user_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/store-owners/{user_id}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Owner Avatar
+         * @description Admins. Set the profile picture (PNG, JPEG or WebP, up to 256 KB).
+         */
+        put: operations["owner_avatar_api_v1_admin_store_owners__user_id__avatar_put"];
+        post?: never;
+        /** Owner Avatar Remove */
+        delete: operations["owner_avatar_remove_api_v1_admin_store_owners__user_id__avatar_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/store-owners/{user_id}/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Owner Performance
+         * @description Admins. Owner-wise store performance: each assigned store, and the total.
+         */
+        get: operations["owner_performance_api_v1_admin_store_owners__user_id__performance_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/store-owners/{user_id}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Owner Status
+         * @description Admins. Activate, suspend or deactivate, with a reason. Takes effect on the
+         *     owner's next request. Deactivating is refused while they're a store's primary manager.
+         */
+        post: operations["owner_status_api_v1_admin_store_owners__user_id__status_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/store-owners/{user_id}/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Assign
+         * @description Admins. Assign one or more stores. A store's first manager becomes its primary;
+         *     `as_primary` makes this owner primary where someone else was.
+         */
+        post: operations["assign_api_v1_admin_store_owners__user_id__stores_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/store-owners/{user_id}/stores/{store_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Unassign
+         * @description Admins. Remove a store from an owner. The primary can only be removed if
+         *     another of the store's managers takes over.
+         */
+        delete: operations["unassign_api_v1_admin_store_owners__user_id__stores__store_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stores": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Stores
+         * @description Admins. Every store with its managers (primary first). `attention_only`:
+         *     stores with no manager, or whose primary isn't active.
+         */
+        get: operations["stores_api_v1_admin_stores_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stores/{store_id}/primary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Set Primary
+         * @description Admins. Make one of the store's managers its primary manager.
+         */
+        post: operations["set_primary_api_v1_admin_stores__store_id__primary_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/stores/{store_id}/reassign": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reassign
+         * @description Admins. Move a store from one owner to another; the new owner takes the old one's place.
+         */
+        post: operations["reassign_api_v1_admin_stores__store_id__reassign_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/surge/rain": {
         parameters: {
             query?: never;
@@ -512,6 +764,27 @@ export interface paths {
          *     is carrying a delivery, or the account isn't a customer or rider.
          */
         patch: operations["change_role_api_v1_admin_users__user_id__role_patch"];
+        trace?: never;
+    };
+    "/api/v1/auth/change-password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Password
+         * @description Anyone logged in: choose a new password (needs the current one). Accounts an
+         *     admin created with a one-time password must do this before anything else.
+         */
+        post: operations["change_password_api_v1_auth_change_password_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/auth/login": {
@@ -1041,7 +1314,8 @@ export interface paths {
         put?: never;
         /**
          * Create Restaurant
-         * @description Restaurant owners only. You become the owner of the restaurant you create.
+         * @description Admins only. The new store has no manager until an admin assigns one
+         *     (Store Manager Management: POST /admin/store-owners/{id}/stores).
          */
         post: operations["create_restaurant_api_v1_restaurants_post"];
         delete?: never;
@@ -1059,7 +1333,7 @@ export interface paths {
         };
         /**
          * My Restaurants
-         * @description Restaurant owners: the restaurants you own (Phase 14).
+         * @description Store owners: the stores assigned to you. 403 with the reason if your account is suspended or deactivated.
          */
         get: operations["my_restaurants_api_v1_restaurants_mine_get"];
         put?: never;
@@ -1246,6 +1520,27 @@ export interface paths {
          *     `recent`: finished, cancelled and picked-up orders, newest first.
          */
         get: operations["order_board_api_v1_restaurants__restaurant_id__orders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/restaurants/{restaurant_id}/performance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Store Performance
+         * @description The store's managers (and admins). Orders, completion, sales, average order
+         *     value, prep time and rating over the last `days` days.
+         */
+        get: operations["store_performance_api_v1_restaurants__restaurant_id__performance_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1545,6 +1840,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/store-owner/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Me
+         * @description Store owners. Your owner ID, account status and assigned stores (works while
+         *     suspended, so the app can say why).
+         */
+        get: operations["me_api_v1_store_owner_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-owner/me/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** My Avatar */
+        put: operations["my_avatar_api_v1_store_owner_me_avatar_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/store-owners/{user_id}/avatar": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Avatar
+         * @description The picture itself: admins, or the owner themselves.
+         */
+        get: operations["avatar_api_v1_store_owners__user_id__avatar_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -1793,6 +2146,71 @@ export interface components {
             note: string;
             status: components["schemas"]["ReportStatus"];
         };
+        /** AssignIn */
+        AssignIn: {
+            /**
+             * As Primary
+             * @default false
+             */
+            as_primary: boolean;
+            /** Store Ids */
+            store_ids: string[];
+        };
+        /** AssignedStore */
+        AssignedStore: {
+            /** Address */
+            address: string;
+            /**
+             * Assigned At
+             * Format: date-time
+             */
+            assigned_at: string;
+            /** Is Open */
+            is_open: boolean;
+            /** Is Primary */
+            is_primary: boolean;
+            /** Name */
+            name: string;
+            /** Other Managers */
+            other_managers: number;
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+        };
+        /**
+         * AssignmentAction
+         * @enum {string}
+         */
+        AssignmentAction: "ASSIGNED" | "REMOVED" | "PRIMARY_SET" | "PRIMARY_UNSET";
+        /** AssignmentEvent */
+        AssignmentEvent: {
+            action: components["schemas"]["AssignmentAction"];
+            /** By */
+            by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Manager Id
+             * Format: uuid
+             */
+            manager_id: string;
+            /** Manager Name */
+            manager_name: string;
+            /** Note */
+            note: string;
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+            /** Store Name */
+            store_name: string;
+        };
         /**
          * Availability
          * @description What the directory's status column shows. Account status comes first:
@@ -1873,6 +2291,16 @@ export interface components {
             scope: string;
             /** Username */
             username: string;
+        };
+        /** Body_my_avatar_api_v1_store_owner_me_avatar_put */
+        Body_my_avatar_api_v1_store_owner_me_avatar_put: {
+            /** File */
+            file: string;
+        };
+        /** Body_owner_avatar_api_v1_admin_store_owners__user_id__avatar_put */
+        Body_owner_avatar_api_v1_admin_store_owners__user_id__avatar_put: {
+            /** File */
+            file: string;
         };
         /** CancelRequest */
         CancelRequest: {
@@ -2566,6 +2994,35 @@ export interface components {
             sharing: boolean;
         };
         /**
+         * MyOwnerProfile
+         * @description What a store owner sees about their own account.
+         */
+        MyOwnerProfile: {
+            account_status: components["schemas"]["OwnerAccountStatus"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Email */
+            email: string;
+            /** Has Avatar */
+            has_avatar: boolean;
+            /** Name */
+            name: string;
+            /** Owner Code */
+            owner_code: string;
+            /** Phone */
+            phone: string | null;
+            /** Stores */
+            stores: components["schemas"]["AssignedStore"][];
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /**
          * NearbyBatch
          * @description A batch waiting for a rider, as the board shows it. Already batched:
          *     its orders, stop order and deadline are fixed. No customer addresses.
@@ -2871,6 +3328,153 @@ export interface components {
             restaurant_name: string;
             status: components["schemas"]["OrderStatus"];
         };
+        /**
+         * OwnerAccountStatus
+         * @enum {string}
+         */
+        OwnerAccountStatus: "ACTIVE" | "SUSPENDED" | "DEACTIVATED";
+        /** OwnerConvertIn */
+        OwnerConvertIn: {
+            /**
+             * Phone
+             * @description Needed if the account has none
+             */
+            phone?: string | null;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /** OwnerCreateIn */
+        OwnerCreateIn: {
+            /**
+             * Email
+             * Format: email
+             */
+            email: string;
+            /** Name */
+            name: string;
+            /** Phone */
+            phone: string;
+        };
+        /** OwnerCreated */
+        OwnerCreated: {
+            owner: components["schemas"]["OwnerDetail"];
+            /** Temporary Password */
+            temporary_password: string;
+        };
+        /** OwnerDetail */
+        OwnerDetail: {
+            account_status: components["schemas"]["OwnerAccountStatus"];
+            /** Assignment History */
+            assignment_history: components["schemas"]["AssignmentEvent"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Email */
+            email: string;
+            /** Has Avatar */
+            has_avatar: boolean;
+            /** Must Change Password */
+            must_change_password: boolean;
+            /** Name */
+            name: string;
+            /** Owner Code */
+            owner_code: string;
+            /**
+             * Owner Since
+             * Format: date-time
+             */
+            owner_since: string;
+            /** Phone */
+            phone: string | null;
+            /** Status History */
+            status_history: components["schemas"]["StatusEvent"][];
+            /** Stores */
+            stores: components["schemas"]["AssignedStore"][];
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /** OwnerPage */
+        OwnerPage: {
+            /** Items */
+            items: components["schemas"]["OwnerRow"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** OwnerRow */
+        OwnerRow: {
+            account_status: components["schemas"]["OwnerAccountStatus"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Email */
+            email: string;
+            /** Has Avatar */
+            has_avatar: boolean;
+            /** Name */
+            name: string;
+            /** Owner Code */
+            owner_code: string;
+            /** Phone */
+            phone: string | null;
+            /** Primary Stores */
+            primary_stores: number;
+            /** Stores */
+            stores: number;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /**
+         * OwnerSort
+         * @enum {string}
+         */
+        OwnerSort: "name" | "newest" | "stores";
+        /** OwnerStatusIn */
+        OwnerStatusIn: {
+            /** Reason */
+            reason: string;
+            status: components["schemas"]["OwnerAccountStatus"];
+        };
+        /** OwnerSummary */
+        OwnerSummary: {
+            /** Active */
+            active: number;
+            /** Deactivated */
+            deactivated: number;
+            /** Owners */
+            owners: number;
+            /** Stores */
+            stores: number;
+            /** Stores Without Active Primary */
+            stores_without_active_primary: number;
+            /** Suspended */
+            suspended: number;
+            /** Unassigned Stores */
+            unassigned_stores: number;
+        };
+        /** PasswordChangeIn */
+        PasswordChangeIn: {
+            /** Current Password */
+            current_password: string;
+            /** New Password */
+            new_password: string;
+        };
         /** PaymentOut */
         PaymentOut: {
             /** Amount */
@@ -2903,6 +3507,24 @@ export interface components {
          * @enum {string}
          */
         PaymentStatus: "SUCCESS" | "FAILED" | "REFUNDED";
+        /** PerformanceReport */
+        PerformanceReport: {
+            /** Days */
+            days: number;
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            /** Stores */
+            stores: components["schemas"]["StorePerformance"][];
+            totals: components["schemas"]["StorePerformance"] | null;
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
+        };
         /**
          * PricingInfo
          * @description What the app shows on a "why am I paying this?" screen.
@@ -3048,6 +3670,19 @@ export interface components {
              */
             riders_corrected: number;
         };
+        /** ReassignIn */
+        ReassignIn: {
+            /**
+             * From Manager Id
+             * Format: uuid
+             */
+            from_manager_id: string;
+            /**
+             * To Manager Id
+             * Format: uuid
+             */
+            to_manager_id: string;
+        };
         /** RejectIn */
         RejectIn: {
             /** Reason */
@@ -3189,11 +3824,6 @@ export interface components {
             longitude: string | null;
             /** Name */
             name: string;
-            /**
-             * Owner Id
-             * Format: uuid
-             */
-            owner_id: string;
             /** Packaging Charge */
             packaging_charge: string;
             /** Rating */
@@ -3652,7 +4282,7 @@ export interface components {
          * Role
          * @enum {string}
          */
-        Role: "CUSTOMER" | "RESTAURANT_OWNER" | "RIDER" | "ADMIN";
+        Role: "CUSTOMER" | "STORE_OWNER" | "RIDER" | "ADMIN";
         /** RoleChangeIn */
         RoleChangeIn: {
             /**
@@ -3708,6 +4338,14 @@ export interface components {
             query: string;
             /** Restaurants */
             restaurants: components["schemas"]["RestaurantCard"][];
+        };
+        /** SetPrimaryIn */
+        SetPrimaryIn: {
+            /**
+             * Manager Id
+             * Format: uuid
+             */
+            manager_id: string;
         };
         /**
          * SimulatedOutcome
@@ -3777,6 +4415,20 @@ export interface components {
             reason: string;
             to_status: components["schemas"]["RiderAccountStatus"];
         };
+        /** StatusEvent */
+        StatusEvent: {
+            /** By */
+            by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            from_status: components["schemas"]["OwnerAccountStatus"] | null;
+            /** Reason */
+            reason: string;
+            to_status: components["schemas"]["OwnerAccountStatus"];
+        };
         /** StatusEventOut */
         StatusEventOut: {
             /** Actor */
@@ -3812,6 +4464,82 @@ export interface components {
             /** Sequence */
             sequence: number;
             status: components["schemas"]["OrderStatus"];
+        };
+        /** StoreManager */
+        StoreManager: {
+            account_status: components["schemas"]["OwnerAccountStatus"];
+            /** Is Primary */
+            is_primary: boolean;
+            /** Name */
+            name: string;
+            /** Owner Code */
+            owner_code: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /** StorePage */
+        StorePage: {
+            /** Items */
+            items: components["schemas"]["StoreRow"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** StorePerformance */
+        StorePerformance: {
+            /** Avg Order Value */
+            avg_order_value: string | null;
+            /** Avg Prep Minutes */
+            avg_prep_minutes: number | null;
+            /** Cancelled Or Rejected */
+            cancelled_or_rejected: number;
+            /** Completion Rate */
+            completion_rate: number | null;
+            /** Delivered */
+            delivered: number;
+            /** Food Sales */
+            food_sales: string;
+            /** Is Primary */
+            is_primary?: boolean | null;
+            /** Missed */
+            missed: number;
+            /** Name */
+            name: string;
+            /** Orders */
+            orders: number;
+            /** Rating */
+            rating: string | null;
+            /** Rating Count */
+            rating_count: number;
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+        };
+        /** StoreRow */
+        StoreRow: {
+            /** Address */
+            address: string;
+            /** Is Open */
+            is_open: boolean;
+            /** Managers */
+            managers: components["schemas"]["StoreManager"][];
+            /** Name */
+            name: string;
+            /** Needs Attention */
+            needs_attention: boolean;
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
         };
         /** TimeoutReport */
         TimeoutReport: {
@@ -3958,7 +4686,7 @@ export interface components {
              * @default CUSTOMER
              * @enum {string}
              */
-            role: "CUSTOMER" | "RESTAURANT_OWNER" | "RIDER";
+            role: "CUSTOMER" | "RIDER";
         };
         /** UserOut */
         UserOut: {
@@ -3972,6 +4700,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Must Change Password
+             * @default false
+             */
+            must_change_password: boolean;
             /** Name */
             name: string;
             role: components["schemas"]["Role"];
@@ -4673,6 +5406,464 @@ export interface operations {
             };
         };
     };
+    owners_api_v1_admin_store_owners_get: {
+        parameters: {
+            query?: {
+                /** @description Name, email, phone or owner ID (QSO-...) */
+                q?: string | null;
+                status?: components["schemas"]["OwnerAccountStatus"] | null;
+                sort?: components["schemas"]["OwnerSort"];
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_owner_api_v1_admin_store_owners_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnerCreateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerCreated"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    convert_api_v1_admin_store_owners_convert_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnerConvertIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    owners_summary_api_v1_admin_store_owners_summary_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerSummary"];
+                };
+            };
+        };
+    };
+    owner_api_v1_admin_store_owners__user_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    owner_avatar_api_v1_admin_store_owners__user_id__avatar_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_owner_avatar_api_v1_admin_store_owners__user_id__avatar_put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    owner_avatar_remove_api_v1_admin_store_owners__user_id__avatar_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    owner_performance_api_v1_admin_store_owners__user_id__performance_get: {
+        parameters: {
+            query?: {
+                /** @description How many days back from now */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerformanceReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    owner_status_api_v1_admin_store_owners__user_id__status_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnerStatusIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    assign_api_v1_admin_store_owners__user_id__stores_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AssignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unassign_api_v1_admin_store_owners__user_id__stores__store_id__delete: {
+        parameters: {
+            query?: {
+                /** @description Needed when removing the primary manager */
+                new_primary_id?: string | null;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnerDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stores_api_v1_admin_stores_get: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                attention_only?: boolean;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_primary_api_v1_admin_stores__store_id__primary_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPrimaryIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reassign_api_v1_admin_stores__store_id__reassign_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReassignIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreRow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     start_rain_api_v1_admin_surge_rain_put: {
         parameters: {
             query?: never;
@@ -4834,6 +6025,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AdminUserOut"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_password_api_v1_auth_change_password_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChangeIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {
@@ -6231,6 +7453,40 @@ export interface operations {
             };
         };
     };
+    store_performance_api_v1_restaurants__restaurant_id__performance_get: {
+        parameters: {
+            query?: {
+                /** @description How many days back from now */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                restaurant_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PerformanceReport"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     set_profile_api_v1_restaurants__restaurant_id__profile_put: {
         parameters: {
             query?: never;
@@ -6640,6 +7896,88 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SearchResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    me_api_v1_store_owner_me_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyOwnerProfile"];
+                };
+            };
+        };
+    };
+    my_avatar_api_v1_store_owner_me_avatar_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_my_avatar_api_v1_store_owner_me_avatar_put"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    avatar_api_v1_store_owners__user_id__avatar_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */

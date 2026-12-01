@@ -13,8 +13,11 @@ router = APIRouter(prefix="/restaurants", tags=["restaurants"])
 
 
 @router.post("", response_model=RestaurantOut, status_code=201)
-def create_restaurant(body: RestaurantCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    """Restaurant owners only. You become the owner of the restaurant you create."""
+def create_restaurant(
+    body: RestaurantCreate, db: Session = Depends(get_db), user: User = Depends(require_roles(Role.ADMIN))
+):
+    """Admins only. The new store has no manager until an admin assigns one
+    (Store Manager Management: POST /admin/store-owners/{id}/stores)."""
     return service.create_restaurant(db, body, user)
 
 
@@ -27,8 +30,8 @@ def list_restaurants(limit: int = Query(20, ge=1, le=100), offset: int = Query(0
 # Declared before /{restaurant_id}: routes match in order, and "mine" would
 # otherwise be read as a restaurant id (and fail as an invalid UUID).
 @router.get("/mine", response_model=list[RestaurantOut], tags=["partners"])
-def my_restaurants(db: Session = Depends(get_db), user: User = Depends(require_roles(Role.RESTAURANT_OWNER))):
-    """Restaurant owners: the restaurants you own (Phase 14)."""
+def my_restaurants(db: Session = Depends(get_db), user: User = Depends(require_roles(Role.STORE_OWNER))):
+    """Store owners: the stores assigned to you. 403 with the reason if your account is suspended or deactivated."""
     return service.list_mine(db, user)
 
 

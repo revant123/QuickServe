@@ -13,7 +13,6 @@ from sqlalchemy.orm import selectinload
 
 from app.database.session import engine
 from app.modules.restaurants.model import Restaurant
-from app.modules.users.model import Role
 
 
 @contextmanager
@@ -37,11 +36,7 @@ def three_restaurants(db, make_user, make_item, restaurant, admin):
     from app.modules.menu.schema import MenuItemCreate
     from app.modules.menu.service import create_menu_item
 
-    owner = make_user(Role.RESTAURANT_OWNER)
-    others = [
-        Restaurant(owner_id=owner.id, name=f"R{i}", address="Chandigarh", packaging_charge=Decimal("0"))
-        for i in range(2)
-    ]
+    others = [Restaurant(name=f"R{i}", address="Chandigarh", packaging_charge=Decimal("0")) for i in range(2)]
     db.add_all(others)
     db.commit()
     for r in [restaurant, *others]:

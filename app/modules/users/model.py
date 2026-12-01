@@ -2,7 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String, func
+from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, func, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base, Timestamps, UUIDPrimaryKey
@@ -10,7 +10,9 @@ from app.database.base import Base, Timestamps, UUIDPrimaryKey
 
 class Role(str, enum.Enum):
     CUSTOMER = "CUSTOMER"
-    RESTAURANT_OWNER = "RESTAURANT_OWNER"
+    # Owns or manages one or more stores (restaurants). "Store owner" and "store
+    # manager" are the same role; which stores is store_manager_assignments.
+    STORE_OWNER = "STORE_OWNER"
     RIDER = "RIDER"  # delivery partner
     ADMIN = "ADMIN"  # support / operations staff
 
@@ -26,6 +28,9 @@ class User(UUIDPrimaryKey, Timestamps, Base):
     # Optional, unique, stored normalized as +<country><number> (e.g. +919876543210).
     # Required for riders (support and customers need to reach them).
     phone: Mapped[str | None] = mapped_column(String(16), unique=True)
+    # Set when an admin created the account with a one-time password: until the
+    # person picks their own, the API allows only "who am I" and "change password".
+    must_change_password: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
 
 
 class RoleChange(UUIDPrimaryKey, Base):

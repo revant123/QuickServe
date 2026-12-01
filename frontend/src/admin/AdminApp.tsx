@@ -16,7 +16,7 @@ type Role = Schemas['Role']
 const ROLE_LABEL: Record<Role, string> = {
   CUSTOMER: 'Customer',
   RIDER: 'Rider',
-  RESTAURANT_OWNER: 'Restaurant owner',
+  STORE_OWNER: 'Store owner',
   ADMIN: 'Admin',
 }
 
@@ -24,12 +24,13 @@ const FILTERS: { label: string; role: Role | null }[] = [
   { label: 'Everyone', role: null },
   { label: 'Customers', role: 'CUSTOMER' },
   { label: 'Riders', role: 'RIDER' },
-  { label: 'Owners', role: 'RESTAURANT_OWNER' },
+  { label: 'Store owners', role: 'STORE_OWNER' },
   { label: 'Admins', role: 'ADMIN' },
 ]
 
 const SECTIONS: { to: string; label: string; badge?: 'reports' | 'alerts' }[] = [
   { to: '/admin/riders', label: 'Rider Management' },
+  { to: '/admin/store-owners', label: 'Store Manager Management' },
   { to: '/admin/tracking', label: 'Live tracking' },
   { to: '/admin/alerts', label: 'Alerts', badge: 'alerts' },
   { to: '/admin/reports', label: 'Rider reports', badge: 'reports' },
