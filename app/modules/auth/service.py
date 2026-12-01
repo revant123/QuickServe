@@ -3,10 +3,11 @@ import logging
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import TooManyRequests, Unauthorized
+from app.core.exceptions import DomainError, TooManyRequests, Unauthorized
 from app.core.logging import log_event
 from app.core.metrics import LOGINS
-from app.core.security import create_access_token, verify_password
+from app.core.security import create_access_token, hash_password, verify_password
+from app.database.session import transaction
 from app.modules.auth import rate_limit
 from app.modules.users.model import User
 
@@ -40,3 +41,17 @@ def login(db: Session, email: str, password: str, client_ip: str) -> str:
     LOGINS.labels("success").inc()
     log_event(log, logging.INFO, "login succeeded", user_id=user.id, role=user.role.value)
     return create_access_token(user.id, user.role.value)
+
+
+def change_password(db: Session, user: User, current: str, new: str, client_ip: str) -> None:
+    """Same lockout as login: guessing the current password here is rate limited too."""
+    rate_limit.ensure_not_locked(user.email, client_ip)
+    if not verify_password(current, user.password_hash):
+        rate_limit.record_failure(user.email, client_ip)
+        raise Unauthorized("Your current password is wrong")
+    if current == new:
+        raise DomainError("Choose a password different from the current one")
+    with transaction(db):
+        user.password_hash = hash_password(new)
+        user.must_change_password = False
+    log_event(log, logging.INFO, "password changed", user_id=user.id)

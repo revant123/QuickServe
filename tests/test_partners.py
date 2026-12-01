@@ -170,7 +170,7 @@ def test_the_board_takes_the_same_number_of_queries_for_2_or_12_orders(db, resta
 
 
 def test_another_owners_board_and_sales_dont_exist(db, restaurant, make_user):
-    stranger = make_user(Role.RESTAURANT_OWNER)
+    stranger = make_user(Role.STORE_OWNER)
     with pytest.raises(NotFound):
         kitchen.board(db, restaurant.id, stranger, "active")
     with pytest.raises(NotFound):
@@ -232,7 +232,7 @@ def test_missed_orders_are_counted(db, restaurant, owner, paid):
 
 def test_owners_list_their_restaurants_and_go_offline(db, restaurant, owner, make_user):
     assert [r.id for r in restaurants.list_mine(db, owner)] == [restaurant.id]
-    assert restaurants.list_mine(db, make_user(Role.RESTAURANT_OWNER)) == []
+    assert restaurants.list_mine(db, make_user(Role.STORE_OWNER)) == []
     assert restaurants.set_open(db, restaurant.id, False, owner).is_open is False
 
 

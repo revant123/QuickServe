@@ -1,8 +1,7 @@
-import uuid
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, Numeric, SmallInteger, String, text
+from sqlalchemy import CheckConstraint, Index, Integer, Numeric, SmallInteger, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.config import get_settings
@@ -15,7 +14,6 @@ if TYPE_CHECKING:
 class Restaurant(UUIDPrimaryKey, Timestamps, Base):
     __tablename__ = "restaurants"
 
-    owner_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
     name: Mapped[str] = mapped_column(String(150))
     address: Mapped[str] = mapped_column(String(500))
     is_open: Mapped[bool] = mapped_column(default=True)

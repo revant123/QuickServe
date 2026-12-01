@@ -48,12 +48,13 @@ from app.modules.restaurants.model import Restaurant
 from app.modules.reviews.model import Review
 from app.modules.reviews.schema import ReviewCreate
 from app.modules.reviews.service import create_review
+from app.modules.stores.service import give_store
 from app.modules.users.model import Role, User
 
 # Demo logins for local development only. Never reuse these passwords anywhere real.
 DEMO_USERS = {
     "customer@quickserve.dev": ("Demo Customer", Role.CUSTOMER, "customer-pass-123"),
-    "owner@quickserve.dev": ("Demo Owner", Role.RESTAURANT_OWNER, "owner-pass-123"),
+    "owner@quickserve.dev": ("Demo Owner", Role.STORE_OWNER, "owner-pass-123"),
     "rider@quickserve.dev": ("Demo Rider", Role.RIDER, "rider-pass-123"),
     "admin@quickserve.dev": ("Demo Admin", Role.ADMIN, "admin-pass-123"),
 }
@@ -293,7 +294,6 @@ def add_phase12_data(db) -> None:
     for (name, address, packaging, (lat, lng)), items in NEW_RESTAURANTS.items():
         if db.execute(select(Restaurant).where(Restaurant.name == name)).scalar_one_or_none() is None:
             r = Restaurant(
-                owner_id=owner.id,
                 name=name,
                 address=address,
                 packaging_charge=Decimal(packaging),
@@ -302,6 +302,8 @@ def add_phase12_data(db) -> None:
             )
             db.add(r)
             db.commit()
+            with transaction(db):
+                give_store(db, owner, r)  # the demo owner manages every demo restaurant
             for item_name, description, price, veg, stock in items:
                 data = MenuItemCreate(
                     name=item_name,
@@ -488,12 +490,11 @@ def main() -> None:
             users[role] = User(name=name, email=email, role=role, password_hash=hash_password(passwords[email]))
             db.add(users[role])
         db.commit()
-        owner = users[Role.RESTAURANT_OWNER]
+        owner = users[Role.STORE_OWNER]
 
         for (name, address, packaging), items in MENUS.items():
             lat, lng = LOCATIONS[name]
             r = Restaurant(
-                owner_id=owner.id,
                 name=name,
                 address=address,
                 packaging_charge=Decimal(packaging),
@@ -502,6 +503,8 @@ def main() -> None:
             )
             db.add(r)
             db.commit()
+            with transaction(db):
+                give_store(db, owner, r)  # the demo owner manages every demo restaurant
             print(f"\n{name:<14} restaurant_id {r.id}")
             for item_name, price, veg, stock in items:
                 data = MenuItemCreate(

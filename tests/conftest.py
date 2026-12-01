@@ -162,6 +162,14 @@ def make_user(db):
 
             with transaction(db):
                 start_active(db, user, "Test rider")
+        if role is Role.STORE_OWNER:
+            # An ACTIVE store owner with a profile (QSO- code); which stores they
+            # manage is up to the test (the `restaurant` fixture gives them one).
+            from app.database.session import transaction
+            from app.modules.stores.service import make_owner
+
+            with transaction(db):
+                make_owner(db, user)
         return user
 
     return _make
@@ -169,7 +177,7 @@ def make_user(db):
 
 @pytest.fixture
 def owner(make_user) -> User:
-    return make_user(Role.RESTAURANT_OWNER)
+    return make_user(Role.STORE_OWNER)
 
 
 @pytest.fixture
@@ -189,8 +197,11 @@ def admin(make_user) -> User:
 
 @pytest.fixture
 def restaurant(db, owner) -> Restaurant:
+    """Sharma Dhaba, with `owner` as its primary manager."""
+    from app.database.session import transaction
+    from app.modules.stores.service import give_store
+
     r = Restaurant(
-        owner_id=owner.id,
         name="Sharma Dhaba",
         address="Sector 17, Chandigarh",
         packaging_charge=Decimal("20.00"),
@@ -199,6 +210,8 @@ def restaurant(db, owner) -> Restaurant:
     )
     db.add(r)
     db.commit()
+    with transaction(db):
+        give_store(db, owner, r)
     return r
 
 

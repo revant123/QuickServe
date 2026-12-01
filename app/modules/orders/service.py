@@ -60,6 +60,7 @@ from app.modules.pricing import service as pricing
 from app.modules.pricing.calculator import Bill, Conditions, price
 from app.modules.restaurants.model import Restaurant
 from app.modules.restaurants.service import owns_restaurant
+from app.modules.stores import access as store_access
 from app.modules.users.model import Role, User
 
 log = logging.getLogger("quickserve.orders")
@@ -283,7 +284,7 @@ def _actor_for(db: Session, order: Order, user: User) -> str:
         return "support"
     if user.role is Role.CUSTOMER and order.customer_id == user.id:
         return "customer"
-    if user.role is Role.RESTAURANT_OWNER and owns_restaurant(db, order.restaurant_id, user):
+    if user.role is Role.STORE_OWNER and owns_restaurant(db, order.restaurant_id, user):
         return "restaurant"
     # A rider sees an order only once it's theirs (they accepted its batch).
     # An offer shows the pickup, not the customer's address.
@@ -400,7 +401,8 @@ def _publish(
             "customer_id": str(order.customer_id),
             "restaurant_id": str(order.restaurant_id),
             "restaurant_name": restaurant.name,
-            "owner_id": str(restaurant.owner_id),
+            # Everyone who manages the store (primary first) is told about its orders.
+            "manager_ids": [str(m) for m in store_access.manager_ids(db, restaurant.id)],
             "status": order.status.value,
             "previous_status": previous.value if previous else None,
             "actor": actor,

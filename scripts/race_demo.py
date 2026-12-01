@@ -41,7 +41,7 @@ def setup():
         owner = User(name="Race Owner", email=f"race-{time.time_ns()}@demo.in", password_hash="x")
         db.add(owner)
         db.flush()
-        r = Restaurant(owner_id=owner.id, name="Race Demo Kitchen", address="Demo", packaging_charge=Decimal("0"))
+        r = Restaurant(name="Race Demo Kitchen", address="Demo", packaging_charge=Decimal("0"))
         db.add(r)
         db.flush()
         item = MenuItem(restaurant_id=r.id, name="Biryani", price=Decimal("250"), stock=STOCK, consumed=0)

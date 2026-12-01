@@ -50,7 +50,7 @@ def test_placing_an_order_writes_an_event_in_the_same_transaction(db, restaurant
     [event] = events(db)
     assert event.event_type == "order.placed" and event.aggregate_id == order.id
     p = event.payload
-    assert p["customer_id"] == str(customer.id) and p["owner_id"] == str(owner.id)
+    assert p["customer_id"] == str(customer.id) and p["manager_ids"] == [str(owner.id)]
     assert p["restaurant_name"] == "Sharma Dhaba" and p["item_count"] == 2 and p["status"] == "PLACED"
     assert event.published_at is None  # waiting for the notifier
 

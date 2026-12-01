@@ -26,9 +26,7 @@ def fleet(db):
 
 
 def test_every_restaurant_gets_riders_nearby_and_running_it_twice_adds_none(db, restaurant, owner):
-    second = type(restaurant)(
-        owner_id=owner.id, name="Pal Dhaba", address="Sector 28", latitude=30.7213, longitude=76.8048
-    )
+    second = type(restaurant)(name="Pal Dhaba", address="Sector 28", latitude=30.7213, longitude=76.8048)
     db.add(second)
     db.commit()
     assert add_demo_fleet(db, "fleet-pass-12345") == 2 * FLEET_PER_RESTAURANT

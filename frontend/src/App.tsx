@@ -36,6 +36,9 @@ const RidersPage = lazy(() => import('./admin/riders/RidersPage').then((m) => ({
 const ReportsPage = lazy(() => import('./admin/riders/reviews').then((m) => ({ default: m.ReportsPage })))
 const LiveTrackingPage = lazy(() => import('./admin/tracking/LiveTrackingPage').then((m) => ({ default: m.LiveTrackingPage })))
 const AlertsPage = lazy(() => import('./admin/tracking/AlertsPage').then((m) => ({ default: m.AlertsPage })))
+const StoreOwnersPage = lazy(() => import('./admin/stores/StoreOwnersPage').then((m) => ({ default: m.StoreOwnersPage })))
+const StoreOwnerProfilePage = lazy(() => import('./admin/stores/StoreOwnerProfilePage').then((m) => ({ default: m.StoreOwnerProfilePage })))
+const StoreAssignmentPage = lazy(() => import('./admin/stores/StoreAssignmentPage').then((m) => ({ default: m.StoreAssignmentPage })))
 const RiderProfilePage = lazy(() => import('./admin/riders/RiderProfilePage').then((m) => ({ default: m.RiderProfilePage })))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })))
 
@@ -87,6 +90,9 @@ export function App() {
         <Route index element={<Navigate to="riders" replace />} />
         <Route path="riders" element={<RidersPage />} />
         <Route path="riders/:userId" element={<RiderProfilePage />} />
+        <Route path="store-owners" element={<StoreOwnersPage />} />
+        <Route path="store-owners/assign" element={<StoreAssignmentPage />} />
+        <Route path="store-owners/:userId" element={<StoreOwnerProfilePage />} />
         <Route path="tracking" element={<LiveTrackingPage />} />
         <Route path="alerts" element={<AlertsPage />} />
         <Route path="reports" element={<ReportsPage />} />

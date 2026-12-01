@@ -24,8 +24,8 @@ Cuisines = Annotated[
 
 
 class RestaurantCreate(BaseModel):
-    # No owner_id field: the owner is whoever is logged in. Accepting an owner_id
-    # from the request would let anyone create restaurants in someone else's name.
+    # No manager here: an admin creates the store, then assigns store owners to it
+    # (store_manager_assignments), each assignment recorded in the audit history.
     name: str = Field(min_length=1, max_length=150)
     address: str = Field(min_length=1, max_length=500)
     packaging_charge: Decimal = Field(default=Decimal("0"), ge=0, max_digits=10, decimal_places=2)
@@ -61,7 +61,6 @@ class RestaurantOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
-    owner_id: uuid.UUID
     name: str
     address: str
     is_open: bool

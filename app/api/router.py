@@ -15,6 +15,7 @@ from app.modules.payments.router import router as payments_router
 from app.modules.pricing.router import router as pricing_router
 from app.modules.restaurants.router import router as restaurants_router
 from app.modules.reviews.router import router as reviews_router
+from app.modules.stores.router import router as stores_router
 from app.modules.users.router import router as users_router
 
 api_router = APIRouter(prefix="/api/v1")
@@ -31,6 +32,7 @@ for r in (
     rider_admin_router,
     rider_reviews_router,
     tracking_router,
+    stores_router,
     delivery_router,
     payments_router,
     notifications_router,

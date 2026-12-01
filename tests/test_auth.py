@@ -155,20 +155,20 @@ def test_customer_cannot_create_a_restaurant(client, customer):
     assert r.status_code == 403
 
 
-def test_owner_creates_restaurant_owned_by_themselves(client, owner):
-    r = client.post(
-        "/api/v1/restaurants",
-        json={"name": "Mine", "address": "Sector 9", "latitude": "30.7", "longitude": "76.7"},
-        headers=auth(client, owner),
-    )
-    assert r.status_code == 201 and r.json()["owner_id"] == str(owner.id)
+def test_only_admins_create_stores_and_new_stores_start_unassigned(client, owner, admin):
+    body = {"name": "Mine", "address": "Sector 9", "latitude": "30.7", "longitude": "76.7"}
+    # A store owner creating a store would be assigning themselves one more.
+    assert client.post("/api/v1/restaurants", json=body, headers=auth(client, owner)).status_code == 403
+    r = client.post("/api/v1/restaurants", json=body, headers=auth(client, admin))
+    assert r.status_code == 201 and "owner_id" not in r.json()
+    assert client.get("/api/v1/restaurants/mine", headers=auth(client, owner)).json() == []
 
 
 def test_owner_cannot_touch_another_owners_menu(client, make_user, make_item, restaurant):
     from app.modules.users.model import Role
 
     item = make_item(stock=10)
-    intruder = make_user(Role.RESTAURANT_OWNER)
+    intruder = make_user(Role.STORE_OWNER)
     h = auth(client, intruder)
     assert client.post(f"/api/v1/menu/{item.id}/restock", json={"quantity": 1}, headers=h).status_code == 403
     assert client.get(f"/api/v1/restaurants/{restaurant.id}/best-sellers", headers=h).status_code == 403
