@@ -17,8 +17,12 @@ Each worker pass (every 15 s):
   3. pick up READY orders once the ride to the restaurant would have taken place
   4. deliver once the ride to the customer would have taken place, giving the
      customer's code as a real rider would after asking at the door
-The fleet's locations never change: after each delivery a rider is treated as
-back at their home restaurant, ready for the next one.
+While carrying, each fleet rider also leaves a SIMULATED location point every
+pass, moving in a straight line (restaurant, then the door) at the pace of the
+timings above, so the admin's live map has something real to draw. They are
+labelled SIMULATED everywhere and never count as GPS for alerts. Their home
+location (the profile) never changes: after each delivery a rider is treated
+as back at their home restaurant, ready for the next one.
 """
 
 import logging
@@ -31,11 +35,19 @@ from sqlalchemy.orm import Session
 from app.core.exceptions import DomainError
 from app.core.logging import log_event
 from app.database.session import transaction
-from app.modules.delivery import dispatcher
+from app.modules.delivery import dispatcher, tracking
 from app.modules.delivery.fleet_ids import FLEET_DOMAIN, fleet_users, is_fleet  # noqa: F401 (re-exported)
-from app.modules.delivery.model import AssignmentStatus, RiderAccountStatus, RiderAssignment, RiderProfile
+from app.modules.delivery.model import (
+    AssignmentStatus,
+    LocationSource,
+    RiderAccountStatus,
+    RiderAssignment,
+    RiderProfile,
+)
 from app.modules.menu import repository as menu_repo
 from app.modules.orders.model import Order, OrderStatus, OrderStatusEvent
+from app.modules.orders.schema import GeoPoint
+from app.modules.restaurants.model import Restaurant
 from app.modules.users.model import User
 
 log = logging.getLogger("quickserve.demo_fleet")
@@ -65,6 +77,41 @@ def _since(db: Session, order_id, status: OrderStatus) -> datetime | None:
             OrderStatusEvent.order_id == order_id, OrderStatusEvent.to_status == status
         )
     ).scalar_one()
+
+
+def _between(a: tuple[float, float], b: tuple[float, float], done: float) -> GeoPoint:
+    done = max(0.0, min(1.0, done))
+    return GeoPoint(lat=a[0] + (b[0] - a[0]) * done, lng=a[1] + (b[1] - a[1]) * done)
+
+
+def where_now(db: Session, profile: RiderProfile, order: Order, restaurant: Restaurant, now: datetime) -> GeoPoint:
+    """Where a fleet rider carrying this order would be, at the pace tick() uses."""
+    home = (float(profile.latitude or restaurant.latitude), float(profile.longitude or restaurant.longitude))
+    shop = (float(restaurant.latitude), float(restaurant.longitude))
+    if order.status is OrderStatus.READY:
+        if order.rider_assigned_at is None:
+            return _between(home, shop, 0)
+        return _between(home, shop, (now - order.rider_assigned_at) / RIDE_TO_RESTAURANT)
+    door = (float(order.delivery_latitude), float(order.delivery_longitude))
+    picked = _since(db, order.id, OrderStatus.OUT_FOR_DELIVERY)
+    ride = max(timedelta(minutes=float(order.distance_km or 0) / SPEED_KMPH * 60), MIN_RIDE_TO_CUSTOMER)
+    return _between(shop, door, (now - picked) / ride if picked else 0)
+
+
+def _leave_points(db: Session, carrying: list[tuple[Order, User]], now: datetime) -> None:
+    """One SIMULATED point per carrying fleet rider (their first unfinished order)."""
+    seen = set()
+    for order, rider in carrying:
+        if rider.id in seen or order.delivery_latitude is None:
+            continue
+        seen.add(rider.id)
+        profile = db.get(RiderProfile, rider.id)
+        restaurant = db.get(Restaurant, order.restaurant_id)
+        if profile is None or restaurant is None:
+            continue
+        tracking.record(
+            db, profile, where_now(db, profile, order, restaurant, now), LocationSource.SIMULATED, None, now
+        )
 
 
 def tick(db: Session) -> FleetReport:
@@ -98,8 +145,10 @@ def tick(db: Session) -> FleetReport:
                 Order.rider_id.in_(_fleet_users()),
                 Order.status.in_((OrderStatus.READY, OrderStatus.OUT_FOR_DELIVERY)),
             )
+            .order_by(Order.rider_id, Order.status.desc(), Order.created_at)
             .execution_options(populate_existing=True)  # fresh values, not a stale cached object
         ).all()
+        _leave_points(db, carrying, now)
 
     from app.modules.orders.service import change_status  # orders imports delivery; avoid a cycle
 

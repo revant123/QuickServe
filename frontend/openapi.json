@@ -155,6 +155,229 @@
         "title": "AdminUserOut",
         "type": "object"
       },
+      "AlertEventOut": {
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "to_status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          }
+        },
+        "required": [
+          "from_status",
+          "to_status",
+          "note",
+          "by",
+          "created_at"
+        ],
+        "title": "AlertEventOut",
+        "type": "object"
+      },
+      "AlertKind": {
+        "enum": [
+          "ROUTE_DEVIATION",
+          "LONG_STOP",
+          "GPS_LOST",
+          "DELAYED",
+          "COMPLETED_FAR"
+        ],
+        "title": "AlertKind",
+        "type": "string"
+      },
+      "AlertOut": {
+        "properties": {
+          "batch_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Batch Id"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AlertEventOut"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "first_seen_at": {
+            "format": "date-time",
+            "title": "First Seen At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/AlertKind"
+          },
+          "last_seen_at": {
+            "format": "date-time",
+            "title": "Last Seen At",
+            "type": "string"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeoPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "metric": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Metric"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "rider_code": {
+            "title": "Rider Code",
+            "type": "string"
+          },
+          "rider_id": {
+            "format": "uuid",
+            "title": "Rider Id",
+            "type": "string"
+          },
+          "rider_name": {
+            "title": "Rider Name",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          },
+          "still_happening": {
+            "title": "Still Happening",
+            "type": "boolean"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "rider_id",
+          "rider_name",
+          "rider_code",
+          "batch_id",
+          "order_id",
+          "kind",
+          "status",
+          "summary",
+          "metric",
+          "location",
+          "still_happening",
+          "first_seen_at",
+          "last_seen_at",
+          "events"
+        ],
+        "title": "AlertOut",
+        "type": "object"
+      },
+      "AlertPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AlertOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "open": {
+            "title": "Open",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "open"
+        ],
+        "title": "AlertPage",
+        "type": "object"
+      },
+      "AlertUpdateIn": {
+        "properties": {
+          "note": {
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          }
+        },
+        "required": [
+          "status",
+          "note"
+        ],
+        "title": "AlertUpdateIn",
+        "type": "object"
+      },
       "Availability": {
         "description": "What the directory's status column shows. Account status comes first:\na suspended rider shows SUSPENDED even while finishing a trip (on_delivery says so).",
         "enum": [
@@ -1833,6 +2056,67 @@
         "title": "LineStatus",
         "type": "string"
       },
+      "LocationIn": {
+        "description": "What the rider app reports. `source` says whether this is the phone's GPS\nor an area the rider picked by hand; an app that doesn't say is treated as a\nhand-picked area, so it can never set off a movement alert.",
+        "properties": {
+          "accuracy_m": {
+            "anyOf": [
+              {
+                "maximum": 100000.0,
+                "minimum": 0.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The phone's own accuracy estimate",
+            "title": "Accuracy M"
+          },
+          "lat": {
+            "examples": [
+              30.7333
+            ],
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Lat",
+            "type": "number"
+          },
+          "lng": {
+            "examples": [
+              76.7794
+            ],
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Lng",
+            "type": "number"
+          },
+          "source": {
+            "default": "MANUAL",
+            "enum": [
+              "GPS",
+              "MANUAL"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "lat",
+          "lng"
+        ],
+        "title": "LocationIn",
+        "type": "object"
+      },
+      "LocationSource": {
+        "enum": [
+          "GPS",
+          "MANUAL",
+          "SIMULATED"
+        ],
+        "title": "LocationSource",
+        "type": "string"
+      },
       "LocationUpdate": {
         "description": "For restaurants created before Phase 11, which have no location yet.",
         "properties": {
@@ -2126,6 +2410,33 @@
           "units_left"
         ],
         "title": "MenuItemPublic",
+        "type": "object"
+      },
+      "MyLocations": {
+        "description": "A rider's own recorded points: exactly what QuickServe kept.",
+        "properties": {
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/TrackPoint"
+            },
+            "title": "Points",
+            "type": "array"
+          },
+          "retention_days": {
+            "title": "Retention Days",
+            "type": "integer"
+          },
+          "sharing": {
+            "title": "Sharing",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "sharing",
+          "retention_days",
+          "points"
+        ],
+        "title": "MyLocations",
         "type": "object"
       },
       "NearbyBatch": {
@@ -5463,6 +5774,46 @@
         "title": "StatusUpdate",
         "type": "object"
       },
+      "StopOut": {
+        "properties": {
+          "drop": {
+            "$ref": "#/components/schemas/GeoPoint"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "planned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Planned At"
+          },
+          "sequence": {
+            "title": "Sequence",
+            "type": "integer"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          }
+        },
+        "required": [
+          "order_id",
+          "sequence",
+          "drop",
+          "status",
+          "planned_at"
+        ],
+        "title": "StopOut",
+        "type": "object"
+      },
       "TimeoutReport": {
         "properties": {
           "auto_rejected": {
@@ -5520,6 +5871,372 @@
           "quantity"
         ],
         "title": "TopItem",
+        "type": "object"
+      },
+      "TrackDetail": {
+        "properties": {
+          "accuracy_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy M"
+          },
+          "actual_route": {
+            "items": {
+              "$ref": "#/components/schemas/TrackPoint"
+            },
+            "title": "Actual Route",
+            "type": "array"
+          },
+          "alerts": {
+            "items": {
+              "$ref": "#/components/schemas/AlertOut"
+            },
+            "title": "Alerts",
+            "type": "array"
+          },
+          "is_demo_fleet": {
+            "title": "Is Demo Fleet",
+            "type": "boolean"
+          },
+          "is_online": {
+            "title": "Is Online",
+            "type": "boolean"
+          },
+          "last_update": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Update"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeoPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "location_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocationSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "open_alerts": {
+            "title": "Open Alerts",
+            "type": "integer"
+          },
+          "planned_route": {
+            "items": {
+              "$ref": "#/components/schemas/GeoPoint"
+            },
+            "title": "Planned Route",
+            "type": "array"
+          },
+          "rider_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rider Code"
+          },
+          "seconds_since_update": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Since Update"
+          },
+          "tracking_lost": {
+            "title": "Tracking Lost",
+            "type": "boolean"
+          },
+          "trip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TripOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "name",
+          "rider_code",
+          "is_demo_fleet",
+          "is_online",
+          "location",
+          "location_source",
+          "accuracy_m",
+          "last_update",
+          "seconds_since_update",
+          "tracking_lost",
+          "trip",
+          "open_alerts",
+          "planned_route",
+          "actual_route",
+          "alerts"
+        ],
+        "title": "TrackDetail",
+        "type": "object"
+      },
+      "TrackPoint": {
+        "properties": {
+          "accuracy_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy M"
+          },
+          "at": {
+            "format": "date-time",
+            "title": "At",
+            "type": "string"
+          },
+          "lat": {
+            "title": "Lat",
+            "type": "number"
+          },
+          "lng": {
+            "title": "Lng",
+            "type": "number"
+          },
+          "source": {
+            "$ref": "#/components/schemas/LocationSource"
+          }
+        },
+        "required": [
+          "lat",
+          "lng",
+          "at",
+          "source",
+          "accuracy_m"
+        ],
+        "title": "TrackPoint",
+        "type": "object"
+      },
+      "TrackedRider": {
+        "properties": {
+          "accuracy_m": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy M"
+          },
+          "is_demo_fleet": {
+            "title": "Is Demo Fleet",
+            "type": "boolean"
+          },
+          "is_online": {
+            "title": "Is Online",
+            "type": "boolean"
+          },
+          "last_update": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Update"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GeoPoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "location_source": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LocationSource"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "open_alerts": {
+            "title": "Open Alerts",
+            "type": "integer"
+          },
+          "rider_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rider Code"
+          },
+          "seconds_since_update": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seconds Since Update"
+          },
+          "tracking_lost": {
+            "title": "Tracking Lost",
+            "type": "boolean"
+          },
+          "trip": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TripOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "name",
+          "rider_code",
+          "is_demo_fleet",
+          "is_online",
+          "location",
+          "location_source",
+          "accuracy_m",
+          "last_update",
+          "seconds_since_update",
+          "tracking_lost",
+          "trip",
+          "open_alerts"
+        ],
+        "title": "TrackedRider",
+        "type": "object"
+      },
+      "TripOut": {
+        "properties": {
+          "batch_id": {
+            "format": "uuid",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "deliver_by": {
+            "format": "date-time",
+            "title": "Deliver By",
+            "type": "string"
+          },
+          "eta_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Eta At"
+          },
+          "picked_up": {
+            "title": "Picked Up",
+            "type": "boolean"
+          },
+          "pickup": {
+            "$ref": "#/components/schemas/GeoPoint"
+          },
+          "restaurant": {
+            "title": "Restaurant",
+            "type": "string"
+          },
+          "running_late": {
+            "title": "Running Late",
+            "type": "boolean"
+          },
+          "stops": {
+            "items": {
+              "$ref": "#/components/schemas/StopOut"
+            },
+            "title": "Stops",
+            "type": "array"
+          }
+        },
+        "required": [
+          "batch_id",
+          "restaurant",
+          "pickup",
+          "picked_up",
+          "deliver_by",
+          "eta_at",
+          "running_late",
+          "stops"
+        ],
+        "title": "TripOut",
         "type": "object"
       },
       "UserCreate": {
@@ -6144,6 +6861,182 @@
         "summary": "Restaurant Slot",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/rider-alerts": {
+      "get": {
+        "description": "Admins. Signals for a person to look into: route deviation, long stops,\nlost location, delays, delivered far from the door. Newest first.",
+        "operationId": "alerts_api_v1_admin_rider_alerts_get",
+        "parameters": [
+          {
+            "description": "Default: OPEN and INVESTIGATING",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/ReportStatus"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: OPEN and INVESTIGATING",
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/AlertKind"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Kind"
+            }
+          },
+          {
+            "in": "query",
+            "name": "rider_id",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Rider Id"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Alerts",
+        "tags": [
+          "admin: rider tracking"
+        ]
+      }
+    },
+    "/api/v1/admin/rider-alerts/{alert_id}": {
+      "patch": {
+        "description": "Admins. Investigate, resolve, dismiss or reopen, always with a note.\nNever changes the rider's account by itself.",
+        "operationId": "update_alert_api_v1_admin_rider_alerts__alert_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "alert_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Alert Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlertOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Update Alert",
+        "tags": [
+          "admin: rider tracking"
         ]
       }
     },
@@ -6925,6 +7818,86 @@
         "tags": [
           "pricing",
           "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/tracking/riders": {
+      "get": {
+        "description": "Admins. Riders on a shift or a delivery: last location, its age and\naccuracy, the current trip with an estimated arrival, and open alerts.",
+        "operationId": "live_riders_api_v1_admin_tracking_riders_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TrackedRider"
+                  },
+                  "title": "Response Live Riders Api V1 Admin Tracking Riders Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Live Riders",
+        "tags": [
+          "admin: rider tracking"
+        ]
+      }
+    },
+    "/api/v1/admin/tracking/riders/{rider_id}": {
+      "get": {
+        "description": "Admins. One rider: planned route vs the route actually taken on this\ntrip (or the last hour), and their recent alerts.",
+        "operationId": "rider_track_api_v1_admin_tracking_riders__rider_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "rider_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Rider Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Rider Track",
+        "tags": [
+          "admin: rider tracking"
         ]
       }
     },
@@ -9688,13 +10661,13 @@
     },
     "/api/v1/rider/location": {
       "post": {
-        "description": "Riders. The app's heartbeat while online (every ~30 s), and how the rider\nmoves their chosen location. Silent for 20 minutes = offline.",
+        "description": "Riders. The app's heartbeat while online (every ~30 s, 15 s on a trip), and\nhow the rider moves their chosen location. Silent for 20 minutes = offline.\n`source` GPS or MANUAL and `accuracy_m` are optional; while online or\ndelivering the point is also kept for live tracking (30 days).",
         "operationId": "rider_location_api_v1_rider_location_post",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/GeoPoint"
+                "$ref": "#/components/schemas/LocationIn"
               }
             }
           },
@@ -9756,6 +10729,58 @@
         ],
         "summary": "Rider Day",
         "tags": [
+          "riders"
+        ]
+      }
+    },
+    "/api/v1/rider/my-locations": {
+      "get": {
+        "description": "Riders. Your own recorded locations: what was kept, and for how long.",
+        "operationId": "my_locations_api_v1_rider_my_locations_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "hours",
+            "required": false,
+            "schema": {
+              "default": 24,
+              "maximum": 720,
+              "minimum": 1,
+              "title": "Hours",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyLocations"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "My Locations",
+        "tags": [
+          "admin: rider tracking",
           "riders"
         ]
       }

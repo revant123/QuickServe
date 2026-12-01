@@ -463,6 +463,9 @@ def give_back(db: Session, rider: User) -> None:
 def on_delivered(db: Session, order: Order) -> None:
     """Inside the DELIVERED transaction: if that was the batch's last door,
     the batch and the rider's assignment are complete and the rider is free."""
+    from app.modules.delivery import tracking  # tracking imports dispatcher's neighbours; keep it lazy
+
+    tracking.check_completion(db, order)
     membership = db.execute(
         select(DeliveryBatchOrder).where(
             DeliveryBatchOrder.order_id == order.id, DeliveryBatchOrder.released_at.is_(None)

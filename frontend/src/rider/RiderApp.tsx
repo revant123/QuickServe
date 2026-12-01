@@ -27,7 +27,9 @@ const NAV: NavItem[] = [
   },
 ]
 // The server treats a rider it hasn't heard from in 20 minutes as offline.
+// On a trip the app reports more often, so the admin's map can draw the route.
 const HEARTBEAT_MS = 30_000
+const HEARTBEAT_ON_TRIP_MS = 15_000
 
 export function RiderApp() {
   const { user, logout } = useAuth()
@@ -62,34 +64,67 @@ function mapsLink(lat: string | null | undefined, lng: string | null | undefined
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`
 }
 
-/** While online, tell the server where we are every 30 s. That's also how it
- * knows the app is still open: no heartbeat for 20 minutes counts as offline.
- * A rider who picked an area (not GPS) stays at that spot until they change it. */
-function useHeartbeat(online: boolean, spot: Spot | null) {
+/** While online, tell the server where we are every 30 s (15 s on a trip).
+ * That's also how it knows the app is still open: no heartbeat for 20 minutes
+ * counts as offline. A rider who picked an area (not GPS) stays at that spot
+ * until they change it. Returns when the location was last sent, for the
+ * "location shared" note: sharing is never hidden from the rider. */
+function useHeartbeat(online: boolean, onTrip: boolean, spot: Spot | null): Date | null {
+  const [sentAt, setSentAt] = useState<Date | null>(null)
   useEffect(() => {
     if (!online || !spot) return
     const beat = async () => {
-      const at = spot.gps ? await gpsFix().catch(() => spot) : spot
-      await api.POST('/api/v1/rider/location', { body: { lat: at.lat, lng: at.lng } })
+      const fix = spot.gps ? await gpsFix().catch(() => null) : null
+      const body = fix
+        ? { lat: fix.lat, lng: fix.lng, source: 'GPS' as const, accuracy_m: fix.accuracy }
+        : { lat: spot.lat, lng: spot.lng, source: 'MANUAL' as const } // no fix: the chosen spot, labelled as such
+      const r = await api.POST('/api/v1/rider/location', { body })
+      if (!r.error) setSentAt(new Date())
     }
-    const t = setInterval(() => void beat(), HEARTBEAT_MS)
+    void beat()
+    const t = setInterval(() => void beat(), onTrip ? HEARTBEAT_ON_TRIP_MS : HEARTBEAT_MS)
     return () => clearInterval(t)
-  }, [online, spot])
+  }, [online, onTrip, spot])
+  return sentAt
+}
+
+/** "Your location is shared…": always visible while it is. */
+function SharingNote({ sentAt }: { sentAt: Date | null }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 5_000)
+    return () => clearInterval(t)
+  }, [])
+  const seconds = sentAt ? Math.max(0, Math.round((now - sentAt.getTime()) / 1000)) : null
+  return (
+    <p className="sharing-note muted" role="status">
+      Location shared with QuickServe while you're online or delivering
+      {seconds !== null && ` · last sent ${seconds < 60 ? `${seconds}s` : `${Math.round(seconds / 60)} min`} ago`}. Kept 30 days.
+    </p>
+  )
 }
 
 export function RiderHome() {
   const day = useRiderDay()
   const [spot, setSpot] = useState<Spot | null>(loadSpot)
-  useHeartbeat(day.data?.online ?? false, spot)
+  const onTrip = (day.data?.active.length ?? 0) > 0
+  const sentAt = useHeartbeat((day.data?.online ?? false) || onTrip, onTrip, spot)
 
   if (day.isPending) return <Loading label="Checking your deliveries" />
   if (day.isError) return <ErrorBox error={day.error} onRetry={() => day.refetch()} />
   const d = day.data
-  if (d.active.length > 0) return <ActiveBatch stops={d.active} />
+  if (d.active.length > 0)
+    return (
+      <>
+        <SharingNote sentAt={sentAt} />
+        <ActiveBatch stops={d.active} />
+      </>
+    )
   if (d.account_status !== 'ACTIVE' && !d.online) return <NotActive status={d.account_status} />
   if (!d.online) return <Offline spot={d.location ? spot : null} onSpot={setSpot} />
   return (
     <main className="stack">
+      <SharingNote sentAt={sentAt} />
       <SpotBar spot={spot} radiusKm={d.pickup_radius_km} onMoved={setSpot} />
       {d.offer && <OfferCard offer={d.offer} />}
       <NearbyBoard />
