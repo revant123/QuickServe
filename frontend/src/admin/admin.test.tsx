@@ -69,7 +69,7 @@ describe('admin People page', () => {
   it('has no switch button for an owner or for the admin themself', async () => {
     fakeApi((url) => {
       if (url.pathname === '/api/v1/users/me') return { body: ADMIN }
-      if (url.pathname === '/api/v1/admin/users') return { body: [person({ id: 'o1', name: 'Owner Om', role: 'RESTAURANT_OWNER' }), ADMIN_ROW] }
+      if (url.pathname === '/api/v1/admin/users') return { body: [person({ id: 'o1', name: 'Owner Om', role: 'STORE_OWNER' }), ADMIN_ROW] }
       return undefined
     })
     renderAt('/admin/people', PEOPLE)

@@ -57,9 +57,7 @@ def _set(db, item, **values):
 
 @pytest.fixture
 def other_restaurant(db, owner) -> Restaurant:
-    r = Restaurant(
-        owner_id=owner.id, name="Pal Dhaba", address="Sector 28", latitude=SECTOR_17[0], longitude=SECTOR_17[1]
-    )
+    r = Restaurant(name="Pal Dhaba", address="Sector 28", latitude=SECTOR_17[0], longitude=SECTOR_17[1])
     db.add(r)
     db.commit()
     return r

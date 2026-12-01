@@ -122,7 +122,7 @@ def create_coupon(db: Session, data: CouponCreate, user: User) -> Coupon:
         funded_by = CouponFunder.PLATFORM
         if data.restaurant_id is not None:
             ensure_can_manage(db, data.restaurant_id, user)  # 404 if it doesn't exist
-    elif user.role is Role.RESTAURANT_OWNER:
+    elif user.role is Role.STORE_OWNER:
         if data.restaurant_id is None:
             raise Forbidden("Restaurant owners can only create coupons for their own restaurant")
         ensure_can_manage(db, data.restaurant_id, user)

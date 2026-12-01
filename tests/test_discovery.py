@@ -11,6 +11,7 @@ from sqlalchemy.dialects import postgresql
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import NotServiceable
+from app.database.session import transaction
 from app.modules.discovery import service
 from app.modules.discovery.ranking import bayesian_rating, eta_minutes, eta_text
 from app.modules.discovery.schema import SortBy
@@ -21,6 +22,7 @@ from app.modules.orders.schema import GeoPoint
 from app.modules.orders.service import quote
 from app.modules.pricing.geo import bounding_box, road_km, straight_line_km
 from app.modules.restaurants.model import Restaurant
+from app.modules.stores.service import give_store
 from app.modules.users.model import Role
 from tests.conftest import SECTOR_22, TEST_PASSWORD
 from tests.helpers import order_payload
@@ -35,7 +37,6 @@ def place(db, owner):
 
     def _make(name, km_north, radius="7.0", cuisines="", prep=20, is_open=True, rating=(0, 0)):
         r = Restaurant(
-            owner_id=owner.id,
             name=name,
             address=f"{name} address",
             latitude=Decimal(str(round(HERE[0] + km_north / KM_PER_DEG_LAT, 6))),
@@ -49,6 +50,8 @@ def place(db, owner):
         )
         db.add(r)
         db.commit()
+        with transaction(db):
+            give_store(db, owner, r)
         return r
 
     return _make
@@ -148,7 +151,7 @@ def test_lists_only_open_restaurants_that_deliver_here_nearest_first(db, place, 
     place("Small Radius", 3.0, radius="3.0")  # 3.75 km by road: beyond its own 3 km
     place("Beyond Platform", 6.8, radius="10.0")  # 8.5 km by road: past the last fee slab (8 km)
     place("Far Away", 30.0)  # outside the rectangle: never even read
-    db.add(Restaurant(owner_id=owner.id, name="Nowhere", address="Before Phase 11: no location"))
+    db.add(Restaurant(name="Nowhere", address="Before Phase 11: no location"))
     db.commit()
 
     page = service.list_nearby(db, *HERE)
@@ -343,7 +346,7 @@ def test_owners_set_cuisines_and_prep_time(client, owner, make_user, restaurant)
     assert r.json()["cuisines"] == ["North Indian", "Punjabi"]  # tidied, duplicates dropped
     assert r.json()["avg_prep_minutes"] == 25
 
-    other = make_user(Role.RESTAURANT_OWNER)
+    other = make_user(Role.STORE_OWNER)
     assert client.put(url, json=body, headers=login(client, other.email)).status_code == 403
     bad = {"cuisines": ["Indian, Chinese"], "avg_prep_minutes": 25}
     assert client.put(url, json=bad, headers=login(client, owner.email)).status_code == 422

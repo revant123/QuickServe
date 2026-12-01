@@ -356,7 +356,8 @@ flowchart LR
 
 ```mermaid
 erDiagram
-    USERS ||--o{ RESTAURANTS : owns
+    USERS ||--o{ STORE_MANAGER_ASSIGNMENTS : manages
+    RESTAURANTS ||--o{ STORE_MANAGER_ASSIGNMENTS : "managed by"
     USERS ||--o{ ORDERS : places
     RESTAURANTS ||--o{ MENU_ITEMS : offers
     RESTAURANTS ||--o{ ORDERS : receives
@@ -377,9 +378,15 @@ erDiagram
         string password_hash
         enum role
     }
+    STORE_MANAGER_ASSIGNMENTS {
+        uuid id PK
+        uuid manager_id FK
+        uuid store_id FK
+        bool is_primary
+        timestamptz assigned_at
+    }
     RESTAURANTS {
         uuid id PK
-        uuid owner_id FK
         numeric packaging_charge
         bool is_open
         numeric latitude
@@ -1043,7 +1050,7 @@ The order status rules from section 6 still apply on top of this: even the right
 
 ### Q: Why isn't "you're a restaurant owner" enough to restock a dish?
 
-Because then owner A could restock B's dishes, add dishes to B's menu or read B's sales figures, just by putting B's ids in the URL. Checking the role but forgetting **ownership of that specific object** is the number one API security risk on OWASP's 2023 list: Broken Object Level Authorization [26]. Every menu action goes through `ensure_can_manage(db, restaurant_id, user)`, which checks that the restaurant belongs to the caller (admins excepted). `test_owner_cannot_touch_another_owners_menu` tries all three attacks.
+Because then owner A could restock B's dishes, add dishes to B's menu or read B's sales figures, just by putting B's ids in the URL. Checking the role but forgetting **ownership of that specific object** is the number one API security risk on OWASP's 2023 list: Broken Object Level Authorization [26]. Every menu action goes through `ensure_can_manage(db, restaurant_id, user)`, which checks that the restaurant is assigned to the caller and that their account is active (admins excepted; see *Store Manager Management*). `test_owner_cannot_touch_another_owners_menu` tries all three attacks.
 
 ### Q: Why do I get `404 Not Found` for someone else's order, and not `403 Forbidden`?
 
@@ -1051,7 +1058,7 @@ Because then owner A could restock B's dishes, add dishes to B's menu or read B'
 
 ### Q: Why can't I sign up as an admin? Where do riders and admins come from?
 
-The sign-up schema only accepts `CUSTOMER`, `RESTAURANT_OWNER` or `RIDER`. If anyone could register as an admin, the role would protect nothing. Admins (and the demo rider) are created by `scripts/seed.py`. An admin can also turn an existing customer account into a rider (and back) from the admin **People** page; see *Admin: switching an account between customer and rider*.
+The sign-up schema only accepts `CUSTOMER` or `RIDER`. If anyone could register as an admin or a store owner, the role would protect nothing. Admins (and the demo rider) are created by `scripts/seed.py`; store owners are created by an admin, or converted from a customer account, in *Store Manager Management*. An admin can also turn an existing customer account into a rider (and back) from the admin **People** page; see *Admin: switching an account between customer and rider*.
 
 ### Q: Adding the RIDER role needed a hand-written migration. Why?
 
@@ -1795,7 +1802,7 @@ In the code:
 ### Q: What's in an event, and why so much?
 
 ```json
-{"order_id": "…", "customer_id": "…", "owner_id": "…", "restaurant_name": "Pal Dhaba",
+{"order_id": "…", "customer_id": "…", "manager_ids": ["…"], "restaurant_name": "Pal Dhaba",
  "status": "PAID", "previous_status": "PLACED", "actor": "system", "note": null,
  "grand_total": "540.00", "item_count": 2}
 ```
@@ -3814,7 +3821,7 @@ That's the principle of least privilege [186]: a button should do only what its 
 - **Restaurant owner** means having a restaurant, which this button can't create.
 - **Admin** carries every power on this page. One click shouldn't be able to make more admins.
 
-Requests to switch someone to `ADMIN` or `RESTAURANT_OWNER` are refused by the request schema (`422`). Switching an owner or admin to rider is refused (`409`). So is an admin changing their own account.
+Requests to switch someone to `ADMIN` or `STORE_OWNER` are refused by the request schema (`422`); store owners have their own screen, *Store Manager Management*. Switching an owner or admin to rider is refused (`409`). So is an admin changing their own account.
 
 ### Q: Could switching someone break an order or a delivery?
 
@@ -4064,6 +4071,99 @@ Simulated points never count as GPS for alerts. A demo rider who sits idle shows
 2. Log in as `admin@quickserve.dev` and open **Live tracking**. Within a minute a fleet rider takes the order: their dot turns green and, on later passes, moves toward the customer. Click it to see the trip, the ETA and the dashed planned route.
 3. To see real GPS, log in as the demo rider on a phone, choose "Use my phone's location", go online, and watch the note under the header say when your location was last sent.
 4. **Alerts** fills up only when something actually happens (for example, a trip running more than 10 minutes late). There is no fake alert data.
+
+### Store Manager Management: store owners and the stores they run
+
+QuickServe has **exactly two management levels**: `ADMIN` and `STORE_OWNER`. A "store owner" and a "store manager" are the **same person and the same role**: someone who owns or runs one or more stores (restaurants). There is no separate manager role, table or dashboard. The old `RESTAURANT_OWNER` role was **renamed in place** to `STORE_OWNER` (`ALTER TYPE … RENAME VALUE`), so every existing owner kept their account. `CUSTOMER` and `RIDER` stay as they were.
+
+Admins get a new sidebar section, **Store Manager Management**:
+- **Directory:** search by name, email, phone or owner ID (`QSO-1001`…), filter by status, and see how many stores each owner manages. Stat cards count owners by status and the **stores that need a manager**.
+- **Add a store owner:** either a new account or an **existing customer converted**.
+- **Profile:** owner ID, name, email, phone, profile picture, assigned stores, status and creation date. It also has status actions (with a required reason), **owner-wise store performance** for 7/30/90 days, and the full account and assignment history.
+- **Store assignment:** pick an owner, tick one or more stores, and assign, optionally as primary. On each store you can make someone primary, remove a manager, or **reassign** the store to another owner.
+
+The store owner keeps using the partner app (`/partner`). It now lists **only the stores assigned to them** with a store switcher, shows their owner ID, and has a multi-day **Store performance** view on the Sales tab. Products (menu), inventory (stock), orders, revenue and analytics were already there, and every one of those APIs is scoped to the selected store.
+
+### Q: How is "which stores may this person manage" stored?
+
+The `store_manager_assignments` table holds one row per (store owner, store): `id`, `manager_id`, `store_id`, `is_primary`, `assigned_at` (plus `assigned_by`). It has:
+- foreign keys to `users` and `restaurants`, both `ON DELETE RESTRICT`, so a store or an owner with assignments can't silently disappear;
+- `UNIQUE (manager_id, store_id)`, so a store can't be assigned twice to the same person (this index also serves "the stores of owner X");
+- an index on `store_id` for "the managers of store Y", which every store-specific request checks;
+- a **partial unique index** on `store_id WHERE is_primary` [114], so the **database** refuses a second primary manager for a store, whatever the code does (`test_the_database_allows_only_one_primary_per_store`).
+
+`restaurants.owner_id` was removed once the migration had copied every restaurant's owner into the new table as its primary manager. Keeping both would have meant two answers to "who manages this store?" that could disagree. The downgrade puts `owner_id` back from the primary assignment.
+
+This is role-based access control as NIST describes it: users are assigned roles, and roles carry the permissions [199]. Here the role (`STORE_OWNER`) says *what kind* of actions are allowed, and the assignment rows say *on which stores*.
+
+### Q: What is the ownership policy?
+
+- **One primary per managed store.** The first owner assigned to a store becomes its primary automatically. Others are **additional managers** with the same powers over that store. "Make primary" moves the role, and the old primary becomes additional.
+- **Removing the primary needs a successor** from the store's other managers. Removing a store's **only** manager is refused; you **reassign** the store instead, which hands it over in one step. So a managed store is never left without a primary.
+- **Only active owners** can be given stores.
+- **Suspend** is temporary. Access stops at once and assignments are kept, so reactivating restores everything. A store whose primary is suspended is flagged "needs a manager", because nobody may be answering its orders.
+- **Deactivate** is long-term. It's refused while the person is a primary manager anywhere (the error lists the stores to reassign first), and it removes their additional assignments. Orders, reviews and history are never deleted.
+- **New stores start unassigned.** Only admins create stores. If store owners could create stores, they could give themselves more stores.
+
+Every change locks the affected store rows in a fixed order (by id), so two admins clicking at once can't deadlock or leave a store with two primaries or none.
+
+### Q: How is access checked, and why on every request?
+
+Every store-specific API (menu, stock, order board, sales, performance, offers, open/closed) goes through one function, `ensure_can_manage`. It allows the request only if the caller is an admin, **or** a `STORE_OWNER` with **an assignment row for that store** **and** an `ACTIVE` account. Anything else is denied.
+
+That follows the OWASP Authorization Cheat Sheet: deny by default, and validate the permissions on every request [198]. Checking only the role would be the top API risk, Broken Object Level Authorization [26].
+
+Because the check reads the database each time (not the login token), removing an assignment or suspending an account **takes effect on the person's very next click**. `test_an_owner_reaches_only_assigned_stores` walks one owner through: no access, assigned as an additional manager (access), removed (no access). `test_only_admins_manage_store_owners` checks that store owners and customers get `403` on every admin route, including assigning themselves a store.
+
+### Q: How are store-owner accounts created without duplicate accounts?
+
+**New account.** The admin enters name, email and phone. If the email already has an account, the request is refused with a pointer to **convert** it instead, so one person never ends up with two accounts. The server generates a **one-time password** (16 random characters, ~96 bits). It's shown to the admin once and only its hash is stored.
+
+The account is flagged `must_change_password`. Until the owner chooses their own password, every API call except "who am I" and "change password" answers `403`, and the app shows only the "Choose your password" screen. NIST SP 800-171 requires exactly this for temporary passwords: allow them for logging in, with an immediate change to a permanent one [200].
+
+**Convert a customer.** The same account (same id) gets the `STORE_OWNER` role, so its past orders, reviews and addresses stay. The switch is written to `role_changes`. It's refused while the customer has an order in progress: store owners use the partner app, so they couldn't follow it any more. A phone number is required if the account has none.
+
+### Q: How is the profile picture handled safely?
+
+It's stored in PostgreSQL in the owner's profile row. It's limited to **256 KB**, enforced by the server and by a `CHECK` constraint, and loaded lazily (`deferred`) so directory queries never carry it.
+
+The type is decided from the file's **own first bytes**: the PNG, JPEG or WebP signature. The file name and the browser's `Content-Type` are ignored, because the OWASP File Upload Cheat Sheet warns that the `Content-Type` header can be spoofed [201]. A text file named `me.png` is refused (`test_pictures_are_checked_by_their_bytes_and_only_admins_or_self_see_them`).
+
+The picture is served only to admins and to the owner themselves, with `Cache-Control: private, no-store`.
+
+*External dependency:* none. At larger scale, pictures belong in object storage (S3 or similar) with a CDN, which isn't configured here; a database column is the honest choice for a demo with a handful of owners.
+
+### Q: What does "owner-wise store performance" measure?
+
+For each store an owner manages, over the last 7, 30 or 90 days:
+- **orders** (paid ones; unpaid orders never reach a store);
+- **delivered**, **cancelled or rejected**, and **missed** (rejected automatically because nobody accepted within 4 minutes);
+- **completion rate**: delivered ÷ (delivered + cancelled + rejected), so orders still cooking don't drag it down;
+- **food sales** (delivered orders: items + packaging) and **average order value**;
+- **average prep time**, from ACCEPTED to READY;
+- the store's **rating**.
+
+It's computed in **one grouped query** for any number of stores, using aggregate `FILTER` for the different counts. For an owner with several stores the profile also shows a total row. Admins see it for any owner; a store owner sees it only for their selected, assigned store.
+
+### Q: Who is notified about a store's orders now?
+
+**Every active manager** of the store, primary first. Order events carry `manager_ids` instead of the old single `owner_id`. Events already queued before this change still carry `owner_id`, and the notifier understands both, so nothing in flight is lost (`test_every_active_manager_hears_about_new_orders`).
+
+### Q: What's recorded for audits?
+
+All of these are append-only (rows are never updated or deleted), and each names the admin who acted, or "System" for the migration:
+- `store_owner_status_changes`: every activate/suspend/deactivate, with from, to, reason and admin;
+- `store_assignment_events`: every assign, remove, primary set and primary unset, with a note;
+- `role_changes`: a customer converted to a store owner.
+
+OWASP's logging guidance lists user-administration actions, including privilege changes, among what to always record [185]. These history tables cover the store side of that.
+
+### Q: How do I try it on the live site?
+
+1. Log in as the admin (the **"Use the demo admin"** button) and open **Store Manager Management**. The demo owner (`owner@quickserve.dev`) is already there as `QSO-1001`, primary manager of every demo restaurant.
+2. **Add a store owner**, either new (note the one-time password) or by converting a customer account you registered.
+3. Open **Store assignment**, choose that owner, tick a restaurant and assign it, then try "Make primary" and "Reassign".
+4. Log in as the new owner in a private window. They must choose a password first, then see only the store you assigned.
 
 ### Persistent Shopping Cart Architecture
 
@@ -5057,17 +5157,18 @@ quickserve/
 
 **Layering inside a module:** `router` (HTTP in and out, nothing else) → `service` (business rules, transactions) → `repository` (queries). Services raise domain errors, never `HTTPException`, so the same service works from a background job or a script. Modules talk to each other through small public functions (for example `payments/refunds.py`), never by reaching into each other's tables. That's what will let us split payments or notifications into their own services in Phase 8 without touching the callers.
 
-**Endpoints** (all under `/api/v1` except health). "Owner" means the owner of *that* restaurant; admins can do everything an owner can:
+**Endpoints** (all under `/api/v1` except health). "Owner" means a store owner *that* restaurant is assigned to, with an active account; admins can do everything an owner can:
 
 | Method | Path | Who | Purpose |
 |---|---|---|---|
 | POST | `/auth/login` | anyone | Email + password in, access token out; `429` after too many failures |
 | POST | `/auth/logout` | logged in | Invalidate the token you're using |
-| POST | `/users` | anyone | Sign up as customer, restaurant owner or rider |
+| POST | `/auth/change-password` | logged in | Choose a new password (needs the current one); required first for admin-created accounts |
+| POST | `/users` | anyone | Sign up as customer or rider (store owners are created by an admin) |
 | GET | `/users/me` | logged in | Who am I? |
 | GET | `/restaurants` | anyone | List restaurants (paginated) |
 | GET | `/restaurants/{id}` | anyone | One restaurant (for a menu page opened from a link) |
-| GET | `/restaurants/mine` | restaurant owner | The restaurants you own |
+| GET | `/restaurants/mine` | store owner | The stores assigned to you (`403` with the reason if your account is suspended or deactivated) |
 | PUT | `/restaurants/{id}/open` | owner | Start or stop accepting new orders |
 | GET | `/restaurants/{id}/orders?view=active\|recent` | owner | The order board: paid orders to act on, oldest first; or finished ones |
 | GET | `/restaurants/{id}/sales?day=` | owner | One day's orders, food sales, commission, GST on commission, estimated payout (IST) |
@@ -5075,7 +5176,14 @@ quickserve/
 | GET | `/search?q=&lat=&lng=` | anyone | Dishes and restaurants that deliver here; typo-tolerant |
 | PUT | `/restaurants/{id}/profile` | owner | Cuisines and usual prep time |
 | GET | `/restaurants/{id}/reviews` | anyone | Rating, star breakdown, newest reviews |
-| POST | `/restaurants` | restaurant owner | Create a restaurant you own |
+| POST | `/restaurants` | admin | Create a store (it starts unassigned) |
+| GET | `/restaurants/{id}/performance?days=` | owner | Orders, completion, sales, average order value, prep time, rating over a period |
+| GET, POST | `/admin/store-owners`, `/admin/store-owners/convert` | admin | Store-owner directory; create one (one-time password) or convert a customer |
+| GET, POST | `/admin/store-owners/{id}`, `/{id}/status` | admin | Profile with history; activate, suspend, deactivate |
+| POST, DELETE | `/admin/store-owners/{id}/stores[/{store_id}]` | admin | Assign stores; remove one (naming the new primary if needed) |
+| GET, POST | `/admin/stores`, `/admin/stores/{id}/primary`, `/admin/stores/{id}/reassign` | admin | Every store with its managers; change the primary; move a store to another owner |
+| GET | `/admin/store-owners/{id}/performance?days=` | admin | Owner-wise store performance |
+| GET | `/store-owner/me` | store owner | Your owner ID, status and assigned stores |
 | GET | `/restaurants/{id}/menu` | anyone | Customer menu with `orderable`, badge, units left; cached (`X-Cache` header) |
 | POST | `/restaurants/{id}/menu` | owner | Add a dish (opens stock cycle 1) |
 | GET | `/restaurants/{id}/menu/manage` | owner | Raw stock/consumed counters |
@@ -5456,3 +5564,7 @@ Business and tax figures change often; the dates show when each was reported.
 195. Data Security Council of India, *FAQs on Data Retention and Data Erasure* (DPDP Act 2023 s.8(7) and DPDP Rules 2025 r.8: erase personal data on withdrawal of consent or once the specified purpose is reasonably no longer served). https://www.dsci.in/files/content/documents/2025/faq-on-data-retention-and-data-erasure-v2.pdf
 196. Kellogg, Valentine & Christin, *Algorithms at Work: The New Contested Terrain of Control*, Academy of Management Annals 14(1), 2020, 366–410 (the "6 Rs" of algorithmic control). https://doi.org/10.5465/annals.2018.0174
 197. Chris Veness, Movable Type Scripts, *Calculate distance, bearing and more between Latitude/Longitude points* (equirectangular approximation: Pythagoras on a projection, for small distances). https://www.movable-type.co.uk/scripts/latlong.html
+198. OWASP Cheat Sheet Series, *Authorization Cheat Sheet* (deny by default; validate the permissions on every request; enforce least privilege). https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html
+199. NIST Computer Security Resource Center, *Role Based Access Control* project (each user is assigned roles, each role is assigned privileges; NIST RBAC model, ANSI/INCITS 359). https://csrc.nist.gov/projects/role-based-access-control
+200. NIST SP 800-171 Rev. 2, requirement 3.5.9 (allow temporary password use for system logons with an immediate change to a permanent password); as listed at CSF Tools. https://csf.tools/reference/nist-sp-800-171/r2/3-5/3-5-9/
+201. OWASP Cheat Sheet Series, *File Upload Cheat Sheet* (allow-list file types; validate the file type, don't trust the Content-Type header). https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html

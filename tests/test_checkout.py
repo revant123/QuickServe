@@ -91,7 +91,7 @@ def test_coupon_rules(db, restaurant, customer, owner, make_item, make_coupon, o
     if overrides.get("valid_until") == "past":
         overrides["valid_until"] = db_now(db) - timedelta(minutes=1)
     if overrides.get("restaurant_id") == "other":
-        other = Restaurant(owner_id=owner.id, name="Other", address="Sector 9", latitude=D("30.7"), longitude=D("76.8"))
+        other = Restaurant(name="Other", address="Sector 9", latitude=D("30.7"), longitude=D("76.8"))
         db.add(other)
         db.commit()
         overrides["restaurant_id"] = other.id
@@ -294,7 +294,7 @@ def test_owners_fund_their_own_coupons_only(db, restaurant, owner, make_user, cu
     mine = coupons.create_coupon(db, CouponCreate(**data, restaurant_id=restaurant.id), owner)
     assert mine.funded_by is CouponFunder.RESTAURANT
 
-    other_owner = make_user(Role.RESTAURANT_OWNER)
+    other_owner = make_user(Role.STORE_OWNER)
     with pytest.raises(Forbidden):
         coupons.create_coupon(db, CouponCreate(**{**data, "code": "X1X"}, restaurant_id=restaurant.id), other_owner)
     with pytest.raises(Forbidden):

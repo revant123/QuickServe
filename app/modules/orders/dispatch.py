@@ -16,6 +16,7 @@ from app.modules.orders.model import Order, OrderStatus
 from app.modules.orders.schema import RiderOrder
 from app.modules.outbox import service as outbox
 from app.modules.restaurants.model import Restaurant
+from app.modules.stores import access as store_access
 from app.modules.users.model import User
 
 # Orders a rider is collecting or carrying.
@@ -55,7 +56,8 @@ def publish_assigned(db: Session, order: Order, rider: User) -> None:
             "customer_id": str(order.customer_id),
             "restaurant_id": str(order.restaurant_id),
             "restaurant_name": restaurant.name,
-            "owner_id": str(restaurant.owner_id),
+            # Everyone who manages the store (primary first) is told about its orders.
+            "manager_ids": [str(m) for m in store_access.manager_ids(db, restaurant.id)],
             "status": order.status.value,
             "rider_name": rider.name,
             "grand_total": str(order.grand_total),

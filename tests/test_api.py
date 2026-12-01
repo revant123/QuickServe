@@ -10,11 +10,17 @@ def _login(client, email, password=TEST_PASSWORD) -> dict:
 
 
 def test_full_order_journey(client, rider, admin):
-    # Sign-ups
-    client.post(
-        "/api/v1/users",
-        json={"name": "Owner", "email": "owner@dhaba.in", "password": "secret-pass", "role": "RESTAURANT_OWNER"},
+    admin_h = _login(client, admin.email)
+    # Nobody can sign up as a store owner: an admin creates the account...
+    selfmade = {"name": "Owner", "email": "sneaky@dhaba.in", "password": "secret-pass", "role": "STORE_OWNER"}
+    assert client.post("/api/v1/users", json=selfmade).status_code == 422
+    created = client.post(
+        "/api/v1/admin/store-owners",
+        json={"name": "Owner", "email": "Owner@Dhaba.in", "phone": "98765 43210"},
+        headers=admin_h,
     )
+    assert created.status_code == 201, created.text
+    owner_id, temporary = created.json()["owner"]["user_id"], created.json()["temporary_password"]
     cust = client.post(
         "/api/v1/users", json={"name": "Arjun", "email": "Arjun@Example.com", "password": "secret-pass"}
     ).json()
@@ -22,22 +28,32 @@ def test_full_order_journey(client, rider, admin):
     dup = client.post("/api/v1/users", json={"name": "X", "email": "arjun@example.com", "password": "secret-pass"})
     assert dup.status_code == 409
 
-    owner_h = _login(client, "owner@dhaba.in", "secret-pass")
+    # ...who must replace the one-time password before doing anything else.
+    owner_h = _login(client, "owner@dhaba.in", temporary)
+    assert client.get("/api/v1/restaurants/mine", headers=owner_h).status_code == 403
+    assert client.get("/api/v1/users/me", headers=owner_h).json()["must_change_password"] is True
+    r = client.post(
+        "/api/v1/auth/change-password",
+        json={"current_password": temporary, "new_password": "secret-pass"},
+        headers=owner_h,
+    )
+    assert r.status_code == 204
+    assert client.get("/api/v1/restaurants/mine", headers=owner_h).json() == []
     cust_h = _login(client, "arjun@example.com", "secret-pass")
     rider_h = _login(client, rider.email)
 
-    # Owner sets up the restaurant and a dish
-    rest = client.post(
-        "/api/v1/restaurants",
-        json={
-            "name": "Pal Dhaba",
-            "address": "Sector 28",
-            "packaging_charge": "15.00",
-            "latitude": "30.719300",
-            "longitude": "76.803000",
-        },
-        headers=owner_h,
-    ).json()
+    # The admin creates the store and assigns it; then the owner adds a dish.
+    store = {
+        "name": "Pal Dhaba",
+        "address": "Sector 28",
+        "packaging_charge": "15.00",
+        "latitude": "30.719300",
+        "longitude": "76.803000",
+    }
+    assert client.post("/api/v1/restaurants", json=store, headers=owner_h).status_code == 403
+    rest = client.post("/api/v1/restaurants", json=store, headers=admin_h).json()
+    r = client.post(f"/api/v1/admin/store-owners/{owner_id}/stores", json={"store_ids": [rest["id"]]}, headers=admin_h)
+    assert r.json()["stores"][0]["is_primary"] is True
     item = client.post(
         f"/api/v1/restaurants/{rest['id']}/menu",
         json={"name": "Dal Makhani", "price": "240.00", "stock": 3},

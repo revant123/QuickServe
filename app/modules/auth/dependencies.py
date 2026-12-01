@@ -11,7 +11,7 @@ service layer, next to the business logic they protect.
 
 from collections.abc import Callable
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
@@ -35,7 +35,15 @@ def get_token_claims(token: str | None = Depends(oauth2_scheme)) -> TokenClaims:
     return claims
 
 
-def get_current_user(claims: TokenClaims = Depends(get_token_claims), db: Session = Depends(get_db)) -> User:
+# While an account still has the one-time password an admin gave it, these are
+# the only things it can do: see who it is, choose its own password, log out.
+PASSWORD_CHANGE_ALLOWED = ("/api/v1/users/me", "/api/v1/auth/change-password")
+PASSWORD_CHANGE_REQUIRED = "Please choose your own password first (POST /api/v1/auth/change-password)"
+
+
+def get_current_user(
+    request: Request, claims: TokenClaims = Depends(get_token_claims), db: Session = Depends(get_db)
+) -> User:
     user_id = claims.user_id
     # Look the user up on every request instead of trusting the role inside the
     # token. If an admin changes someone's role or deletes the account, it takes
@@ -43,6 +51,8 @@ def get_current_user(claims: TokenClaims = Depends(get_token_claims), db: Sessio
     user = db.get(User, user_id)
     if user is None:
         raise Unauthorized("Account no longer exists")
+    if user.must_change_password and request.url.path not in PASSWORD_CHANGE_ALLOWED:
+        raise Forbidden(PASSWORD_CHANGE_REQUIRED)
     return user
 
 

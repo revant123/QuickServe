@@ -126,3 +126,18 @@ export function useNearby(enabled: boolean) {
     enabled,
   })
 }
+
+/** The selected store's performance over the last `days` days (multi-day view). */
+export function useStorePerformance(restaurantId: string, days: number) {
+  return useQuery({
+    queryKey: ['partner', 'performance', restaurantId, days],
+    queryFn: async ({ signal }) =>
+      unwrap(
+        await api.GET('/api/v1/restaurants/{restaurant_id}/performance', {
+          params: { path: { restaurant_id: restaurantId }, query: { days } },
+          signal,
+        }),
+      ),
+    enabled: restaurantId !== '',
+  })
+}
