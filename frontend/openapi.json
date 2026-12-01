@@ -1,6 +1,112 @@
 {
   "components": {
     "schemas": {
+      "AdminRiderReview": {
+        "description": "A rider review as an admin sees it: who wrote it (to follow up) and its investigation.",
+        "properties": {
+          "comment": {
+            "title": "Comment",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer_id": {
+            "format": "uuid",
+            "title": "Customer Id",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/ReportEventOut"
+            },
+            "title": "Events",
+            "type": "array"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "problem_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProblemCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "problem_details": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Problem Details"
+          },
+          "rating": {
+            "title": "Rating",
+            "type": "integer"
+          },
+          "report_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rider_code": {
+            "title": "Rider Code",
+            "type": "string"
+          },
+          "rider_id": {
+            "format": "uuid",
+            "title": "Rider Id",
+            "type": "string"
+          },
+          "rider_name": {
+            "title": "Rider Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "order_id",
+          "rider_id",
+          "rider_name",
+          "rider_code",
+          "customer_id",
+          "customer_name",
+          "rating",
+          "comment",
+          "problem_category",
+          "problem_details",
+          "report_status",
+          "created_at",
+          "events"
+        ],
+        "title": "AdminRiderReview",
+        "type": "object"
+      },
       "AdminUserOut": {
         "description": "An account as the admin People page shows it.",
         "properties": {
@@ -1066,7 +1172,8 @@
           "last_seen",
           "total_deliveries",
           "completed_deliveries",
-          "cancelled_deliveries"
+          "cancelled_deliveries",
+          "rating"
         ],
         "title": "DirectorySort",
         "type": "string"
@@ -3022,6 +3129,37 @@
         "title": "PricingInfo",
         "type": "object"
       },
+      "ProblemCategory": {
+        "description": "What a customer can report about a delivery, alongside their rating.",
+        "enum": [
+          "LATE",
+          "RUDE_OR_UNSAFE",
+          "FOOD_DAMAGED",
+          "WRONG_ORDER",
+          "NOT_DELIVERED",
+          "OTHER"
+        ],
+        "title": "ProblemCategory",
+        "type": "string"
+      },
+      "ProblemIn": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/ProblemCategory"
+          },
+          "details": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Details",
+            "type": "string"
+          }
+        },
+        "required": [
+          "category"
+        ],
+        "title": "ProblemIn",
+        "type": "object"
+      },
       "ProfileUpdate": {
         "description": "What customers see in the list: cuisines and how long the kitchen usually takes.",
         "properties": {
@@ -3178,6 +3316,50 @@
         "title": "RainRequest",
         "type": "object"
       },
+      "RatingSummary": {
+        "properties": {
+          "complaints": {
+            "title": "Complaints",
+            "type": "integer"
+          },
+          "distribution": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Distribution",
+            "type": "object"
+          },
+          "open_reports": {
+            "title": "Open Reports",
+            "type": "integer"
+          },
+          "rating": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "rating_count": {
+            "title": "Rating Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rating",
+          "rating_count",
+          "distribution",
+          "complaints",
+          "open_reports"
+        ],
+        "title": "RatingSummary",
+        "type": "object"
+      },
       "RatingsReport": {
         "properties": {
           "restaurants_checked": {
@@ -3186,6 +3368,16 @@
           },
           "restaurants_corrected": {
             "title": "Restaurants Corrected",
+            "type": "integer"
+          },
+          "riders_checked": {
+            "default": 0,
+            "title": "Riders Checked",
+            "type": "integer"
+          },
+          "riders_corrected": {
+            "default": 0,
+            "title": "Riders Corrected",
             "type": "integer"
           }
         },
@@ -3212,6 +3404,115 @@
           }
         },
         "title": "RejectIn",
+        "type": "object"
+      },
+      "ReportEventOut": {
+        "properties": {
+          "by": {
+            "title": "By",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "title": "Note",
+            "type": "string"
+          },
+          "to_status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          }
+        },
+        "required": [
+          "from_status",
+          "to_status",
+          "note",
+          "by",
+          "created_at"
+        ],
+        "title": "ReportEventOut",
+        "type": "object"
+      },
+      "ReportQueuePage": {
+        "properties": {
+          "investigating": {
+            "title": "Investigating",
+            "type": "integer"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminRiderReview"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "open": {
+            "title": "Open",
+            "type": "integer"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size",
+          "open",
+          "investigating"
+        ],
+        "title": "ReportQueuePage",
+        "type": "object"
+      },
+      "ReportStatus": {
+        "enum": [
+          "OPEN",
+          "INVESTIGATING",
+          "RESOLVED",
+          "DISMISSED"
+        ],
+        "title": "ReportStatus",
+        "type": "string"
+      },
+      "ReportUpdateIn": {
+        "properties": {
+          "note": {
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Note",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/ReportStatus"
+          }
+        },
+        "required": [
+          "status",
+          "note"
+        ],
+        "title": "ReportUpdateIn",
         "type": "object"
       },
       "RestaurantCard": {
@@ -3784,6 +4085,22 @@
             "title": "Pickup Radius Km",
             "type": "string"
           },
+          "rating": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating"
+          },
+          "rating_count": {
+            "title": "Rating Count",
+            "type": "integer"
+          },
           "vehicle": {
             "$ref": "#/components/schemas/Vehicle"
           }
@@ -3791,6 +4108,8 @@
         "required": [
           "online",
           "account_status",
+          "rating",
+          "rating_count",
           "vehicle",
           "max_orders",
           "location",
@@ -4259,6 +4578,129 @@
           "last_seen_at"
         ],
         "title": "RiderProfileOut",
+        "type": "object"
+      },
+      "RiderReviewCreate": {
+        "properties": {
+          "comment": {
+            "default": "",
+            "maxLength": 500,
+            "title": "Comment",
+            "type": "string"
+          },
+          "problem": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProblemIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rating": {
+            "description": "1 to 5 stars",
+            "maximum": 5.0,
+            "minimum": 1.0,
+            "title": "Rating",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rating"
+        ],
+        "title": "RiderReviewCreate",
+        "type": "object"
+      },
+      "RiderReviewOut": {
+        "description": "The customer's own rating, as they see it.",
+        "properties": {
+          "comment": {
+            "title": "Comment",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "problem_category": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProblemCategory"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rating": {
+            "title": "Rating",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "order_id",
+          "rating",
+          "comment",
+          "problem_category",
+          "created_at"
+        ],
+        "title": "RiderReviewOut",
+        "type": "object"
+      },
+      "RiderReviewsPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminRiderReview"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "recent_negative": {
+            "items": {
+              "$ref": "#/components/schemas/AdminRiderReview"
+            },
+            "title": "Recent Negative",
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/RatingSummary"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "summary",
+          "recent_negative",
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "RiderReviewsPage",
         "type": "object"
       },
       "RiderRow": {
@@ -5705,6 +6147,151 @@
         ]
       }
     },
+    "/api/v1/admin/rider-reports": {
+      "get": {
+        "description": "Admins. Reported deliveries across all riders, oldest first.",
+        "operationId": "report_queue_api_v1_admin_rider_reports_get",
+        "parameters": [
+          {
+            "description": "Default: OPEN and INVESTIGATING",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/ReportStatus"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Default: OPEN and INVESTIGATING",
+              "title": "Status"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportQueuePage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Report Queue",
+        "tags": [
+          "rider ratings",
+          "admin: riders"
+        ]
+      }
+    },
+    "/api/v1/admin/rider-reports/{review_id}": {
+      "patch": {
+        "description": "Admins. Move a report along (investigating, resolved, dismissed, or reopen)\nwith a note; every step is kept. Never changes the rider's account by itself.",
+        "operationId": "update_report_api_v1_admin_rider_reports__review_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "review_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Review Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportUpdateIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminRiderReview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Update Report",
+        "tags": [
+          "rider ratings",
+          "admin: riders"
+        ]
+      }
+    },
     "/api/v1/admin/riders": {
       "get": {
         "description": "Admins. The rider directory: search, filter, sort, page.",
@@ -6036,6 +6623,115 @@
           }
         ],
         "summary": "Rider Profile",
+        "tags": [
+          "admin: riders"
+        ]
+      }
+    },
+    "/api/v1/admin/riders/{user_id}/reviews": {
+      "get": {
+        "description": "Admins. A rider's rating summary, star distribution, recent negative\nreviews, and full review history with who wrote each (to follow up).",
+        "operationId": "rider_ratings_api_v1_admin_riders__user_id__reviews_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "stars",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maximum": 5,
+                  "minimum": 1,
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Stars"
+            }
+          },
+          {
+            "description": "true: only reviews with a report",
+            "in": "query",
+            "name": "reported",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: only reviews with a report",
+              "title": "Reported"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderReviewsPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Rider Ratings",
         "tags": [
           "admin: riders"
         ]
@@ -7613,6 +8309,112 @@
         "summary": "Review Order",
         "tags": [
           "reviews"
+        ]
+      }
+    },
+    "/api/v1/orders/{order_id}/rider-review": {
+      "get": {
+        "description": "The customer's own rating of this order's rider; 404 if they haven't rated.",
+        "operationId": "my_rider_rating_api_v1_orders__order_id__rider_review_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "My Rider Rating",
+        "tags": [
+          "rider ratings"
+        ]
+      },
+      "post": {
+        "description": "The customer of a DELIVERED order rates its rider, once, within a few days.\nAn optional `problem` reports something for QuickServe to look into.",
+        "operationId": "rate_rider_api_v1_orders__order_id__rider_review_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "order_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Order Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiderReviewCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderReviewOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Rate Rider",
+        "tags": [
+          "rider ratings"
         ]
       }
     },

@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.modules.auth.dependencies import require_roles
-from app.modules.delivery import rider_accounts
+from app.modules.delivery import rider_accounts, rider_reviews
 from app.modules.delivery.model import VerificationStatus
 from app.modules.delivery.rider_admin_schema import (
     Availability,
@@ -19,6 +19,7 @@ from app.modules.delivery.rider_admin_schema import (
     StatusChangeIn,
     VerificationDecisionIn,
 )
+from app.modules.delivery.rider_review_schema import RiderReviewsPage
 from app.modules.users.model import Role, User
 
 router = APIRouter(prefix="/admin/riders", tags=["admin: riders"])
@@ -59,6 +60,21 @@ def onboard_rider(body: OnboardIn, db: Session = Depends(get_db), admin: User = 
 def rider_profile(user_id: uuid.UUID, db: Session = Depends(get_db), _: User = Depends(admin_only)):
     """Admins. One rider's profile: details, verification, status history, recent deliveries."""
     return rider_accounts.detail(db, user_id)
+
+
+@router.get("/{user_id}/reviews", response_model=RiderReviewsPage)
+def rider_ratings(
+    user_id: uuid.UUID,
+    stars: int | None = Query(default=None, ge=1, le=5),
+    reported: bool | None = Query(default=None, description="true: only reviews with a report"),
+    page: int = Query(default=1, ge=1, le=10_000),
+    page_size: int = Query(default=20, ge=1, le=100),
+    db: Session = Depends(get_db),
+    _: User = Depends(admin_only),
+):
+    """Admins. A rider's rating summary, star distribution, recent negative
+    reviews, and full review history with who wrote each (to follow up)."""
+    return rider_reviews.rider_reviews(db, user_id, stars, reported, page, page_size)
 
 
 @router.post("/{user_id}/verification", response_model=RiderDetail)

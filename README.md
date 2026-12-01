@@ -3937,6 +3937,44 @@ The total for the pager comes from a `COUNT(*)` over the same filtered query. Ph
 
 The demo rider and the 14 demo-fleet riders were made **active and verified** by the migration, with a history entry saying so, so everything that worked before keeps working.
 
+### Rider Management, phase 2: rider ratings, reviews and reports
+
+Customers now rate **the rider** separately from the food. After delivery, the order page shows "How was Bilal, your rider?": 1–5 stars, an optional comment, and an optional **"Report a problem with the delivery"** (late, rude or unsafe, food damaged, wrong order, never arrived, other).
+
+![The customer's rider rating card, with a problem being reported](docs/screenshots/customer-rate-rider.png)
+
+Admins see:
+- **On each rider's profile:** the average and count, a 5-bar distribution, complaints (open and ever), recent negative reviews (1–2★ in the last 30 days), and the full review history. It filters by stars or "with a report", and shows who wrote each review, so they can be followed up.
+- **Rider reports**, a new sidebar item with a badge for open reports: every reported delivery across all riders, **oldest first** so nobody waits longest. Each report is worked through *Open → Investigating → Resolved / Dismissed* (or reopened), with a required note at every step, and the steps are kept as an append-only history (`rider_report_events`).
+
+![The Rider reports page](docs/screenshots/admin-rider-reports.png)
+
+### Q: Who can rate a rider, and how are duplicates prevented?
+
+The same rules as restaurant reviews (Phase 12):
+- Only **the customer who placed the order**, only once it's **DELIVERED** and had a rider, and only within **7 days** of delivery.
+- Anyone else gets **404, not 403**, so the API doesn't even confirm that someone else's order exists.
+- **One rating per order** is a `UNIQUE (order_id)` constraint in the database, not an `if` in Python. `test_two_ratings_at_once_for_one_order_count_once` fires four submissions at the same moment: exactly one lands, the other three get 409, and the totals move once.
+- The rider's totals (`rating_sum`, `rating_count`) change with **one atomic `UPDATE … SET rating_count = rating_count + 1`**, in the same transaction as the review.
+- The existing reconciliation job (`POST /admin/jobs/recompute-ratings`) now recounts riders too. It reports any drift, which should always be 0.
+
+As with restaurants, the average shows only after **3 ratings**. Until then the directory says "No ratings", or "2 so far" on the rider's own screen, so one bad first trip doesn't define a new rider.
+
+### Q: Why doesn't a low rating or a report suspend anyone automatically?
+
+Because customer ratings are a noisy, and sometimes biased, measure of a worker. Researchers studying Uber found that consumer-sourced ratings can carry customers' biases, including about race and gender, and that this matters because drivers whose average falls below a threshold risk losing access to the platform [190]. A later study on a gig platform found customer discrimination raised the non-5-star ratings of the average minority worker by 24% [191].
+
+Ratings also punish the rider for things they don't control: a slow kitchen, rain, traffic, a wrong address.
+
+So in QuickServe:
+- A rating or report **never changes a rider's account**. Suspension is a separate, deliberate step on the profile, with a reason recorded.
+- The report dialog reminds the admin that a report is "a signal to look into, not proof", and to hear from the rider too.
+- Riders see **their own average and count only**, never comments or customer names. That protects customers from retaliation.
+
+### Q: What do customers' reports look like to the rider, and who sees the customer's name?
+
+The rider sees nothing about who rated them. Admins see the customer's name and the order number on each review, because following up on a complaint needs both. Every investigation step records which admin did it and why.
+
 ### Persistent Shopping Cart Architecture
 
 The cart used to live only in the browser. Now a logged-in customer's cart lives in **PostgreSQL**: the same on the phone and the laptop, still there after logging out, still there next week. Each time it's read, it's checked against the menu as it is **now**. This section starts with how the old cart worked, because the reason for the change is in its details.
@@ -5320,3 +5358,5 @@ Business and tax figures change often; the dates show when each was reported.
 187. PostgreSQL documentation, *Explicit Locking: Deadlocks* (transactions that each hold locks the other wants; acquire locks on the same objects in the same order). https://www.postgresql.org/docs/current/explicit-locking.html
 188. PostgreSQL documentation, *Sequence Manipulation Functions* (`nextval` values are not reclaimed; `INSERT … ON CONFLICT` calls `nextval` before detecting the conflict; sequences can't be gapless). https://www.postgresql.org/docs/current/functions-sequence.html
 189. Press Information Bureau, Ministry of Electronics & IT, *Salient Features of the Digital Personal Data Protection Bill, 2023* (purpose limitation, data minimisation, erasure when no longer needed). https://pib.gov.in/PressReleasePage.aspx?PRID=1947264
+190. Rosenblat, Levy, Barocas & Hwang, *Discriminating Tastes: Uber's Customer Ratings as Vehicles for Workplace Discrimination*, Policy & Internet 9(3), 2017; summary: Cornell Chronicle, "Rating systems may discriminate against Uber drivers". https://news.cornell.edu/node/286963
+191. Teng, Botelho & Sudhir, *Can customer ratings be discrimination amplifiers? Evidence from a gig economy platform* (Yale SOM working paper). https://insights.som.yale.edu/sites/default/files/2023-08/Customer_Prejudice_and_Minority_Earnings_Gap.pdf

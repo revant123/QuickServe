@@ -158,4 +158,12 @@ def recompute_ratings(db: Session) -> RatingsReport:
         corrected = db.execute(RECOUNT_SQL).all()
     for restaurant_id, name in corrected:
         log_event(logger, logging.WARNING, "rating_totals_corrected", restaurant_id=str(restaurant_id), restaurant=name)
-    return RatingsReport(restaurants_checked=checked, restaurants_corrected=len(corrected))
+    from app.modules.delivery import rider_reviews  # riders' totals get the same check
+
+    riders_checked, riders_corrected = rider_reviews.recount(db)
+    return RatingsReport(
+        restaurants_checked=checked,
+        restaurants_corrected=len(corrected),
+        riders_checked=riders_checked,
+        riders_corrected=riders_corrected,
+    )

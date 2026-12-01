@@ -144,6 +144,21 @@ class RiderProfile(Base):
         server_default=text("'PENDING_VERIFICATION'"),
     )
     joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Rider ratings (phase 2): kept as running totals, changed with one atomic
+    # UPDATE per review (as restaurants do), so the directory never averages on the fly.
+    rating_sum: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+    rating_count: Mapped[int] = mapped_column(Integer, default=0, server_default=text("0"))
+
+    @property
+    def rating(self) -> Decimal | None:
+        """The average customers gave, or None until enough have rated (one bad first trip
+        shouldn't define a new rider)."""
+        from app.core.config import get_settings
+
+        if self.rating_count < get_settings().rating_min_count:
+            return None
+        return (Decimal(self.rating_sum) / Decimal(self.rating_count)).quantize(Decimal("0.1"))
+
     is_online: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     vehicle: Mapped[Vehicle] = mapped_column(Enum(Vehicle, name="rider_vehicle"), default=Vehicle.BIKE)
     # How many orders fit on this vehicle at once (the delivery bag). An admin sets it.
@@ -318,4 +333,73 @@ class RiderStatusChange(UUIDPrimaryKey, Base):
     )
     reason: Mapped[str] = mapped_column(String(300))
     changed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class ProblemCategory(str, enum.Enum):
+    """What a customer can report about a delivery, alongside their rating."""
+
+    LATE = "LATE"
+    RUDE_OR_UNSAFE = "RUDE_OR_UNSAFE"  # behaviour or riding
+    FOOD_DAMAGED = "FOOD_DAMAGED"  # spilled, crushed, opened
+    WRONG_ORDER = "WRONG_ORDER"
+    NOT_DELIVERED = "NOT_DELIVERED"  # marked delivered but never arrived
+    OTHER = "OTHER"
+
+
+class ReportStatus(str, enum.Enum):
+    OPEN = "OPEN"  # reported, nobody has looked yet
+    INVESTIGATING = "INVESTIGATING"
+    RESOLVED = "RESOLVED"  # looked into, action taken (or explained)
+    DISMISSED = "DISMISSED"  # looked into, nothing wrong found
+
+
+class RiderReview(UUIDPrimaryKey, Base):
+    """A customer's rating of the rider who delivered their order. One per order:
+    the UNIQUE on order_id makes a second rating impossible, not merely checked.
+
+    A rating can carry a report (problem_category set). A report is an
+    investigation signal for an admin, never an automatic penalty; its status
+    and every note are kept (rider_report_events)."""
+
+    __tablename__ = "rider_reviews"
+
+    order_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("orders.id"), unique=True)
+    rider_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"))
+    customer_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    rating: Mapped[int] = mapped_column(SmallInteger)
+    comment: Mapped[str] = mapped_column(String(500), default="", server_default=text("''"))
+    problem_category: Mapped[ProblemCategory | None] = mapped_column(
+        Enum(ProblemCategory, name="rider_problem_category")
+    )
+    problem_details: Mapped[str | None] = mapped_column(String(500))
+    report_status: Mapped[ReportStatus | None] = mapped_column(Enum(ReportStatus, name="rider_report_status"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        CheckConstraint("rating BETWEEN 1 AND 5", name="rating_range"),
+        # A report and its status come together: no status without a report, no report without one.
+        CheckConstraint("(problem_category IS NULL) = (report_status IS NULL)", name="report_has_status"),
+        Index("ix_rider_reviews_rider_newest", "rider_id", text("created_at DESC")),
+        Index(
+            "ix_rider_reviews_open_reports",
+            "created_at",
+            postgresql_where=text("report_status IN ('OPEN', 'INVESTIGATING')"),
+        ),
+    )
+
+
+class RiderReportEvent(UUIDPrimaryKey, Base):
+    """Append-only investigation history of a reported review: every status change
+    and note, who made it, when."""
+
+    __tablename__ = "rider_report_events"
+
+    review_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rider_reviews.id", ondelete="CASCADE"), index=True)
+    from_status: Mapped[ReportStatus | None] = mapped_column(
+        Enum(ReportStatus, name="rider_report_status", create_type=False)
+    )
+    to_status: Mapped[ReportStatus] = mapped_column(Enum(ReportStatus, name="rider_report_status", create_type=False))
+    note: Mapped[str] = mapped_column(String(500))
+    admin_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))  # null: the customer's report
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

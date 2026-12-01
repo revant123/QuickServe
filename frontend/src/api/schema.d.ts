@@ -163,6 +163,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/rider-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report Queue
+         * @description Admins. Reported deliveries across all riders, oldest first.
+         */
+        get: operations["report_queue_api_v1_admin_rider_reports_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/rider-reports/{review_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Report
+         * @description Admins. Move a report along (investigating, resolved, dismissed, or reopen)
+         *     with a note; every step is kept. Never changes the rider's account by itself.
+         */
+        patch: operations["update_report_api_v1_admin_rider_reports__review_id__patch"];
+        trace?: never;
+    };
     "/api/v1/admin/riders": {
         parameters: {
             query?: never;
@@ -256,6 +297,27 @@ export interface paths {
          * @description Admins. One rider's profile: details, verification, status history, recent deliveries.
          */
         get: operations["rider_profile_api_v1_admin_riders__user_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/riders/{user_id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rider Ratings
+         * @description Admins. A rider's rating summary, star distribution, recent negative
+         *     reviews, and full review history with who wrote each (to follow up).
+         */
+        get: operations["rider_ratings_api_v1_admin_riders__user_id__reviews_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -774,6 +836,31 @@ export interface paths {
          * @description The customer who placed a DELIVERED order, once, within a few days of delivery.
          */
         post: operations["review_order_api_v1_orders__order_id__review_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{order_id}/rider-review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Rider Rating
+         * @description The customer's own rating of this order's rider; 404 if they haven't rated.
+         */
+        get: operations["my_rider_rating_api_v1_orders__order_id__rider_review_get"];
+        put?: never;
+        /**
+         * Rate Rider
+         * @description The customer of a DELIVERED order rates its rider, once, within a few days.
+         *     An optional `problem` reports something for QuickServe to look into.
+         */
+        post: operations["rate_rider_api_v1_orders__order_id__rider_review_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1448,6 +1535,53 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         /**
+         * AdminRiderReview
+         * @description A rider review as an admin sees it: who wrote it (to follow up) and its investigation.
+         */
+        AdminRiderReview: {
+            /** Comment */
+            comment: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Customer Name */
+            customer_name: string;
+            /** Events */
+            events: components["schemas"]["ReportEventOut"][];
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            problem_category: components["schemas"]["ProblemCategory"] | null;
+            /** Problem Details */
+            problem_details: string | null;
+            /** Rating */
+            rating: number;
+            report_status: components["schemas"]["ReportStatus"] | null;
+            /** Rider Code */
+            rider_code: string;
+            /**
+             * Rider Id
+             * Format: uuid
+             */
+            rider_id: string;
+            /** Rider Name */
+            rider_name: string;
+        };
+        /**
          * AdminUserOut
          * @description An account as the admin People page shows it.
          */
@@ -1881,7 +2015,7 @@ export interface components {
          * DirectorySort
          * @enum {string}
          */
-        DirectorySort: "name" | "rider_id" | "joined" | "last_seen" | "total_deliveries" | "completed_deliveries" | "cancelled_deliveries";
+        DirectorySort: "name" | "rider_id" | "joined" | "last_seen" | "total_deliveries" | "completed_deliveries" | "cancelled_deliveries" | "rating";
         /** DishHit */
         DishHit: {
             /** Description */
@@ -2578,6 +2712,21 @@ export interface components {
             surge_now: string[];
         };
         /**
+         * ProblemCategory
+         * @description What a customer can report about a delivery, alongside their rating.
+         * @enum {string}
+         */
+        ProblemCategory: "LATE" | "RUDE_OR_UNSAFE" | "FOOD_DAMAGED" | "WRONG_ORDER" | "NOT_DELIVERED" | "OTHER";
+        /** ProblemIn */
+        ProblemIn: {
+            category: components["schemas"]["ProblemCategory"];
+            /**
+             * Details
+             * @default
+             */
+            details: string;
+        };
+        /**
          * ProfileUpdate
          * @description What customers see in the list: cuisines and how long the kitchen usually takes.
          */
@@ -2635,17 +2784,82 @@ export interface components {
             /** Minutes */
             minutes: number;
         };
+        /** RatingSummary */
+        RatingSummary: {
+            /** Complaints */
+            complaints: number;
+            /** Distribution */
+            distribution: {
+                [key: string]: number;
+            };
+            /** Open Reports */
+            open_reports: number;
+            /** Rating */
+            rating: string | null;
+            /** Rating Count */
+            rating_count: number;
+        };
         /** RatingsReport */
         RatingsReport: {
             /** Restaurants Checked */
             restaurants_checked: number;
             /** Restaurants Corrected */
             restaurants_corrected: number;
+            /**
+             * Riders Checked
+             * @default 0
+             */
+            riders_checked: number;
+            /**
+             * Riders Corrected
+             * @default 0
+             */
+            riders_corrected: number;
         };
         /** RejectIn */
         RejectIn: {
             /** Reason */
             reason?: string | null;
+        };
+        /** ReportEventOut */
+        ReportEventOut: {
+            /** By */
+            by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            from_status: components["schemas"]["ReportStatus"] | null;
+            /** Note */
+            note: string;
+            to_status: components["schemas"]["ReportStatus"];
+        };
+        /** ReportQueuePage */
+        ReportQueuePage: {
+            /** Investigating */
+            investigating: number;
+            /** Items */
+            items: components["schemas"]["AdminRiderReview"][];
+            /** Open */
+            open: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /**
+         * ReportStatus
+         * @enum {string}
+         */
+        ReportStatus: "OPEN" | "INVESTIGATING" | "RESOLVED" | "DISMISSED";
+        /** ReportUpdateIn */
+        ReportUpdateIn: {
+            /** Note */
+            note: string;
+            status: components["schemas"]["ReportStatus"];
         };
         /**
          * RestaurantCard
@@ -2874,6 +3088,10 @@ export interface components {
             online: boolean;
             /** Pickup Radius Km */
             pickup_radius_km: string;
+            /** Rating */
+            rating: string | null;
+            /** Rating Count */
+            rating_count: number;
             vehicle: components["schemas"]["Vehicle"];
         };
         /** RiderDetail */
@@ -3032,6 +3250,60 @@ export interface components {
              */
             user_id: string;
             vehicle: components["schemas"]["Vehicle"];
+        };
+        /** RiderReviewCreate */
+        RiderReviewCreate: {
+            /**
+             * Comment
+             * @default
+             */
+            comment: string;
+            problem?: components["schemas"]["ProblemIn"] | null;
+            /**
+             * Rating
+             * @description 1 to 5 stars
+             */
+            rating: number;
+        };
+        /**
+         * RiderReviewOut
+         * @description The customer's own rating, as they see it.
+         */
+        RiderReviewOut: {
+            /** Comment */
+            comment: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            problem_category: components["schemas"]["ProblemCategory"] | null;
+            /** Rating */
+            rating: number;
+        };
+        /** RiderReviewsPage */
+        RiderReviewsPage: {
+            /** Items */
+            items: components["schemas"]["AdminRiderReview"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Recent Negative */
+            recent_negative: components["schemas"]["AdminRiderReview"][];
+            summary: components["schemas"]["RatingSummary"];
+            /** Total */
+            total: number;
         };
         /** RiderRow */
         RiderRow: {
@@ -3646,6 +3918,75 @@ export interface operations {
             };
         };
     };
+    report_queue_api_v1_admin_rider_reports_get: {
+        parameters: {
+            query?: {
+                /** @description Default: OPEN and INVESTIGATING */
+                status?: components["schemas"]["ReportStatus"][] | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportQueuePage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_report_api_v1_admin_rider_reports__review_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                review_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminRiderReview"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_riders_api_v1_admin_riders_get: {
         parameters: {
             query?: {
@@ -3792,6 +4133,43 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RiderDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rider_ratings_api_v1_admin_riders__user_id__reviews_get: {
+        parameters: {
+            query?: {
+                stars?: number | null;
+                /** @description true: only reviews with a report */
+                reported?: boolean | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderReviewsPage"];
                 };
             };
             /** @description Validation Error */
@@ -4764,6 +5142,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_rider_rating_api_v1_orders__order_id__rider_review_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderReviewOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rate_rider_api_v1_orders__order_id__rider_review_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                order_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RiderReviewCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderReviewOut"];
                 };
             };
             /** @description Validation Error */

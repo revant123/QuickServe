@@ -32,6 +32,7 @@ class DirectorySort(str, enum.Enum):
     TOTAL = "total_deliveries"
     COMPLETED = "completed_deliveries"
     CANCELLED = "cancelled_deliveries"
+    RATING = "rating"
 
 
 class StatusAction(str, enum.Enum):

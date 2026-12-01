@@ -400,6 +400,18 @@ export function EarningsPage() {
             {day.data.deliveries_today} deliver
             {day.data.deliveries_today === 1 ? 'y' : 'ies'}
           </p>
+          <p className="small">
+            Your rating:{' '}
+            {day.data.rating ? (
+              <>
+                <strong>{day.data.rating}★</strong> from {day.data.rating_count} customers
+              </>
+            ) : day.data.rating_count > 0 ? (
+              `${day.data.rating_count} so far (an average shows after a few more)`
+            ) : (
+              'no ratings yet'
+            )}
+          </p>
         </div>
       </section>
       <ul className="plain-list" aria-label="Today's deliveries">
