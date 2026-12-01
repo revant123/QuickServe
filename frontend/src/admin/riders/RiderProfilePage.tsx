@@ -14,6 +14,7 @@ import {
   type StatusAction,
 } from './api'
 import { StatusDialog, VerifyDialog } from './dialogs'
+import { RatingsSection } from './reviews'
 
 const when = (iso: string | null | undefined) =>
   iso ? new Date(iso).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—'
@@ -169,6 +170,8 @@ function Profile({ r }: { r: RiderDetail }) {
           )}
         </div>
       </section>
+
+      <RatingsSection userId={r.user_id} />
 
       <section className="panel" aria-labelledby="deliveries">
         <div className="panel-body stack">

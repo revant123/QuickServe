@@ -2776,3 +2776,108 @@ button.stat-card {
   padding: 0;
   margin: 0;
 }
+
+/* ---------- Admin: ratings and reports ---------- */
+.stars {
+  color: #b8862b;
+  letter-spacing: 1px;
+}
+
+.stars-off {
+  color: #ddd0b4;
+}
+
+.review-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+}
+
+.review-card.negative {
+  border-left: 5px solid var(--danger);
+}
+
+.review-card p {
+  margin: 0;
+}
+
+.ratings-top {
+  display: grid;
+  grid-template-columns: minmax(140px, auto) minmax(0, 1fr);
+  gap: 20px;
+  align-items: center;
+}
+
+.ratings-top p {
+  margin: 0;
+}
+
+.dist li {
+  display: grid;
+  grid-template-columns: 32px 1fr 32px;
+  gap: 8px;
+  align-items: center;
+}
+
+.dist .bar {
+  height: 10px;
+  border-radius: 999px;
+  background: #efe4cc;
+  overflow: hidden;
+}
+
+.dist .bar span {
+  display: block;
+  height: 100%;
+  background: #b8862b;
+}
+
+.rep-OPEN {
+  background: #fbecc9;
+  color: #7a5212;
+}
+
+.rep-INVESTIGATING {
+  background: #dde8f4;
+  color: #1f4a75;
+}
+
+.rep-RESOLVED {
+  background: #dcefe1;
+  color: var(--green);
+}
+
+.rep-DISMISSED {
+  background: #eee5d3;
+  color: var(--muted);
+}
+
+.nav-badge {
+  margin-left: 6px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 12px;
+}
+
+/* A checkbox with its label: not stretched like a text input. */
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+
+.check-row input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  flex: none;
+  accent-color: var(--maroon);
+}
