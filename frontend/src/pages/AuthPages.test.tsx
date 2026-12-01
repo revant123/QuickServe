@@ -32,4 +32,12 @@ describe('Demo account buttons', () => {
     expect(screen.getByLabelText('Password')).toHaveValue('')
     expect(screen.getByLabelText('Password')).toHaveFocus()
   })
+
+  it('include the admin account, which opens Rider Management', async () => {
+    vi.stubEnv('DEV', false)
+    await loginPage()
+    await userEvent.click(screen.getByRole('button', { name: 'Use the demo admin' }))
+    expect(screen.getByLabelText('Email')).toHaveValue('admin@quickserve.dev')
+    expect(screen.getByLabelText('Password')).toHaveValue('')
+  })
 })
