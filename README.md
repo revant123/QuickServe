@@ -3975,6 +3975,96 @@ So in QuickServe:
 
 The rider sees nothing about who rated them. Admins see the customer's name and the order number on each review, because following up on a complaint needs both. Every investigation step records which admin did it and why.
 
+### Rider Management, phase 3: live tracking and investigation alerts
+
+Two new admin sidebar items:
+- **Live tracking**: a map of every rider on a shift or a delivery. Each dot is coloured by what the rider is doing (on a delivery, waiting, open alert, location lost). Click a rider to see their last location, how old it is and how accurate the phone said it was, the current trip (restaurant, drops, promised time, estimated arrival), the **planned route** (dashed) against the **route actually taken** (solid), and their open alerts.
+- **Alerts**, with a badge: things the system noticed during deliveries, worked through *Open → Investigating → Resolved / Dismissed* with a note at every step, exactly like rider reports. Each alert also says what could innocently explain it.
+
+The rider app now says, whenever it's true: "Location shared with QuickServe while you're online or delivering · last sent 12s ago. Kept 30 days."
+
+### Q: When is a rider's location recorded, and how often?
+
+Only while the rider is **online** (they started a shift) or **carrying a delivery**. Offline, the app sends nothing, and if it did, `tracking.record()` would store nothing. That rule lives on the server, so an old or modified app can't widen it.
+
+How often:
+- The app reports every **30 seconds** while waiting and every **15 seconds** on a trip, often enough to draw a route without draining the battery.
+- The server keeps **at most one point every 10 seconds** per rider, however often the app calls.
+- Each point says where it came from: **GPS** (the phone's location, with the phone's own accuracy estimate), **MANUAL** (an area the rider picked from the list), or **SIMULATED** (the demo site's fleet). An app that doesn't say is treated as MANUAL, so it can never set off a movement alert.
+
+A rider can see exactly what was kept about them: `GET /rider/my-locations`. Customers never see a rider's history, and only admins see the map (`test_only_admins_can_see_tracking_and_alerts`).
+
+### Q: How long are locations kept, and why 30 days?
+
+The worker deletes points older than **30 days** (`LOCATION_RETENTION_DAYS`), in batches of 5,000 so each delete holds its locks briefly.
+
+India's DPDP Act asks a business to erase personal data once it's reasonable to assume the purpose it was collected for is no longer being served, unless another law requires keeping it [195]. A location trail is collected to run and check deliveries. A month covers the period in which customer complaints and refund disputes realistically arrive. After that the trail isn't serving its purpose, so it goes.
+
+Two things are kept longer, on purpose:
+- An alert keeps **the single point where it was noticed**, as evidence for the investigation, not the whole trail.
+- Orders, ratings and the investigation history stay, as phase 1 promised. Only the movement trail expires.
+
+### Q: What does each alert mean, and why are the thresholds so generous?
+
+| Alert | Raised when |
+|---|---|
+| Location lost | No report from the app at all for **5 minutes** during a delivery |
+| Long stop | GPS points stay within a small circle (75 m, or twice the phone's accuracy if that's bigger) for **10 minutes**, more than 150 m from the restaurant and every door |
+| Off the planned route | **Two GPS points in a row**, at least a minute apart, both more than **1.5 km** (or three times the accuracy) from the planned route |
+| Delivery delayed | **10 minutes** past the promised time with something still undelivered |
+| Delivered far from the door | Marked delivered with the last GPS point (from the previous 3 minutes) more than **500 m** plus the accuracy from the customer's address. With no recent GPS point, nothing is concluded. |
+
+The margins are wide because GPS is less precise than it looks. A phone is typically accurate to about 4.9 m under open sky, but worse near buildings, bridges and trees [192]. The browser's `accuracy` value is a 95%-confidence radius in metres [193], so QuickServe stores it with every point and widens each threshold by it. A phone that says "±2.5 km" can't put a rider "off route" by 3 km (`test_a_far_point_with_a_huge_accuracy_circle_or_a_manual_spot_is_not_a_detour`).
+
+Other choices aimed at fairness:
+- Waiting at the restaurant or a customer's door is the job, so it is never a "long stop".
+- One stray point is never enough for a detour.
+- An alert opens once per rider, trip and kind. A partial unique index enforces that in the database, so a detector running every 15 s refreshes the alert instead of piling up copies. When the situation ends, the alert says "no longer happening" but stays open for review.
+
+### Q: Why are alerts "signals, not proof", and why does nothing happen automatically?
+
+Research on algorithmic management describes how employers use algorithms to direct workers, to evaluate them by recording and rating, and to discipline them by replacing and rewarding [196]. A location trail can easily become the "recording" step of that loop. Each of these alerts also has ordinary explanations: a puncture, a closed road, a dead battery, a customer who asked to meet at the gate.
+
+So, as with ratings in phase 2:
+- An alert **never changes a rider's account**. Suspending is a separate step on the profile, with a reason.
+- Every alert card and dialog shows what else could explain it, and asks the admin to hear from the rider first.
+- Every investigation step records who did it and why.
+
+### Q: How is "off the planned route" measured without a road map?
+
+QuickServe has no road network, so the "planned route" is straight lines: restaurant, then each door in delivery order. That is also why the margin is 1.5 km and not 100 m.
+
+The distance from a point to a line segment is worked out on a flat local projection. Near the rider, one degree of latitude is about 111.32 km, and one degree of longitude is that times cos(latitude). This "equirectangular approximation" is fine for small distances, where you can use Pythagoras instead of spherical trigonometry [197]. At city scale the error is far under 1%, much less than the GPS error itself. `km_to_segment()` projects the point onto the segment, clamps it to the ends, and measures what's left.
+
+### Q: How is the ETA on the map worked out?
+
+It uses the same model as the dispatcher. From the rider's last location, it adds up the legs still to ride (to the restaurant first if they haven't picked up yet, then each remaining door). Each leg is the straight line × the road detour factor at the configured rider speed, plus a handover at each stop.
+
+There's no live traffic, so the map labels the ETA "approximate". "Running late" means the estimate is past the promise, or the promise has already passed.
+
+### Q: What external services does this depend on?
+
+**OpenStreetMap map tiles**, and nothing else. The map is drawn with Leaflet (about 45 KB gzipped, downloaded only when an admin opens Live tracking, so the customer app's first load is unchanged). The background map images come from `tile.openstreetmap.org`.
+
+The OpenStreetMap Foundation's tile servers are free to use but funded by donations. Their policy asks for attribution and the standard tile URL, warns that heavy use may be blocked, and doesn't allow offline downloading [194]. An internal admin screen is light use. A real company with many dispatchers would run its own tile server or pay a tile provider, which is a one-line URL change in `TrackingMap.tsx`.
+
+The Content-Security-Policy's `img-src` now allows that one host for **images only**. Scripts and data requests are still same-origin only, and `tests/test_render_vercel.py` checks that Vercel and nginx send the same policy.
+
+Nothing else is external. There is no geocoding, routing or traffic API. The ETA, the planned route and every alert are computed from QuickServe's own data, and the docs say plainly where that makes them approximate.
+
+### Q: What does the demo site's map show, given that nobody is really riding?
+
+The demo fleet (phase 18) now leaves a **SIMULATED** point on every worker pass while it carries an order. The point moves in a straight line, restaurant then door, at the pace the fleet already uses. Those points are labelled "Simulated" on the map and in the list.
+
+Simulated points never count as GPS for alerts. A demo rider who sits idle shows at their home spot, with no trail recorded. Real riders (like the demo rider account on a phone) send real GPS once they choose "Use my phone's location".
+
+### Q: How do I try phase 3 on the live site?
+
+1. As a customer, place an order. In another tab, as the restaurant owner, move it to READY.
+2. Log in as `admin@quickserve.dev` and open **Live tracking**. Within a minute a fleet rider takes the order: their dot turns green and, on later passes, moves toward the customer. Click it to see the trip, the ETA and the dashed planned route.
+3. To see real GPS, log in as the demo rider on a phone, choose "Use my phone's location", go online, and watch the note under the header say when your location was last sent.
+4. **Alerts** fills up only when something actually happens (for example, a trip running more than 10 minutes late). There is no fake alert data.
+
 ### Persistent Shopping Cart Architecture
 
 The cart used to live only in the browser. Now a logged-in customer's cart lives in **PostgreSQL**: the same on the phone and the laptop, still there after logging out, still there next week. Each time it's read, it's checked against the menu as it is **now**. This section starts with how the old cart worked, because the reason for the change is in its details.
@@ -5360,3 +5450,9 @@ Business and tax figures change often; the dates show when each was reported.
 189. Press Information Bureau, Ministry of Electronics & IT, *Salient Features of the Digital Personal Data Protection Bill, 2023* (purpose limitation, data minimisation, erasure when no longer needed). https://pib.gov.in/PressReleasePage.aspx?PRID=1947264
 190. Rosenblat, Levy, Barocas & Hwang, *Discriminating Tastes: Uber's Customer Ratings as Vehicles for Workplace Discrimination*, Policy & Internet 9(3), 2017; summary: Cornell Chronicle, "Rating systems may discriminate against Uber drivers". https://news.cornell.edu/node/286963
 191. Teng, Botelho & Sudhir, *Can customer ratings be discrimination amplifiers? Evidence from a gig economy platform* (Yale SOM working paper). https://insights.som.yale.edu/sites/default/files/2023-08/Customer_Prejudice_and_Minority_Earnings_Gap.pdf
+192. GPS.gov, *GPS Accuracy* (GPS-enabled smartphones are typically accurate to within a 4.9 m radius under open sky; accuracy worsens near buildings, bridges and trees). https://www.gps.gov/systems/gps/performance/accuracy/
+193. MDN Web Docs, *GeolocationCoordinates: accuracy property* (the accuracy of latitude and longitude, in metres, at a 95% confidence level). https://developer.mozilla.org/en-US/docs/Web/API/GeolocationCoordinates/accuracy
+194. OpenStreetMap Foundation Operations, *Tile Usage Policy* (tile servers are donation-funded with limited capacity; heavy use may be blocked; use the HTTPS tile URL; no offline downloads). https://operations.osmfoundation.org/policies/tiles/
+195. Data Security Council of India, *FAQs on Data Retention and Data Erasure* (DPDP Act 2023 s.8(7) and DPDP Rules 2025 r.8: erase personal data on withdrawal of consent or once the specified purpose is reasonably no longer served). https://www.dsci.in/files/content/documents/2025/faq-on-data-retention-and-data-erasure-v2.pdf
+196. Kellogg, Valentine & Christin, *Algorithms at Work: The New Contested Terrain of Control*, Academy of Management Annals 14(1), 2020, 366–410 (the "6 Rs" of algorithmic control). https://doi.org/10.5465/annals.2018.0174
+197. Chris Veness, Movable Type Scripts, *Calculate distance, bearing and more between Latitude/Longitude points* (equirectangular approximation: Pythagoras on a projection, for small distances). https://www.movable-type.co.uk/scripts/latlong.html

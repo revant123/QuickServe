@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.config import Settings, get_settings
 from app.core.exceptions import Conflict
 from app.database.session import transaction
+from app.modules.delivery import tracking
 from app.modules.delivery.availability import invalidate
 from app.modules.delivery.config import get_config
 from app.modules.delivery.dispatcher import kick
@@ -16,6 +17,7 @@ from app.modules.delivery.model import (
     AssignmentStatus,
     DeliveryBatch,
     DeliveryBatchOrder,
+    LocationSource,
     RiderAccountStatus,
     RiderAssignment,
     RiderProfile,
@@ -88,13 +90,18 @@ def set_status(db: Session, rider: User, body: RiderStatusIn) -> RiderProfile:
 
 
 def heartbeat(db: Session, rider: User, location: GeoPoint) -> RiderProfile:
-    """The app reports every ~30 s while online. Doesn't clear the slot cache
-    (that would happen every few seconds); the cache's TTL covers small moves."""
+    """The app reports every ~30 s while online (15 s on a trip). Doesn't clear the
+    slot cache (that would happen every few seconds); the cache's TTL covers small
+    moves. The point is also kept for live tracking, but only while the rider is
+    online or delivering, and at most one every few seconds (tracking.record)."""
+    source = LocationSource(getattr(location, "source", "MANUAL"))
     with transaction(db):
         profile = profile_for(db, rider, lock=True)
+        now = menu_repo.db_now(db)
         profile.latitude = Decimal(str(location.lat))
         profile.longitude = Decimal(str(location.lng))
-        profile.last_seen_at = menu_repo.db_now(db)
+        profile.last_seen_at = now
+        tracking.record(db, profile, location, source, getattr(location, "accuracy_m", None), now)
     return profile
 
 

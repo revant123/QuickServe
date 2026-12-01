@@ -121,6 +121,21 @@ describe('Rider', () => {
     expect(JSON.parse(localStorage.getItem('qs.rider.spot') ?? '{}')).toMatchObject({ label: 'Sector 35, Chandigarh', gps: false })
   })
 
+  it('tells the rider their location is being shared, and labels a chosen area as such', async () => {
+    localStorage.setItem('qs.rider.spot', JSON.stringify({ lat: 30.723, lng: 76.7595, label: 'Sector 35, Chandigarh', gps: false }))
+    const api = fakeApi((url) => {
+      if (url.pathname === '/api/v1/users/me') return { body: RIDER }
+      if (url.pathname === '/api/v1/rider/me') return { body: day() }
+      if (url.pathname === '/api/v1/rider/nearby') return { body: BOARD() }
+      if (url.pathname === '/api/v1/rider/location') return { body: { user_id: 'd1', is_online: true, vehicle: 'BIKE', max_orders: 2, last_seen_at: null } }
+      return undefined
+    })
+    renderAt('/rider', [{ path: '/rider', element: <RiderHome /> }])
+    expect(await screen.findByText(/Location shared with QuickServe while you're online or delivering/)).toBeInTheDocument()
+    expect(await screen.findByText(/last sent \d+s ago/)).toBeInTheDocument()
+    expect(api.calls.find((c) => c.path.endsWith('/rider/location'))?.body).toEqual({ lat: 30.723, lng: 76.7595, source: 'MANUAL' })
+  })
+
   it('lists nearby trips by restaurant, without addresses, and takes one', async () => {
     let taken = false
     const api = fakeApi((url, request) => {

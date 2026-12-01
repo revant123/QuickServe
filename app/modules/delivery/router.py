@@ -23,7 +23,7 @@ from app.modules.delivery.schema import (
     SlotCapacityIn,
     SlotCapacityOut,
 )
-from app.modules.orders.schema import GeoPoint
+from app.modules.delivery.tracking_schema import LocationIn
 from app.modules.users.model import Role, User
 
 router = APIRouter()
@@ -63,9 +63,11 @@ def rider_status(body: RiderStatusIn, db: Session = Depends(get_db), user: User 
 
 
 @router.post("/rider/location", response_model=RiderProfileOut, tags=["riders"])
-def rider_location(body: GeoPoint, db: Session = Depends(get_db), user: User = Depends(require_roles(Role.RIDER))):
-    """Riders. The app's heartbeat while online (every ~30 s), and how the rider
-    moves their chosen location. Silent for 20 minutes = offline."""
+def rider_location(body: LocationIn, db: Session = Depends(get_db), user: User = Depends(require_roles(Role.RIDER))):
+    """Riders. The app's heartbeat while online (every ~30 s, 15 s on a trip), and
+    how the rider moves their chosen location. Silent for 20 minutes = offline.
+    `source` GPS or MANUAL and `accuracy_m` are optional; while online or
+    delivering the point is also kept for live tracking (30 days)."""
     return riders.heartbeat(db, user, body)
 
 
