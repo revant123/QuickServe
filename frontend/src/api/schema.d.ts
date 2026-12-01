@@ -163,6 +163,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/rider-alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Alerts
+         * @description Admins. Signals for a person to look into: route deviation, long stops,
+         *     lost location, delays, delivered far from the door. Newest first.
+         */
+        get: operations["alerts_api_v1_admin_rider_alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/rider-alerts/{alert_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Alert
+         * @description Admins. Investigate, resolve, dismiss or reopen, always with a note.
+         *     Never changes the rider's account by itself.
+         */
+        patch: operations["update_alert_api_v1_admin_rider_alerts__alert_id__patch"];
+        trace?: never;
+    };
     "/api/v1/admin/rider-reports": {
         parameters: {
             query?: never;
@@ -383,6 +425,48 @@ export interface paths {
         post?: never;
         /** End Rain */
         delete: operations["end_rain_api_v1_admin_surge_rain_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tracking/riders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live Riders
+         * @description Admins. Riders on a shift or a delivery: last location, its age and
+         *     accuracy, the current trip with an estimated arrival, and open alerts.
+         */
+        get: operations["live_riders_api_v1_admin_tracking_riders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/tracking/riders/{rider_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rider Track
+         * @description Admins. One rider: planned route vs the route actually taken on this
+         *     trip (or the last hour), and their recent alerts.
+         */
+        get: operations["rider_track_api_v1_admin_tracking_riders__rider_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1283,8 +1367,10 @@ export interface paths {
         put?: never;
         /**
          * Rider Location
-         * @description Riders. The app's heartbeat while online (every ~30 s), and how the rider
-         *     moves their chosen location. Silent for 20 minutes = offline.
+         * @description Riders. The app's heartbeat while online (every ~30 s, 15 s on a trip), and
+         *     how the rider moves their chosen location. Silent for 20 minutes = offline.
+         *     `source` GPS or MANUAL and `accuracy_m` are optional; while online or
+         *     delivering the point is also kept for live tracking (30 days).
          */
         post: operations["rider_location_api_v1_rider_location_post"];
         delete?: never;
@@ -1305,6 +1391,26 @@ export interface paths {
          * @description Riders. Online or not, an offer waiting for an answer, the batch you're delivering, today's earnings.
          */
         get: operations["rider_day_api_v1_rider_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/rider/my-locations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * My Locations
+         * @description Riders. Your own recorded locations: what was kept, and for how long.
+         */
+        get: operations["my_locations_api_v1_rider_my_locations_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1606,6 +1712,86 @@ export interface components {
             /** Rider Online */
             rider_online: boolean | null;
             role: components["schemas"]["Role"];
+        };
+        /** AlertEventOut */
+        AlertEventOut: {
+            /** By */
+            by: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            from_status: components["schemas"]["ReportStatus"] | null;
+            /** Note */
+            note: string;
+            to_status: components["schemas"]["ReportStatus"];
+        };
+        /**
+         * AlertKind
+         * @enum {string}
+         */
+        AlertKind: "ROUTE_DEVIATION" | "LONG_STOP" | "GPS_LOST" | "DELAYED" | "COMPLETED_FAR";
+        /** AlertOut */
+        AlertOut: {
+            /** Batch Id */
+            batch_id: string | null;
+            /** Events */
+            events: components["schemas"]["AlertEventOut"][];
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            kind: components["schemas"]["AlertKind"];
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            location: components["schemas"]["GeoPoint"] | null;
+            /** Metric */
+            metric: string | null;
+            /** Order Id */
+            order_id: string | null;
+            /** Rider Code */
+            rider_code: string;
+            /**
+             * Rider Id
+             * Format: uuid
+             */
+            rider_id: string;
+            /** Rider Name */
+            rider_name: string;
+            status: components["schemas"]["ReportStatus"];
+            /** Still Happening */
+            still_happening: boolean;
+            /** Summary */
+            summary: string;
+        };
+        /** AlertPage */
+        AlertPage: {
+            /** Items */
+            items: components["schemas"]["AlertOut"][];
+            /** Open */
+            open: number;
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total */
+            total: number;
+        };
+        /** AlertUpdateIn */
+        AlertUpdateIn: {
+            /** Note */
+            note: string;
+            status: components["schemas"]["ReportStatus"];
         };
         /**
          * Availability
@@ -2222,6 +2408,40 @@ export interface components {
          */
         LineStatus: "AVAILABLE" | "LIMITED" | "OUT_OF_STOCK" | "UNAVAILABLE";
         /**
+         * LocationIn
+         * @description What the rider app reports. `source` says whether this is the phone's GPS
+         *     or an area the rider picked by hand; an app that doesn't say is treated as a
+         *     hand-picked area, so it can never set off a movement alert.
+         */
+        LocationIn: {
+            /**
+             * Accuracy M
+             * @description The phone's own accuracy estimate
+             */
+            accuracy_m?: number | null;
+            /**
+             * Lat
+             * @example 30.7333
+             */
+            lat: number;
+            /**
+             * Lng
+             * @example 76.7794
+             */
+            lng: number;
+            /**
+             * Source
+             * @default MANUAL
+             * @enum {string}
+             */
+            source: "GPS" | "MANUAL";
+        };
+        /**
+         * LocationSource
+         * @enum {string}
+         */
+        LocationSource: "GPS" | "MANUAL" | "SIMULATED";
+        /**
          * LocationUpdate
          * @description For restaurants created before Phase 11, which have no location yet.
          */
@@ -2332,6 +2552,18 @@ export interface components {
              * @description Shown only when stock is low
              */
             units_left: number | null;
+        };
+        /**
+         * MyLocations
+         * @description A rider's own recorded points: exactly what QuickServe kept.
+         */
+        MyLocations: {
+            /** Points */
+            points: components["schemas"]["TrackPoint"][];
+            /** Retention Days */
+            retention_days: number;
+            /** Sharing */
+            sharing: boolean;
         };
         /**
          * NearbyBatch
@@ -3567,6 +3799,20 @@ export interface components {
             note?: string | null;
             status: components["schemas"]["OrderStatus"];
         };
+        /** StopOut */
+        StopOut: {
+            drop: components["schemas"]["GeoPoint"];
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Planned At */
+            planned_at: string | null;
+            /** Sequence */
+            sequence: number;
+            status: components["schemas"]["OrderStatus"];
+        };
         /** TimeoutReport */
         TimeoutReport: {
             /** Auto Rejected */
@@ -3592,6 +3838,109 @@ export interface components {
             name: string;
             /** Quantity */
             quantity: number;
+        };
+        /** TrackDetail */
+        TrackDetail: {
+            /** Accuracy M */
+            accuracy_m: number | null;
+            /** Actual Route */
+            actual_route: components["schemas"]["TrackPoint"][];
+            /** Alerts */
+            alerts: components["schemas"]["AlertOut"][];
+            /** Is Demo Fleet */
+            is_demo_fleet: boolean;
+            /** Is Online */
+            is_online: boolean;
+            /** Last Update */
+            last_update: string | null;
+            location: components["schemas"]["GeoPoint"] | null;
+            location_source: components["schemas"]["LocationSource"] | null;
+            /** Name */
+            name: string;
+            /** Open Alerts */
+            open_alerts: number;
+            /** Planned Route */
+            planned_route: components["schemas"]["GeoPoint"][];
+            /** Rider Code */
+            rider_code: string | null;
+            /** Seconds Since Update */
+            seconds_since_update: number | null;
+            /** Tracking Lost */
+            tracking_lost: boolean;
+            trip: components["schemas"]["TripOut"] | null;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /** TrackPoint */
+        TrackPoint: {
+            /** Accuracy M */
+            accuracy_m: number | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Lat */
+            lat: number;
+            /** Lng */
+            lng: number;
+            source: components["schemas"]["LocationSource"];
+        };
+        /** TrackedRider */
+        TrackedRider: {
+            /** Accuracy M */
+            accuracy_m: number | null;
+            /** Is Demo Fleet */
+            is_demo_fleet: boolean;
+            /** Is Online */
+            is_online: boolean;
+            /** Last Update */
+            last_update: string | null;
+            location: components["schemas"]["GeoPoint"] | null;
+            location_source: components["schemas"]["LocationSource"] | null;
+            /** Name */
+            name: string;
+            /** Open Alerts */
+            open_alerts: number;
+            /** Rider Code */
+            rider_code: string | null;
+            /** Seconds Since Update */
+            seconds_since_update: number | null;
+            /** Tracking Lost */
+            tracking_lost: boolean;
+            trip: components["schemas"]["TripOut"] | null;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /** TripOut */
+        TripOut: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /**
+             * Deliver By
+             * Format: date-time
+             */
+            deliver_by: string;
+            /** Eta At */
+            eta_at: string | null;
+            /** Picked Up */
+            picked_up: boolean;
+            pickup: components["schemas"]["GeoPoint"];
+            /** Restaurant */
+            restaurant: string;
+            /** Running Late */
+            running_late: boolean;
+            /** Stops */
+            stops: components["schemas"]["StopOut"][];
         };
         /** UserCreate */
         UserCreate: {
@@ -3905,6 +4254,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SlotCapacityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    alerts_api_v1_admin_rider_alerts_get: {
+        parameters: {
+            query?: {
+                /** @description Default: OPEN and INVESTIGATING */
+                status?: components["schemas"]["ReportStatus"][] | null;
+                kind?: components["schemas"]["AlertKind"] | null;
+                rider_id?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertPage"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_alert_api_v1_admin_rider_alerts__alert_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alert_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertUpdateIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AlertOut"];
                 };
             };
             /** @description Validation Error */
@@ -4302,6 +4722,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RainOut"];
+                };
+            };
+        };
+    };
+    live_riders_api_v1_admin_tracking_riders_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackedRider"][];
+                };
+            };
+        };
+    };
+    rider_track_api_v1_admin_tracking_riders__rider_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                rider_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrackDetail"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
@@ -5922,7 +6393,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["GeoPoint"];
+                "application/json": components["schemas"]["LocationIn"];
             };
         };
         responses: {
@@ -5962,6 +6433,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RiderDay"];
+                };
+            };
+        };
+    };
+    my_locations_api_v1_rider_my_locations_get: {
+        parameters: {
+            query?: {
+                hours?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyLocations"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

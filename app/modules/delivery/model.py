@@ -21,6 +21,7 @@ from datetime import datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
     DateTime,
@@ -402,4 +403,98 @@ class RiderReportEvent(UUIDPrimaryKey, Base):
     to_status: Mapped[ReportStatus] = mapped_column(Enum(ReportStatus, name="rider_report_status", create_type=False))
     note: Mapped[str] = mapped_column(String(500))
     admin_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))  # null: the customer's report
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class LocationSource(str, enum.Enum):
+    GPS = "GPS"  # the phone's position
+    MANUAL = "MANUAL"  # an area the rider picked; says where they are, not how they move
+    SIMULATED = "SIMULATED"  # the demo fleet's simulator
+
+
+class RiderLocationPing(Base):
+    """Where a rider was, and when. Recorded ONLY while they're online or carrying
+    a delivery (riders.heartbeat), at most one every LOCATION_MIN_INTERVAL seconds,
+    and deleted after location_retention_days (tracking.purge_old_locations).
+    The rider app says when location is being shared; there is no hidden tracking."""
+
+    __tablename__ = "rider_location_pings"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    rider_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    latitude: Mapped[Decimal] = mapped_column(Numeric(9, 6))
+    longitude: Mapped[Decimal] = mapped_column(Numeric(9, 6))
+    accuracy_m: Mapped[int | None] = mapped_column(Integer)  # the phone's own estimate, in metres
+    source: Mapped[LocationSource] = mapped_column(Enum(LocationSource, name="rider_location_source"))
+    on_delivery: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+
+    __table_args__ = (
+        Index("ix_rider_location_pings_rider_time", "rider_id", text("recorded_at DESC")),
+        Index("ix_rider_location_pings_recorded_at", "recorded_at"),  # the retention purge
+        CheckConstraint("accuracy_m IS NULL OR accuracy_m >= 0", name="accuracy_non_negative"),
+    )
+
+
+class AlertKind(str, enum.Enum):
+    ROUTE_DEVIATION = "ROUTE_DEVIATION"  # well away from the planned route
+    LONG_STOP = "LONG_STOP"  # not moving for a long time, away from the restaurant and the doors
+    GPS_LOST = "GPS_LOST"  # the app stopped reporting during a delivery
+    DELAYED = "DELAYED"  # past the promised time and not delivered
+    COMPLETED_FAR = "COMPLETED_FAR"  # marked delivered far from the customer's address
+
+
+class RiderAlert(UUIDPrimaryKey, Base):
+    """An automatic signal for an admin to look into. NEVER proof of misconduct and
+    never acted on automatically: traffic, a closed road, a weak GPS fix, a
+    dead phone or a customer who came down late all look like these.
+
+    One open alert per (rider, trip, kind): re-detection updates last_seen_at
+    and still_happening instead of piling up duplicates."""
+
+    __tablename__ = "rider_alerts"
+
+    rider_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    batch_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("delivery_batches.id"))
+    order_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("orders.id"))
+    kind: Mapped[AlertKind] = mapped_column(Enum(AlertKind, name="rider_alert_kind"))
+    status: Mapped[ReportStatus] = mapped_column(
+        Enum(ReportStatus, name="rider_report_status", create_type=False),
+        default=ReportStatus.OPEN,
+        server_default=text("'OPEN'"),
+    )
+    summary: Mapped[str] = mapped_column(String(300))  # plain words: "1.9 km from the planned route"
+    metric: Mapped[Decimal | None] = mapped_column(Numeric(8, 2))  # km or minutes, depending on kind
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))  # where it was noticed
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    still_happening: Mapped[bool] = mapped_column(Boolean, default=True, server_default=text("true"))
+    first_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    last_seen_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_rider_alerts_rider_time", "rider_id", text("first_seen_at DESC")),
+        Index(
+            "uq_rider_alerts_one_open",
+            "rider_id",
+            text("coalesce(batch_id, '00000000-0000-0000-0000-000000000000'::uuid)"),
+            text("coalesce(order_id, '00000000-0000-0000-0000-000000000000'::uuid)"),
+            "kind",
+            unique=True,
+            postgresql_where=text("status IN ('OPEN', 'INVESTIGATING')"),
+        ),
+    )
+
+
+class RiderAlertEvent(UUIDPrimaryKey, Base):
+    """Append-only investigation history of an alert."""
+
+    __tablename__ = "rider_alert_events"
+
+    alert_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("rider_alerts.id", ondelete="CASCADE"), index=True)
+    from_status: Mapped[ReportStatus | None] = mapped_column(
+        Enum(ReportStatus, name="rider_report_status", create_type=False)
+    )
+    to_status: Mapped[ReportStatus] = mapped_column(Enum(ReportStatus, name="rider_report_status", create_type=False))
+    note: Mapped[str] = mapped_column(String(500))
+    admin_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))  # null: the detector
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

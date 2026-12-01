@@ -2881,3 +2881,115 @@ button.stat-card {
   flex: none;
   accent-color: var(--maroon);
 }
+
+/* ---------- Live tracking (admin) ---------- */
+.tracking-layout {
+  display: grid;
+  gap: 16px;
+}
+
+@media (min-width: 1024px) {
+  .tracking-layout {
+    grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+    align-items: start;
+  }
+}
+
+.tracking-map {
+  height: 460px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  z-index: 0; /* Leaflet's panes stay under the admin's modals */
+}
+
+.map-legend {
+  margin: 6px 0 0;
+}
+
+.map-legend .dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  margin: 0 4px 0 8px;
+  vertical-align: middle;
+}
+
+.dot.trip {
+  background: #1f6f43;
+}
+.dot.idle {
+  background: #2b5c8a;
+}
+.dot.alert {
+  background: #b3261e;
+}
+.dot.lost {
+  background: #9a9a9a;
+}
+
+.map-stop span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--maroon);
+  color: var(--maroon);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.tracking-list {
+  display: grid;
+  gap: 6px;
+  max-height: 460px;
+  overflow-y: auto;
+}
+
+.tracking-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 8px 10px;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.tracking-row.active {
+  border-color: var(--maroon);
+  box-shadow: 0 0 0 1px var(--maroon);
+}
+
+.notice.warn {
+  background: #fde8e6;
+  border-color: #e7a19a;
+}
+
+/* The rider app: location sharing is never hidden. */
+.sharing-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  margin: 0;
+}
+
+.sharing-note::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #1f6f43;
+  flex: none;
+}
+
+.sharing-note.off::before {
+  background: #9a9a9a;
+}

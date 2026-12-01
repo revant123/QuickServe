@@ -6,6 +6,7 @@ from app.modules.coupons.router import router as coupons_router
 from app.modules.delivery.rider_admin_router import router as rider_admin_router
 from app.modules.delivery.rider_reviews_router import router as rider_reviews_router
 from app.modules.delivery.router import router as delivery_router
+from app.modules.delivery.tracking_router import router as tracking_router
 from app.modules.discovery.router import router as discovery_router
 from app.modules.menu.router import router as menu_router
 from app.modules.notifications.router import router as notifications_router
@@ -29,6 +30,7 @@ for r in (
     # Before delivery_router: /admin/riders/summary must not be read as /admin/riders/{id}.
     rider_admin_router,
     rider_reviews_router,
+    tracking_router,
     delivery_router,
     payments_router,
     notifications_router,

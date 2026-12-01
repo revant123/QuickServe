@@ -171,6 +171,9 @@ class Settings(BaseSettings):
     # riders near every restaurant who stay online, accept offers and deliver.
     # Never on for real riders; render.yaml turns it on for the live demo.
     demo_fleet: bool = False
+    # Rider locations (live tracking) are deleted after this many days. Alerts
+    # keep the single point where they were noticed, for as long as the alert.
+    location_retention_days: int = 30
     # Ratings. Fewer reviews than this shows "New" instead of an average.
     rating_min_count: int = 3
     # Ranking by rating uses a Bayesian average: every restaurant starts with this
