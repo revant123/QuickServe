@@ -6,6 +6,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { RequireRole } from '../auth/RequireRole'
 import { ErrorBox, Loading } from '../components/ui'
 import { ArtDefs, RegionStrip } from '../theme/Art'
+import { useOpenReportCount } from './riders/api'
 import { OnboardDialog } from './riders/dialogs'
 
 type Person = Schemas['AdminUserOut']
@@ -28,6 +29,7 @@ const FILTERS: { label: string; role: Role | null }[] = [
 
 const SECTIONS = [
   { to: '/admin/riders', label: 'Rider Management' },
+  { to: '/admin/reports', label: 'Rider reports', badge: true },
   { to: '/admin/people', label: 'People' },
 ]
 
@@ -55,6 +57,7 @@ export function AdminApp() {
             {SECTIONS.map((s) => (
               <NavLink key={s.to} to={s.to} className={({ isActive }) => `admin-nav-link ${isActive ? 'active' : ''}`}>
                 {s.label}
+                {s.badge && <OpenReports />}
               </NavLink>
             ))}
           </nav>
@@ -67,6 +70,16 @@ export function AdminApp() {
       </RequireRole>
     </div>
   )
+}
+
+/** How many reports need attention, on the sidebar. */
+function OpenReports() {
+  const n = useOpenReportCount()
+  return n > 0 ? (
+    <span className="nav-badge" aria-label={`${n} open`}>
+      {n}
+    </span>
+  ) : null
 }
 
 /** Wait until typing pauses, so each keystroke isn't a request. */

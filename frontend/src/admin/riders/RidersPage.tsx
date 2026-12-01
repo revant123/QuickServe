@@ -156,7 +156,7 @@ const COLUMNS: { label: string; sort?: DirectorySort; numeric?: boolean }[] = [
   { label: 'Rider', sort: 'name' },
   { label: 'Rider ID', sort: 'rider_id' },
   { label: 'Phone' },
-  { label: 'Rating' },
+  { label: 'Rating', sort: 'rating', numeric: true },
   { label: 'Total', sort: 'total_deliveries', numeric: true },
   { label: 'Completed', sort: 'completed_deliveries', numeric: true },
   { label: 'Cancelled', sort: 'cancelled_deliveries', numeric: true },

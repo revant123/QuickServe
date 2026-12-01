@@ -187,6 +187,8 @@ def my_day(db: Session, rider: User, settings: Settings | None = None) -> RiderD
         return RiderDay(
             online=profile.is_online,
             account_status=profile.account_status,
+            rating=profile.rating,
+            rating_count=profile.rating_count,
             vehicle=profile.vehicle,
             max_orders=profile.max_orders,
             location=None

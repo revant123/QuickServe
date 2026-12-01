@@ -32,3 +32,5 @@ class RestaurantReviews(BaseModel):
 class RatingsReport(BaseModel):
     restaurants_checked: int
     restaurants_corrected: int  # should be 0; anything else means a bug somewhere
+    riders_checked: int = 0
+    riders_corrected: int = 0  # the same check for rider ratings
