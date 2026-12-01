@@ -86,6 +86,7 @@ export function RiderHome() {
   if (day.isError) return <ErrorBox error={day.error} onRetry={() => day.refetch()} />
   const d = day.data
   if (d.active.length > 0) return <ActiveBatch stops={d.active} />
+  if (d.account_status !== 'ACTIVE' && !d.online) return <NotActive status={d.account_status} />
   if (!d.online) return <Offline spot={d.location ? spot : null} onSpot={setSpot} />
   return (
     <main className="stack">
@@ -128,6 +129,38 @@ function GoOffline() {
         {change.isPending ? 'Going offline…' : 'Go offline'}
       </button>
     </>
+  )
+}
+
+const NOT_ACTIVE: Record<Exclude<Schemas['RiderAccountStatus'], 'ACTIVE'>, { title: string; body: string }> = {
+  PENDING_VERIFICATION: {
+    title: 'Your account is being verified',
+    body: "QuickServe is checking your documents. You'll be able to go online and take deliveries as soon as they're approved.",
+  },
+  SUSPENDED: {
+    title: 'Your account is suspended',
+    body: "You can't take deliveries for now. Please contact QuickServe support to find out why and what happens next.",
+  },
+  DEACTIVATED: {
+    title: 'Your account is deactivated',
+    body: 'Your delivery history and earnings are kept. Contact QuickServe support if you want to ride again.',
+  },
+}
+
+/** A rider who isn't allowed to work yet (or any more) is told why, instead of being asked where they are. */
+function NotActive({ status }: { status: Exclude<Schemas['RiderAccountStatus'], 'ACTIVE'> }) {
+  const t = NOT_ACTIVE[status]
+  return (
+    <main className="stack">
+      <section className="panel" aria-labelledby="not-active-title">
+        <div className="panel-body stack">
+          <h2 id="not-active-title" className="section-title">
+            {t.title}
+          </h2>
+          <p>{t.body}</p>
+        </div>
+      </section>
+    </main>
   )
 }
 

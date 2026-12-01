@@ -52,10 +52,11 @@ from app.modules.delivery.model import (
     BatchStatus,
     DeliveryBatch,
     DeliveryBatchOrder,
+    RiderAccountStatus,
     RiderAssignment,
     RiderProfile,
 )
-from app.modules.delivery.riders import profile_for
+from app.modules.delivery.riders import NOT_ALLOWED_TO_WORK, profile_for
 from app.modules.delivery.schema import NearbyBatch, NearbyBoard, NearbyRestaurant, NearbyWaiting
 from app.modules.delivery.supply import point
 from app.modules.menu import repository as menu_repo
@@ -97,7 +98,7 @@ def board(db: Session, rider: User, settings: Settings | None = None) -> NearbyB
             return out  # the app asks "where are you?" first
         here = point(profile.latitude, profile.longitude)
         out.location = GeoPoint(lat=float(profile.latitude), lng=float(profile.longitude))
-        if not profile.is_online:
+        if not profile.is_online or profile.account_status is not RiderAccountStatus.ACTIVE:
             return out
         now = menu_repo.db_now(db)
 
@@ -242,6 +243,8 @@ def board(db: Session, rider: User, settings: Settings | None = None) -> NearbyB
 
 def _can_take_here(db: Session, rider: User, profile: RiderProfile, restaurant: Restaurant, cfg, settings) -> None:
     """The checks every take makes first. 409 with a plain reason."""
+    if profile.account_status is not RiderAccountStatus.ACTIVE:
+        raise Conflict(NOT_ALLOWED_TO_WORK[profile.account_status])
     if not profile.is_online:
         raise Conflict("Go online to take deliveries")
     if profile.latitude is None or profile.longitude is None:

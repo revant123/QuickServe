@@ -2408,3 +2408,371 @@ fieldset.row {
   border-top: 0;
   padding-top: 0;
 }
+
+/* ---------- Admin: layout ---------- */
+.app.admin {
+  max-width: 1280px;
+}
+
+.admin-body {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: start;
+}
+
+.admin-nav {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 16px 10px;
+  border-right: 1px solid var(--line);
+  min-height: calc(100dvh - 90px);
+}
+
+.admin-nav-link {
+  padding: 10px 12px;
+  border-radius: 10px;
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.admin-nav-link:hover {
+  background: #f3e7cc;
+}
+
+.admin-nav-link.active {
+  background: var(--maroon);
+  color: var(--ivory);
+}
+
+.admin-main {
+  padding: 16px;
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .admin-body {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-nav {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    min-height: 0;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 8px;
+  }
+
+  .admin-nav-link {
+    white-space: nowrap;
+  }
+}
+
+.page-title {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 28px;
+  line-height: 1.15;
+  color: var(--maroon);
+  margin: 0;
+}
+
+.strong {
+  font-weight: 700;
+}
+
+.mono {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+}
+
+/* ---------- Admin: statistics cards ---------- */
+.stat-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+}
+
+.stat-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--gold);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  font: inherit;
+  color: inherit;
+  text-align: left;
+}
+
+button.stat-card {
+  cursor: pointer;
+}
+
+.stat-card[aria-pressed='true'] {
+  outline: 3px solid var(--maroon);
+  outline-offset: 1px;
+}
+
+.stat-card.go {
+  border-left-color: var(--green);
+}
+
+.stat-card.busy {
+  border-left-color: #2c5d8f;
+}
+
+.stat-card.warn {
+  border-left-color: #c98a1a;
+}
+
+.stat-card.stop {
+  border-left-color: var(--danger);
+}
+
+.stat-value {
+  font-size: 28px;
+  font-weight: 800;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.stat-label {
+  font-size: 14px;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+/* ---------- Admin: tables, filters, badges ---------- */
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+}
+
+.toolbar .grow {
+  min-width: 220px;
+}
+
+.field-inline {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.field-inline select {
+  min-width: 150px;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 15px;
+  background: var(--paper);
+}
+
+.data-table th,
+.data-table td {
+  padding: 10px 12px;
+  text-align: left;
+  border-bottom: 1px solid #eadfc6;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.data-table th {
+  background: #f6ecd6;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: var(--muted);
+}
+
+.data-table .num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.data-table tbody tr:hover {
+  background: #fbf3e2;
+}
+
+.sort-btn {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.who {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.avatar {
+  display: inline-grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--maroon);
+  color: var(--gold-light);
+  font-weight: 800;
+  font-size: 14px;
+}
+
+.avatar.big {
+  width: 64px;
+  height: 64px;
+  font-size: 24px;
+}
+
+.badge {
+  display: inline-block;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  background: #eee5d3;
+  color: var(--muted);
+}
+
+.av-AVAILABLE,
+.ver-VERIFIED {
+  background: #dcefe1;
+  color: var(--green);
+}
+
+.av-ON_DELIVERY {
+  background: #dde8f4;
+  color: #1f4a75;
+}
+
+.av-PENDING,
+.ver-PENDING {
+  background: #fbecc9;
+  color: #7a5212;
+}
+
+.av-SUSPENDED,
+.av-DEACTIVATED,
+.ver-REJECTED {
+  background: #fdecea;
+  color: var(--danger);
+}
+
+.btn.small-btn {
+  min-height: 34px;
+  padding: 4px 12px;
+  font-size: 14px;
+  text-decoration: none;
+}
+
+/* ---------- Admin: profile ---------- */
+.rider-head {
+  display: flex;
+  flex-direction: row;
+  gap: 16px;
+  align-items: center;
+  text-align: left;
+}
+
+/* The admin area has its own sidebar: no room for the customer app's rail. */
+@media (min-width: 1024px) {
+  .app.admin {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding-left: 0;
+  }
+}
+
+.grid-2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 6px 16px;
+  margin: 0;
+}
+
+.facts dt {
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.facts dd {
+  margin: 0;
+}
+
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 14px;
+  border-left: 3px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.timeline p {
+  margin: 2px 0 0;
+}
+
+/* ---------- Modal ---------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(42, 26, 18, 0.45);
+}
+
+.modal {
+  width: min(520px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  background: var(--paper);
+  border-radius: var(--radius);
+  padding: 20px;
+  box-shadow: 0 10px 40px rgba(42, 26, 18, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modal fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
