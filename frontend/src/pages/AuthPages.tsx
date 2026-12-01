@@ -5,8 +5,8 @@ import { TopBar } from '../components/ui'
 import { safeNext } from '../lib/safeNext'
 
 
-// The seed's demo logins. The same three apps a real platform has:
-// customers, restaurant partners and delivery partners.
+// The seed's demo logins. The same three apps a real platform has
+// (customers, restaurant partners and delivery partners), plus the admin area.
 // These passwords are public, so they only work on a local or CI database. A
 // live site (Render, AWS) seeds secret passwords instead, and a production
 // build fills in only the email.
@@ -16,6 +16,7 @@ const DEMO = [
   { label: 'customer', email: 'customer@quickserve.dev', password: import.meta.env.DEV ? 'customer-pass-123' : '' },
   { label: 'restaurant owner', email: 'owner@quickserve.dev', password: import.meta.env.DEV ? 'owner-pass-123' : '' },
   { label: 'rider', email: 'rider@quickserve.dev', password: import.meta.env.DEV ? 'rider-pass-123' : '' },
+  { label: 'admin', email: 'admin@quickserve.dev', password: import.meta.env.DEV ? 'admin-pass-123' : '' },
 ]
 
 export function LoginPage() {
