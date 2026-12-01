@@ -3929,7 +3929,7 @@ The total for the pager comes from a `COUNT(*)` over the same filtered query. Ph
 
 ### Q: How do I try it on the live site?
 
-1. Log in as `admin@quickserve.dev`. You land on **Rider Management**.
+1. Log in as `admin@quickserve.dev` (the login page has a **"Use the demo admin"** button; on the live site the admin shares the staff password with the owner and rider). You land on **Rider Management**.
 2. **Sign up a new customer account** to onboard (don't use `customer@quickserve.dev`: as a rider it couldn't order food any more).
 3. **Onboard a rider** → find that customer → phone, vehicle, registration, last 4 of the licence → **Onboard rider**.
 4. On their profile: **Approve documents**. They're now active and can log in to the rider app.
