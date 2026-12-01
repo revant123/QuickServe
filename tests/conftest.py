@@ -154,6 +154,14 @@ def make_user(db):
         )
         db.add(user)
         db.commit()
+        if role is Role.RIDER:
+            # A rider in a test is an onboarded, verified, ACTIVE rider unless the
+            # test says otherwise (tests/test_rider_accounts.py covers the rest).
+            from app.database.session import transaction
+            from app.modules.delivery.rider_accounts import start_active
+
+            with transaction(db):
+                start_active(db, user, "Test rider")
         return user
 
     return _make

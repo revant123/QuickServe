@@ -16,6 +16,7 @@ from app.modules.delivery.model import (
     AssignmentStatus,
     DeliveryBatch,
     DeliveryBatchOrder,
+    RiderAccountStatus,
     RiderAssignment,
     RiderProfile,
 )
@@ -29,16 +30,34 @@ from app.modules.users.model import User
 
 
 def profile_for(db: Session, rider: User, lock: bool = False) -> RiderProfile:
-    """Every rider gets a profile the first time they open the app (offline, a bike, 2 orders)."""
-    db.execute(insert(RiderProfile).values(user_id=rider.id).on_conflict_do_nothing())
+    """Every rider gets a profile the first time they open the app (offline, a bike, 2 orders,
+    PENDING_VERIFICATION). Looks first and inserts only when missing: an INSERT ... ON
+    CONFLICT DO NOTHING on every call would draw a number from rider_code_seq each
+    time (a sequence never gives a number back), leaving big gaps in the rider IDs."""
     stmt = select(RiderProfile).where(RiderProfile.user_id == rider.id).execution_options(populate_existing=True)
-    return db.execute(stmt.with_for_update() if lock else stmt).scalar_one()
+    if lock:
+        stmt = stmt.with_for_update()
+    profile = db.execute(stmt).scalar_one_or_none()
+    if profile is None:
+        db.execute(insert(RiderProfile).values(user_id=rider.id).on_conflict_do_nothing())
+        profile = db.execute(stmt).scalar_one()
+    return profile
+
+
+# Why a rider can't go online, in the rider's words.
+NOT_ALLOWED_TO_WORK = {
+    RiderAccountStatus.PENDING_VERIFICATION: "Your rider account is waiting for verification by QuickServe",
+    RiderAccountStatus.SUSPENDED: "Your rider account is suspended. Please contact QuickServe support",
+    RiderAccountStatus.DEACTIVATED: "Your rider account is deactivated. Please contact QuickServe support",
+}
 
 
 def set_status(db: Session, rider: User, body: RiderStatusIn) -> RiderProfile:
     with transaction(db):
         profile = profile_for(db, rider, lock=True)
         now = menu_repo.db_now(db)
+        if body.online and profile.account_status is not RiderAccountStatus.ACTIVE:
+            raise Conflict(NOT_ALLOWED_TO_WORK[profile.account_status])
         if body.online and body.location is None and profile.latitude is None:
             # Offers and the nearby board are worked out from where the rider is.
             raise Conflict("Choose where you are before going online")
@@ -167,6 +186,7 @@ def my_day(db: Session, rider: User, settings: Settings | None = None) -> RiderD
         cfg = get_config(db)
         return RiderDay(
             online=profile.is_online,
+            account_status=profile.account_status,
             vehicle=profile.vehicle,
             max_orders=profile.max_orders,
             location=None

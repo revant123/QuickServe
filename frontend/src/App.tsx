@@ -31,6 +31,9 @@ const RiderHome = lazy(() => import('./rider/RiderApp').then((m) => ({ default: 
 const EarningsPage = lazy(() => import('./rider/RiderApp').then((m) => ({ default: m.EarningsPage })))
 // The admin area: only admins ever download it.
 const AdminApp = lazy(() => import('./admin/AdminApp').then((m) => ({ default: m.AdminApp })))
+const PeoplePage = lazy(() => import('./admin/AdminApp').then((m) => ({ default: m.PeoplePage })))
+const RidersPage = lazy(() => import('./admin/riders/RidersPage').then((m) => ({ default: m.RidersPage })))
+const RiderProfilePage = lazy(() => import('./admin/riders/RiderProfilePage').then((m) => ({ default: m.RiderProfilePage })))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })))
 
 function Shell() {
@@ -77,7 +80,12 @@ export function App() {
             <AdminApp />
           </Suspense>
         }
-      />
+      >
+        <Route index element={<Navigate to="riders" replace />} />
+        <Route path="riders" element={<RidersPage />} />
+        <Route path="riders/:userId" element={<RiderProfilePage />} />
+        <Route path="people" element={<PeoplePage />} />
+      </Route>
       <Route
         path="rider"
         element={

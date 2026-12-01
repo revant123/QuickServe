@@ -49,6 +49,19 @@
         "title": "AdminUserOut",
         "type": "object"
       },
+      "Availability": {
+        "description": "What the directory's status column shows. Account status comes first:\na suspended rider shows SUSPENDED even while finishing a trip (on_delivery says so).",
+        "enum": [
+          "AVAILABLE",
+          "ON_DELIVERY",
+          "OFFLINE",
+          "PENDING",
+          "SUSPENDED",
+          "DEACTIVATED"
+        ],
+        "title": "Availability",
+        "type": "string"
+      },
       "AvailabilityUpdate": {
         "properties": {
           "is_available": {
@@ -931,6 +944,81 @@
         "title": "CycleOut",
         "type": "object"
       },
+      "DeliveryRow": {
+        "properties": {
+          "assigned_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Assigned At"
+          },
+          "delivered_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Delivered At"
+          },
+          "distance_km": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Distance Km"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "restaurant": {
+            "title": "Restaurant",
+            "type": "string"
+          },
+          "rider_pay": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rider Pay"
+          },
+          "status": {
+            "$ref": "#/components/schemas/OrderStatus"
+          }
+        },
+        "required": [
+          "order_id",
+          "restaurant",
+          "status",
+          "assigned_at",
+          "delivered_at",
+          "distance_km",
+          "rider_pay"
+        ],
+        "title": "DeliveryRow",
+        "type": "object"
+      },
       "DeliverySlotOut": {
         "description": "One delivery window as a customer sees it. Deliberately no counts, no\nreasons: never how many riders, how much kitchen room, or why it's full.",
         "properties": {
@@ -969,6 +1057,19 @@
         ],
         "title": "DeliverySlotOut",
         "type": "object"
+      },
+      "DirectorySort": {
+        "enum": [
+          "name",
+          "rider_id",
+          "joined",
+          "last_seen",
+          "total_deliveries",
+          "completed_deliveries",
+          "cancelled_deliveries"
+        ],
+        "title": "DirectorySort",
+        "type": "string"
       },
       "DishHit": {
         "properties": {
@@ -1380,6 +1481,17 @@
         ],
         "title": "DispatchReportOut",
         "type": "object"
+      },
+      "DocumentType": {
+        "enum": [
+          "DRIVING_LICENCE",
+          "AADHAAR",
+          "PAN",
+          "VOTER_ID",
+          "PASSPORT"
+        ],
+        "title": "DocumentType",
+        "type": "string"
       },
       "GeoPoint": {
         "properties": {
@@ -2210,6 +2322,61 @@
           "read_at"
         ],
         "title": "NotificationOut",
+        "type": "object"
+      },
+      "OnboardIn": {
+        "description": "An admin onboarding an existing customer. Only the LAST 4 characters of\nthe document number are accepted: the full number is never sent or kept.",
+        "properties": {
+          "document_last4": {
+            "description": "The last 4 characters of the document number",
+            "title": "Document Last4",
+            "type": "string"
+          },
+          "document_type": {
+            "$ref": "#/components/schemas/DocumentType"
+          },
+          "max_orders": {
+            "default": 2,
+            "maximum": 4.0,
+            "minimum": 1.0,
+            "title": "Max Orders",
+            "type": "integer"
+          },
+          "phone": {
+            "maxLength": 20,
+            "minLength": 8,
+            "title": "Phone",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          },
+          "vehicle": {
+            "$ref": "#/components/schemas/Vehicle"
+          },
+          "vehicle_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Registration plate; required for a motorbike",
+            "title": "Vehicle Number"
+          }
+        },
+        "required": [
+          "user_id",
+          "phone",
+          "vehicle",
+          "document_type",
+          "document_last4"
+        ],
+        "title": "OnboardIn",
         "type": "object"
       },
       "OpenUpdate": {
@@ -3545,8 +3712,22 @@
         "title": "ReviewOut",
         "type": "object"
       },
+      "RiderAccountStatus": {
+        "description": "Whether a rider may work. Only ACTIVE riders go online, get offers or take trips.\nNothing is deleted at any status: delivery history and ratings stay.",
+        "enum": [
+          "PENDING_VERIFICATION",
+          "ACTIVE",
+          "SUSPENDED",
+          "DEACTIVATED"
+        ],
+        "title": "RiderAccountStatus",
+        "type": "string"
+      },
       "RiderDay": {
         "properties": {
+          "account_status": {
+            "$ref": "#/components/schemas/RiderAccountStatus"
+          },
           "active": {
             "items": {
               "$ref": "#/components/schemas/RiderStop"
@@ -3609,6 +3790,7 @@
         },
         "required": [
           "online",
+          "account_status",
           "vehicle",
           "max_orders",
           "location",
@@ -3620,6 +3802,198 @@
           "earnings_today"
         ],
         "title": "RiderDay",
+        "type": "object"
+      },
+      "RiderDetail": {
+        "properties": {
+          "account_status": {
+            "$ref": "#/components/schemas/RiderAccountStatus"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/Availability"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "cancelled_deliveries": {
+            "title": "Cancelled Deliveries",
+            "type": "integer"
+          },
+          "completed_deliveries": {
+            "title": "Completed Deliveries",
+            "type": "integer"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "is_demo_fleet": {
+            "title": "Is Demo Fleet",
+            "type": "boolean"
+          },
+          "is_online": {
+            "title": "Is Online",
+            "type": "boolean"
+          },
+          "joined_at": {
+            "format": "date-time",
+            "title": "Joined At",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "max_orders": {
+            "title": "Max Orders",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "on_delivery": {
+            "title": "On Delivery",
+            "type": "boolean"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "rating_avg": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating Avg"
+          },
+          "rating_count": {
+            "title": "Rating Count",
+            "type": "integer"
+          },
+          "recent_deliveries": {
+            "items": {
+              "$ref": "#/components/schemas/DeliveryRow"
+            },
+            "title": "Recent Deliveries",
+            "type": "array"
+          },
+          "rider_code": {
+            "title": "Rider Code",
+            "type": "string"
+          },
+          "status_history": {
+            "items": {
+              "$ref": "#/components/schemas/StatusChangeOut"
+            },
+            "title": "Status History",
+            "type": "array"
+          },
+          "total_deliveries": {
+            "title": "Total Deliveries",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          },
+          "vehicle": {
+            "$ref": "#/components/schemas/Vehicle"
+          },
+          "verification": {
+            "$ref": "#/components/schemas/VerificationOut"
+          },
+          "verification_status": {
+            "$ref": "#/components/schemas/VerificationStatus"
+          }
+        },
+        "required": [
+          "user_id",
+          "rider_code",
+          "name",
+          "email",
+          "phone",
+          "avatar_url",
+          "rating_avg",
+          "rating_count",
+          "total_deliveries",
+          "completed_deliveries",
+          "cancelled_deliveries",
+          "availability",
+          "on_delivery",
+          "account_status",
+          "verification_status",
+          "vehicle",
+          "is_demo_fleet",
+          "last_seen_at",
+          "joined_at",
+          "max_orders",
+          "is_online",
+          "verification",
+          "status_history",
+          "recent_deliveries"
+        ],
+        "title": "RiderDetail",
+        "type": "object"
+      },
+      "RiderDirectoryPage": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RiderRow"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "page": {
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "total",
+          "page",
+          "page_size"
+        ],
+        "title": "RiderDirectoryPage",
         "type": "object"
       },
       "RiderOffer": {
@@ -3887,6 +4261,137 @@
         "title": "RiderProfileOut",
         "type": "object"
       },
+      "RiderRow": {
+        "properties": {
+          "account_status": {
+            "$ref": "#/components/schemas/RiderAccountStatus"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/Availability"
+          },
+          "avatar_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Avatar Url"
+          },
+          "cancelled_deliveries": {
+            "title": "Cancelled Deliveries",
+            "type": "integer"
+          },
+          "completed_deliveries": {
+            "title": "Completed Deliveries",
+            "type": "integer"
+          },
+          "email": {
+            "title": "Email",
+            "type": "string"
+          },
+          "is_demo_fleet": {
+            "title": "Is Demo Fleet",
+            "type": "boolean"
+          },
+          "joined_at": {
+            "format": "date-time",
+            "title": "Joined At",
+            "type": "string"
+          },
+          "last_seen_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Seen At"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "on_delivery": {
+            "title": "On Delivery",
+            "type": "boolean"
+          },
+          "phone": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Phone"
+          },
+          "rating_avg": {
+            "anyOf": [
+              {
+                "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rating Avg"
+          },
+          "rating_count": {
+            "title": "Rating Count",
+            "type": "integer"
+          },
+          "rider_code": {
+            "title": "Rider Code",
+            "type": "string"
+          },
+          "total_deliveries": {
+            "title": "Total Deliveries",
+            "type": "integer"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          },
+          "vehicle": {
+            "$ref": "#/components/schemas/Vehicle"
+          },
+          "verification_status": {
+            "$ref": "#/components/schemas/VerificationStatus"
+          }
+        },
+        "required": [
+          "user_id",
+          "rider_code",
+          "name",
+          "email",
+          "phone",
+          "avatar_url",
+          "rating_avg",
+          "rating_count",
+          "total_deliveries",
+          "completed_deliveries",
+          "cancelled_deliveries",
+          "availability",
+          "on_delivery",
+          "account_status",
+          "verification_status",
+          "vehicle",
+          "is_demo_fleet",
+          "last_seen_at",
+          "joined_at"
+        ],
+        "title": "RiderRow",
+        "type": "object"
+      },
       "RiderStatusIn": {
         "properties": {
           "location": {
@@ -4061,6 +4566,55 @@
           "deliver_by"
         ],
         "title": "RiderStop",
+        "type": "object"
+      },
+      "RiderSummary": {
+        "description": "The statistics cards. Each rider is counted once, by availability.",
+        "properties": {
+          "available": {
+            "title": "Available",
+            "type": "integer"
+          },
+          "awaiting_verification": {
+            "title": "Awaiting Verification",
+            "type": "integer"
+          },
+          "deactivated": {
+            "title": "Deactivated",
+            "type": "integer"
+          },
+          "offline": {
+            "title": "Offline",
+            "type": "integer"
+          },
+          "on_delivery": {
+            "title": "On Delivery",
+            "type": "integer"
+          },
+          "pending": {
+            "title": "Pending",
+            "type": "integer"
+          },
+          "suspended": {
+            "title": "Suspended",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "total",
+          "available",
+          "on_delivery",
+          "offline",
+          "pending",
+          "suspended",
+          "deactivated",
+          "awaiting_verification"
+        ],
+        "title": "RiderSummary",
         "type": "object"
       },
       "Role": {
@@ -4317,6 +4871,74 @@
         "title": "SortBy",
         "type": "string"
       },
+      "StatusAction": {
+        "enum": [
+          "ACTIVATE",
+          "SUSPEND",
+          "REACTIVATE",
+          "DEACTIVATE"
+        ],
+        "title": "StatusAction",
+        "type": "string"
+      },
+      "StatusChangeIn": {
+        "properties": {
+          "action": {
+            "$ref": "#/components/schemas/StatusAction"
+          },
+          "reason": {
+            "maxLength": 300,
+            "minLength": 5,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action",
+          "reason"
+        ],
+        "title": "StatusChangeIn",
+        "type": "object"
+      },
+      "StatusChangeOut": {
+        "properties": {
+          "changed_by": {
+            "title": "Changed By",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "from_status": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/RiderAccountStatus"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "to_status": {
+            "$ref": "#/components/schemas/RiderAccountStatus"
+          }
+        },
+        "required": [
+          "from_status",
+          "to_status",
+          "reason",
+          "changed_by",
+          "created_at"
+        ],
+        "title": "StatusChangeOut",
+        "type": "object"
+      },
       "StatusEventOut": {
         "properties": {
           "actor": {
@@ -4571,6 +5193,138 @@
           "BIKE"
         ],
         "title": "Vehicle",
+        "type": "string"
+      },
+      "VerificationDecisionIn": {
+        "properties": {
+          "approve": {
+            "title": "Approve",
+            "type": "boolean"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "approve"
+        ],
+        "title": "VerificationDecisionIn",
+        "type": "object"
+      },
+      "VerificationOut": {
+        "properties": {
+          "document_last4": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Document Last4"
+          },
+          "document_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DocumentType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rejection_reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rejection Reason"
+          },
+          "reviewed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed At"
+          },
+          "reviewed_by": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reviewed By"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VerificationStatus"
+          },
+          "submitted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Submitted At"
+          },
+          "vehicle_number": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vehicle Number"
+          }
+        },
+        "required": [
+          "status",
+          "document_type",
+          "document_last4",
+          "vehicle_number",
+          "submitted_at",
+          "reviewed_at",
+          "reviewed_by",
+          "rejection_reason"
+        ],
+        "title": "VerificationOut",
+        "type": "object"
+      },
+      "VerificationStatus": {
+        "enum": [
+          "NOT_SUBMITTED",
+          "PENDING",
+          "VERIFIED",
+          "REJECTED"
+        ],
+        "title": "VerificationStatus",
         "type": "string"
       }
     },
@@ -4951,6 +5705,234 @@
         ]
       }
     },
+    "/api/v1/admin/riders": {
+      "get": {
+        "description": "Admins. The rider directory: search, filter, sort, page.",
+        "operationId": "list_riders_api_v1_admin_riders_get",
+        "parameters": [
+          {
+            "description": "Name, email, phone or rider ID (QSR-1001)",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "maxLength": 100,
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Name, email, phone or rider ID (QSR-1001)",
+              "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "availability",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "items": {
+                    "$ref": "#/components/schemas/Availability"
+                  },
+                  "type": "array"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Availability"
+            }
+          },
+          {
+            "in": "query",
+            "name": "verification",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/VerificationStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Verification"
+            }
+          },
+          {
+            "description": "true: only the simulated fleet; false: exclude it",
+            "in": "query",
+            "name": "demo_fleet",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "true: only the simulated fleet; false: exclude it",
+              "title": "Demo Fleet"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/DirectorySort",
+              "default": "joined"
+            }
+          },
+          {
+            "in": "query",
+            "name": "descending",
+            "required": false,
+            "schema": {
+              "default": true,
+              "title": "Descending",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 10000,
+              "minimum": 1,
+              "title": "Page",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page_size",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Page Size",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDirectoryPage"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "List Riders",
+        "tags": [
+          "admin: riders"
+        ]
+      }
+    },
+    "/api/v1/admin/riders/onboard": {
+      "post": {
+        "description": "Admins. Turn an existing customer into a rider waiting for verification\n(same account). 409 if they have an order in progress or the phone is taken.",
+        "operationId": "onboard_rider_api_v1_admin_riders_onboard_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OnboardIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Onboard Rider",
+        "tags": [
+          "admin: riders"
+        ]
+      }
+    },
+    "/api/v1/admin/riders/summary": {
+      "get": {
+        "description": "Admins. Counts for the statistics cards.",
+        "operationId": "rider_summary_api_v1_admin_riders_summary_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderSummary"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Rider Summary",
+        "tags": [
+          "admin: riders"
+        ]
+      }
+    },
     "/api/v1/admin/riders/{rider_id}": {
       "patch": {
         "description": "Rider eligibility and capacity: vehicle and orders per trip (1-4).",
@@ -5007,6 +5989,173 @@
         "summary": "Rider Profile",
         "tags": [
           "admin"
+        ]
+      }
+    },
+    "/api/v1/admin/riders/{user_id}": {
+      "get": {
+        "description": "Admins. One rider's profile: details, verification, status history, recent deliveries.",
+        "operationId": "rider_profile_api_v1_admin_riders__user_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Rider Profile",
+        "tags": [
+          "admin: riders"
+        ]
+      }
+    },
+    "/api/v1/admin/riders/{user_id}/status": {
+      "post": {
+        "description": "Admins. Activate, suspend, reactivate or deactivate, with a reason.\nRecords are never deleted; a suspended rider finishes a trip already in hand.",
+        "operationId": "change_rider_status_api_v1_admin_riders__user_id__status_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatusChangeIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Change Rider Status",
+        "tags": [
+          "admin: riders"
+        ]
+      }
+    },
+    "/api/v1/admin/riders/{user_id}/verification": {
+      "post": {
+        "description": "Admins. Approve (and activate a pending rider) or reject (reason required).",
+        "operationId": "review_verification_api_v1_admin_riders__user_id__verification_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "user_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "User Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerificationDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderDetail"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Review Verification",
+        "tags": [
+          "admin: riders"
         ]
       }
     },

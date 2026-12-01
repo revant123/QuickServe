@@ -102,10 +102,48 @@ class Vehicle(str, enum.Enum):
     BIKE = "BIKE"  # motorcycle / scooter
 
 
+class RiderAccountStatus(str, enum.Enum):
+    """Whether a rider may work. Only ACTIVE riders go online, get offers or take trips.
+    Nothing is deleted at any status: delivery history and ratings stay."""
+
+    PENDING_VERIFICATION = "PENDING_VERIFICATION"  # onboarded, documents not yet checked
+    ACTIVE = "ACTIVE"
+    SUSPENDED = "SUSPENDED"  # temporarily stopped by an admin, with a reason
+    DEACTIVATED = "DEACTIVATED"  # no longer riding; history kept, can be reactivated
+
+
+class VerificationStatus(str, enum.Enum):
+    NOT_SUBMITTED = "NOT_SUBMITTED"
+    PENDING = "PENDING"  # details submitted, an admin hasn't checked them yet
+    VERIFIED = "VERIFIED"
+    REJECTED = "REJECTED"
+
+
+class DocumentType(str, enum.Enum):
+    DRIVING_LICENCE = "DRIVING_LICENCE"
+    AADHAAR = "AADHAAR"
+    PAN = "PAN"
+    VOTER_ID = "VOTER_ID"
+    PASSPORT = "PASSPORT"
+
+
 class RiderProfile(Base):
     __tablename__ = "rider_profiles"
 
     user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    # The rider ID people use (support calls, the directory): QSR-1001, QSR-1002, ...
+    # From a database sequence, so two onboardings at once can't get the same one.
+    rider_code: Mapped[str] = mapped_column(
+        String(12), unique=True, server_default=text("'QSR-' || nextval('rider_code_seq')")
+    )
+    # A new profile (self sign-up, or "make rider") waits for verification; the
+    # migration made riders that existed before this ACTIVE.
+    account_status: Mapped[RiderAccountStatus] = mapped_column(
+        Enum(RiderAccountStatus, name="rider_account_status"),
+        default=RiderAccountStatus.PENDING_VERIFICATION,
+        server_default=text("'PENDING_VERIFICATION'"),
+    )
+    joined_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     is_online: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     vehicle: Mapped[Vehicle] = mapped_column(Enum(Vehicle, name="rider_vehicle"), default=Vehicle.BIKE)
     # How many orders fit on this vehicle at once (the delivery bag). An admin sets it.
@@ -230,3 +268,54 @@ class RiderAssignment(UUIDPrimaryKey, Base):
         ),
         Index("ix_rider_assignments_batch", "batch_id"),
     )
+
+
+class RiderVerification(Base):
+    """What an admin checked before letting someone ride. One row per rider.
+
+    Privacy: only the document TYPE and its LAST 4 characters are kept, never
+    the full licence or ID number; enough to match the document when it's
+    shown again, useless to anyone who reads the table. Document images need
+    file storage (S3, R2, ...), which QuickServe doesn't have yet."""
+
+    __tablename__ = "rider_verifications"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    status: Mapped[VerificationStatus] = mapped_column(
+        Enum(VerificationStatus, name="rider_verification_status"),
+        default=VerificationStatus.NOT_SUBMITTED,
+        server_default=text("'NOT_SUBMITTED'"),
+    )
+    document_type: Mapped[DocumentType | None] = mapped_column(Enum(DocumentType, name="rider_document_type"))
+    document_last4: Mapped[str | None] = mapped_column(String(4))
+    vehicle_number: Mapped[str | None] = mapped_column(String(15))  # registration plate, e.g. CH01AB1234
+    submitted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    rejection_reason: Mapped[str | None] = mapped_column(String(300))
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
+    )
+
+    __table_args__ = (
+        CheckConstraint("document_last4 ~ '^[0-9A-Z]{4}$'", name="document_last4_format"),
+        CheckConstraint("vehicle_number ~ '^[0-9A-Z]{4,15}$'", name="vehicle_number_format"),
+    )
+
+
+class RiderStatusChange(UUIDPrimaryKey, Base):
+    """Append-only: every change to a rider's account status, who made it and why.
+    changed_by is null for the system (e.g. the migration that activated existing riders)."""
+
+    __tablename__ = "rider_status_changes"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    from_status: Mapped[RiderAccountStatus | None] = mapped_column(
+        Enum(RiderAccountStatus, name="rider_account_status", create_type=False)
+    )
+    to_status: Mapped[RiderAccountStatus] = mapped_column(
+        Enum(RiderAccountStatus, name="rider_account_status", create_type=False)
+    )
+    reason: Mapped[str] = mapped_column(String(300))
+    changed_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

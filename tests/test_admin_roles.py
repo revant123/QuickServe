@@ -4,8 +4,10 @@ import pytest
 from sqlalchemy import select
 
 from app.core.exceptions import Conflict
+from app.database.session import transaction
 from app.modules.delivery import dispatcher, riders
 from app.modules.delivery.model import AssignmentStatus, RiderAssignment, RiderProfile
+from app.modules.delivery.rider_accounts import start_active
 from app.modules.orders.model import OrderStatus as S
 from app.modules.orders.schema import GeoPoint
 from app.modules.orders.service import change_status, place_order
@@ -134,6 +136,11 @@ def test_a_customer_with_an_order_in_progress_waits(db, admin, restaurant, dish,
 
 def test_a_rider_carrying_a_delivery_waits_and_an_open_offer_lapses(db, admin, restaurant, dish, owner, customer):
     rider = db.get(User, people.change_role(db, customer.id, Role.RIDER, admin).id)
+    # A new rider waits for verification and can't go online until then.
+    with pytest.raises(Conflict, match="waiting for verification"):
+        go_online(db, rider, AT_RESTAURANT)
+    with transaction(db):
+        start_active(db, rider, "Documents checked in the test")
     buyer = User(name="Buyer", email="buyer@example.com", password_hash="x", role=Role.CUSTOMER)
     db.add(buyer)
     db.commit()

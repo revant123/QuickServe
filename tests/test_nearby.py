@@ -9,10 +9,11 @@ import pytest
 from sqlalchemy import event, select
 
 from app.core.exceptions import Conflict
-from app.database.session import SessionLocal, engine
+from app.database.session import SessionLocal, engine, transaction
 from app.modules.delivery import dispatcher, nearby, riders
 from app.modules.delivery.fleet_ids import FLEET_DOMAIN
 from app.modules.delivery.model import AssignmentStatus, BatchStatus, DeliveryBatch, RiderAssignment
+from app.modules.delivery.rider_accounts import start_active
 from app.modules.delivery.schema import RiderStatusIn
 from app.modules.orders.model import Order
 from app.modules.orders.model import OrderStatus as S
@@ -70,6 +71,8 @@ def fleet_rider(db, n=1) -> User:
     user = User(name=f"Fleet {n}", email=f"x-{n}@{FLEET_DOMAIN}", password_hash=TEST_PASSWORD_HASH, role=Role.RIDER)
     db.add(user)
     db.commit()
+    with transaction(db):
+        start_active(db, user, "Test fleet rider")
     return user
 
 

@@ -3788,8 +3788,8 @@ How to check:
 
 1. Log in as an admin. On the live site that's `admin@quickserve.dev` with the staff password you set on Render. An admin now lands on `/admin`.
 2. On **People**, search by name or email, or tap **Customers** to list them.
-3. Tap **Make rider** on their row, then **Yes, make rider**.
-4. Next time they open QuickServe they get the rider app. If they already have it open, a reload is enough; they don't need to log in again. They then choose where they are and go online, as any rider does.
+3. Tap **Make rider** on their row. This now opens **rider onboarding** (phone, vehicle, document details), and the new rider must be verified before riding. See *Rider Management* below.
+4. Next time they open QuickServe they get the rider app. If they already have it open, a reload is enough; they don't need to log in again. Once they're verified, they choose where they are and go online, as any rider does.
 
 **Make customer** on a rider's row switches them back.
 
@@ -3836,6 +3836,106 @@ OWASP lists "changes to privileges" among the events an application should alway
 ### Q: What if two admins click at the same moment?
 
 `change_role()` locks the account's row (`SELECT … FOR UPDATE`) before reading its role. The second admin waits, then sees the role already changed. Switching to the role someone already has does nothing and records nothing. So two clicks make one change and one record.
+
+### Rider Management, phase 1: onboarding, verification and the rider directory
+
+![The Rider Management page: statistics cards and the rider directory](docs/screenshots/admin-rider-directory.png)
+
+Admins now have a **Rider Management** section (`/admin/riders`, first item in the admin sidebar):
+- **Statistics cards:** all riders, available, on delivery, offline, pending verification, suspended. Tapping a card filters the directory.
+- **The rider directory:**
+  - columns: rider ID, name with initials, phone, rating, total/completed/cancelled deliveries, status, verification, actions;
+  - searches name, email, phone digits or rider ID;
+  - filters by status, verification and demo fleet;
+  - sorts by any arrowed column, with pages of 20.
+- **Onboarding** an existing customer as a rider.
+- **A rider profile:** contact details, vehicle, verification, account status with its full history, delivery counts and the last 20 deliveries.
+
+This is phase 1 of 4. Phase 2 adds rider ratings and reviews, phase 3 live tracking with alerts, and phase 4 performance analytics and the reliability score.
+
+![A rider's profile after verification, with the account history](docs/screenshots/admin-rider-profile.png)
+
+### Q: What's the life of a rider account?
+
+```
+customer ──onboard──▶ PENDING_VERIFICATION ──approve documents──▶ ACTIVE ◀──reactivate── SUSPENDED
+                               │                                     │  └──────suspend──────▶┘
+                               └──────────────deactivate─────────────┴──deactivate──▶ DEACTIVATED ──reactivate──▶ ACTIVE
+```
+
+Only **ACTIVE** riders can work. Every place that hands out work checks it:
+- going online (`riders.set_status`);
+- receiving offers (`dispatcher.free_riders`);
+- taking trips from the board (`nearby._can_take_here`);
+- slot capacity (`supply.snapshot`);
+- the demo fleet's simulator.
+
+A rider who isn't active sees why in the rider app ("Your account is being verified", "…is suspended") instead of the "Where are you?" step.
+
+Every change writes a row to `rider_status_changes` (from, to, **reason**, which admin, when) in the same transaction as the change. A reason is required for every suspension, reactivation and deactivation: the API refuses one shorter than 5 characters, and the app's confirmation dialog won't submit without one.
+
+### Q: What happens to a rider who is suspended halfway through a delivery?
+
+They **finish it**: the food is already on the road and the customer is waiting. Suspension takes effect for everything new:
+- any open offer lapses immediately and goes to someone else;
+- no new offers;
+- they can't take trips from the board;
+- after the delivery they can't go online.
+
+The directory shows them as *Suspended · finishing a trip*.
+
+**Deactivation**, by contrast, is refused while they're carrying something ("Deactivate once it's delivered, or suspend now"), because it means "this person no longer rides".
+
+**Nothing is ever deleted.** Deactivated riders keep their orders, pay, ratings and history, and can be reactivated. `test_suspending_mid_trip_lets_the_rider_finish_but_deactivating_waits` covers both cases.
+
+### Q: Why must riders be verified, and what is stored?
+
+Anyone can sign up as a rider, and riders go to people's homes. So a new rider (self sign-up, **Make rider**, or onboarding) starts as `PENDING_VERIFICATION`, and an admin approves their documents before they can ride. A motorbike rider needs a **driving licence** and the vehicle's **registration number**; a bicycle rider can use any listed ID.
+
+**Only the document type and the last 4 characters of its number are stored.** That's enough to match the document when the rider shows it again, and useless to anyone who reads the database. This is data minimisation, one of the principles of India's Digital Personal Data Protection Act, 2023: "collection of only as much personal data as is necessary" for the purpose [189]. The request schema accepts exactly 4 characters, so a full licence number is refused before it reaches the code.
+
+**What isn't there yet:** uploading document photos and profile pictures needs file storage (S3, Cloudflare R2, …), which QuickServe doesn't have. The directory shows initials instead. That's an infrastructure dependency, not something faked.
+
+### Q: Can one person be a customer and a rider at the same time?
+
+Not yet. `users.role` holds **one** role, and every permission check and every app route reads it. Changing it to several roles would touch all of them, which is a big, risky change for a learning project. So onboarding keeps **the same account** (no duplicate login or email), switching it from customer to rider. The cost: while they're a rider, they can't order food with that account.
+
+Onboarding is also refused while the customer has an order in progress, so nobody loses sight of food they've paid for.
+
+### Q: Where do the rider IDs come from, and why did they skip numbers at first?
+
+`QSR-1001`, `QSR-1002`, … come from a PostgreSQL **sequence** (`rider_code_seq`). Two onboardings at the same moment can't get the same number, because the sequence hands each caller its own.
+
+The first local run showed QSR-1068 for the 16th rider. `profile_for()` ran `INSERT … ON CONFLICT DO NOTHING` every time the rider app loaded, and PostgreSQL's documentation explains the catch: an `INSERT` with `ON CONFLICT` computes its row, including any `nextval` calls, **before** detecting the conflict. A number drawn is never given back, so every heartbeat burned an ID [188]. The fix: look for the profile first, and insert only when it's missing. IDs then ran 1001–1016 with no gaps. (A sequence can still skip a number after a failed transaction; that's expected and harmless.)
+
+### Q: How does the directory filter and sort hundreds of riders quickly?
+
+Everything happens **in the database**, not in Python:
+- delivery counts come from one grouped subquery over `orders`;
+- the status column is a SQL `CASE` (suspended → pending → on delivery → available → offline);
+- the search, filters, `ORDER BY`, `LIMIT` and `OFFSET` all run on that one query.
+
+The total for the pager comes from a `COUNT(*)` over the same filtered query. Phone search ignores spaces and dashes ("98123 45673" finds +919812345673). `%` and `_` typed into the search box are matched as plain characters.
+
+### Q: Who can do what?
+
+| | Admin | Rider | Customer / owner |
+|---|---|---|---|
+| Rider directory, profiles, statistics | ✅ | ❌ 403 | ❌ 403 |
+| Onboard, verify, suspend, reactivate, deactivate | ✅ (not their own account) | ❌ 403 | ❌ 403 |
+| Their own rider status (`/rider/me`) | | ✅ | ❌ 403 |
+
+`test_only_admins_can_use_rider_management` checks every admin route against a customer, a rider and an owner (403), and with no login (401).
+
+### Q: How do I try it on the live site?
+
+1. Log in as `admin@quickserve.dev`. You land on **Rider Management**.
+2. **Sign up a new customer account** to onboard (don't use `customer@quickserve.dev`: as a rider it couldn't order food any more).
+3. **Onboard a rider** → find that customer → phone, vehicle, registration, last 4 of the licence → **Onboard rider**.
+4. On their profile: **Approve documents**. They're now active and can log in to the rider app.
+5. Try **Suspend** (with a reason) and watch the rider app tell them they're suspended.
+
+The demo rider and the 14 demo-fleet riders were made **active and verified** by the migration, with a history entry saying so, so everything that worked before keeps working.
 
 ### Persistent Shopping Cart Architecture
 
@@ -5218,3 +5318,5 @@ Business and tax figures change often; the dates show when each was reported.
 185. OWASP Cheat Sheet Series, *Logging Cheat Sheet* (always log user administration actions, including changes to privileges). https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html
 186. OWASP Developer Guide, *Checklist: Enforce Access Controls* (least privilege; authorize every request using trusted system objects). https://owasp.org/www-project-developer-guide/draft/design/web_app_checklist/access_controls
 187. PostgreSQL documentation, *Explicit Locking: Deadlocks* (transactions that each hold locks the other wants; acquire locks on the same objects in the same order). https://www.postgresql.org/docs/current/explicit-locking.html
+188. PostgreSQL documentation, *Sequence Manipulation Functions* (`nextval` values are not reclaimed; `INSERT … ON CONFLICT` calls `nextval` before detecting the conflict; sequences can't be gapless). https://www.postgresql.org/docs/current/functions-sequence.html
+189. Press Information Bureau, Ministry of Electronics & IT, *Salient Features of the Digital Personal Data Protection Bill, 2023* (purpose limitation, data minimisation, erasure when no longer needed). https://pib.gov.in/PressReleasePage.aspx?PRID=1947264
