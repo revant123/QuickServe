@@ -42,7 +42,7 @@ from app.core.metrics import WORKER_RUNS, WORKER_TIMEOUTS, start_metrics_server,
 from app.core.tracing import configure_tracing, tracer
 from app.database import models  # noqa: F401  (registers every model with SQLAlchemy)
 from app.database.session import SessionLocal, engine
-from app.modules.delivery import demo_fleet, dispatcher
+from app.modules.delivery import demo_fleet, dispatcher, tracking
 from app.modules.orders.schema import TimeoutReport
 from app.modules.orders.service import run_timeouts
 
@@ -72,6 +72,13 @@ def run_once() -> TimeoutReport:
     if get_settings().demo_fleet:
         with tracer.start_as_current_span("worker.demo_fleet"), SessionLocal() as db:
             demo_fleet.tick(db)
+    # Rider Management phase 3: look for things an admin should check (never
+    # acted on automatically), then delete locations past the retention period.
+    with tracer.start_as_current_span("worker.tracking"), SessionLocal() as db:
+        opened = tracking.detect(db)
+        purged = tracking.purge_old_locations(db)
+    if opened or purged:
+        log_event(log, logging.INFO, "tracking pass finished", alerts_opened=opened, locations_deleted=purged)
     if d.batches_created or d.offers_made or d.offers_expired:
         log_event(
             log,

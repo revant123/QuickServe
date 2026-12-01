@@ -8,6 +8,7 @@ import { ErrorBox, Loading } from '../components/ui'
 import { ArtDefs, RegionStrip } from '../theme/Art'
 import { useOpenReportCount } from './riders/api'
 import { OnboardDialog } from './riders/dialogs'
+import { useOpenAlertCount } from './tracking/api'
 
 type Person = Schemas['AdminUserOut']
 type Role = Schemas['Role']
@@ -27,9 +28,11 @@ const FILTERS: { label: string; role: Role | null }[] = [
   { label: 'Admins', role: 'ADMIN' },
 ]
 
-const SECTIONS = [
+const SECTIONS: { to: string; label: string; badge?: 'reports' | 'alerts' }[] = [
   { to: '/admin/riders', label: 'Rider Management' },
-  { to: '/admin/reports', label: 'Rider reports', badge: true },
+  { to: '/admin/tracking', label: 'Live tracking' },
+  { to: '/admin/alerts', label: 'Alerts', badge: 'alerts' },
+  { to: '/admin/reports', label: 'Rider reports', badge: 'reports' },
   { to: '/admin/people', label: 'People' },
 ]
 
@@ -57,7 +60,8 @@ export function AdminApp() {
             {SECTIONS.map((s) => (
               <NavLink key={s.to} to={s.to} className={({ isActive }) => `admin-nav-link ${isActive ? 'active' : ''}`}>
                 {s.label}
-                {s.badge && <OpenReports />}
+                {s.badge === 'reports' && <OpenReports />}
+                {s.badge === 'alerts' && <OpenAlerts />}
               </NavLink>
             ))}
           </nav>
@@ -75,6 +79,16 @@ export function AdminApp() {
 /** How many reports need attention, on the sidebar. */
 function OpenReports() {
   const n = useOpenReportCount()
+  return n > 0 ? (
+    <span className="nav-badge" aria-label={`${n} open`}>
+      {n}
+    </span>
+  ) : null
+}
+
+/** How many alerts need attention, on the sidebar. */
+function OpenAlerts() {
+  const n = useOpenAlertCount()
   return n > 0 ? (
     <span className="nav-badge" aria-label={`${n} open`}>
       {n}

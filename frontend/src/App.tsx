@@ -34,6 +34,8 @@ const AdminApp = lazy(() => import('./admin/AdminApp').then((m) => ({ default: m
 const PeoplePage = lazy(() => import('./admin/AdminApp').then((m) => ({ default: m.PeoplePage })))
 const RidersPage = lazy(() => import('./admin/riders/RidersPage').then((m) => ({ default: m.RidersPage })))
 const ReportsPage = lazy(() => import('./admin/riders/reviews').then((m) => ({ default: m.ReportsPage })))
+const LiveTrackingPage = lazy(() => import('./admin/tracking/LiveTrackingPage').then((m) => ({ default: m.LiveTrackingPage })))
+const AlertsPage = lazy(() => import('./admin/tracking/AlertsPage').then((m) => ({ default: m.AlertsPage })))
 const RiderProfilePage = lazy(() => import('./admin/riders/RiderProfilePage').then((m) => ({ default: m.RiderProfilePage })))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })))
 
@@ -85,6 +87,8 @@ export function App() {
         <Route index element={<Navigate to="riders" replace />} />
         <Route path="riders" element={<RidersPage />} />
         <Route path="riders/:userId" element={<RiderProfilePage />} />
+        <Route path="tracking" element={<LiveTrackingPage />} />
+        <Route path="alerts" element={<AlertsPage />} />
         <Route path="reports" element={<ReportsPage />} />
         <Route path="people" element={<PeoplePage />} />
       </Route>

@@ -42,12 +42,18 @@ function saveSpot(s: Spot) {
 // 4 decimals is about 11 m: enough to measure the ride to a restaurant.
 const round = (x: number) => Math.round(x * 1e4) / 1e4
 
-/** The phone's position, rounded, or an error message for the rider. */
-export function gpsFix(): Promise<{ lat: number; lng: number }> {
+/** The phone's position, rounded, with its own accuracy estimate in metres,
+ * or an error message for the rider. */
+export function gpsFix(): Promise<{ lat: number; lng: number; accuracy: number | null }> {
   return new Promise((resolve, reject) => {
     if (typeof navigator === 'undefined' || !navigator.geolocation) return reject(new Error('This phone or browser cannot share a location.'))
     navigator.geolocation.getCurrentPosition(
-      (p) => resolve({ lat: round(p.coords.latitude), lng: round(p.coords.longitude) }),
+      (p) =>
+        resolve({
+          lat: round(p.coords.latitude),
+          lng: round(p.coords.longitude),
+          accuracy: Number.isFinite(p.coords.accuracy) ? Math.round(p.coords.accuracy) : null,
+        }),
       (err) => reject(new Error(err.code === err.PERMISSION_DENIED ? 'Location permission was denied. Pick your area below instead.' : 'Could not get your location.')),
       { enableHighAccuracy: true, timeout: 10_000, maximumAge: 20_000 },
     )
@@ -64,7 +70,7 @@ export function SpotChooser({ current, onPick, busy }: { current: Spot | null; o
     setError(null)
     try {
       const at = await gpsFix()
-      pick({ ...at, label: 'My current location', gps: true })
+      pick({ lat: at.lat, lng: at.lng, label: 'My current location', gps: true })
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not get your location.')
     } finally {
@@ -109,7 +115,7 @@ export function SpotBar({ spot, radiusKm, onMoved }: { spot: Spot | null; radius
   const ref = useRef<HTMLDialogElement>(null)
   const move = useMutation({
     mutationFn: async (s: Spot) => {
-      unwrap(await api.POST('/api/v1/rider/location', { body: { lat: s.lat, lng: s.lng } }))
+      unwrap(await api.POST('/api/v1/rider/location', { body: { lat: s.lat, lng: s.lng, source: s.gps ? 'GPS' : 'MANUAL' } }))
       return s
     },
     onSuccess: (s) => {
