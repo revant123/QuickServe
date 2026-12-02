@@ -1,0 +1,28 @@
+"""Which assistants exist and who may use each. No SDK import here: the status
+endpoint and the role check use this without loading the Agents SDK."""
+
+from dataclasses import dataclass
+
+from app.modules.users.model import Role
+
+
+@dataclass(frozen=True)
+class AssistantSpec:
+    id: str
+    title: str
+    description: str
+    roles: frozenset[Role]
+
+
+ASSISTANTS: dict[str, AssistantSpec] = {
+    "order_support": AssistantSpec(
+        "order_support",
+        "Order help",
+        "Where is my order, and why is it late?",
+        frozenset({Role.CUSTOMER, Role.ADMIN}),
+    ),
+}
+
+
+def for_role(role: Role) -> list[AssistantSpec]:
+    return [a for a in ASSISTANTS.values() if role in a.roles]

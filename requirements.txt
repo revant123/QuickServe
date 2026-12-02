@@ -24,3 +24,6 @@ opentelemetry-sdk==1.45.2
 opentelemetry-exporter-otlp-proto-http==1.45.2
 opentelemetry-instrumentation-fastapi==0.66b2
 opentelemetry-instrumentation-redis==0.66b2
+# Agentic AI (the ai module): agents, function tools, guardrails, approvals.
+# Provider-agnostic: any OpenAI-compatible endpoint (Gemini, Groq, OpenAI) via AI_BASE_URL.
+openai-agents==0.26.0
