@@ -10,8 +10,6 @@ import asyncio
 import logging
 import time
 import uuid
-from dataclasses import dataclass
-from datetime import timedelta
 from decimal import Decimal
 
 import openai
@@ -24,51 +22,32 @@ from agents import (
     RunConfig,
     Runner,
 )
-from sqlalchemy import delete, func, select
+from sqlalchemy import func
 
 from app.core.config import get_settings
 from app.core.exceptions import Forbidden, NotFound, ServiceUnavailable, Unprocessable
 from app.core.logging import log_event
 from app.core.metrics import AI_COST_USD, AI_RUN_SECONDS, AI_RUNS, AI_TOKENS
 from app.database.session import SessionLocal, transaction
-from app.modules.ai import limits, provider
+from app.modules.ai import catalog, limits, provider
 from app.modules.ai.agents.order_support import order_support
 from app.modules.ai.context import AIContext
 from app.modules.ai.guardrails import CARD_REPLY, UNVERIFIED_REPLY
-from app.modules.ai.memory import ConversationMemory, text_of
-from app.modules.ai.model import AIConversation, AIMessage, AIRun, AIToolCall
-from app.modules.ai.schema import ActionOut, AssistantInfo, ChatOut
+from app.modules.ai.memory import ConversationMemory
+from app.modules.ai.model import AIConversation, AIRun, AIToolCall
+from app.modules.ai.schema import ActionOut, ChatOut
 from app.modules.users.model import Role
 
 log = logging.getLogger("quickserve.ai")
 
 
-@dataclass(frozen=True)
-class AssistantDef:
-    id: str
-    title: str
-    description: str
-    agent: Agent
-    roles: frozenset[Role]
+# The agent behind each assistant in catalog.ASSISTANTS.
+AGENTS: dict[str, Agent] = {"order_support": order_support}
 
-
-ASSISTANTS: dict[str, AssistantDef] = {
-    "order_support": AssistantDef(
-        "order_support",
-        "Order help",
-        "Where is my order, and why is it late?",
-        order_support,
-        frozenset({Role.CUSTOMER, Role.ADMIN}),
-    ),
-}
+# Importing this module loads the SDK; set its tracing switch now.
+provider.configure_sdk()
 
 MAX_TURNS_REPLY = "That needed more steps than I'm allowed. Could you ask about one order at a time?"
-
-
-def assistants_for(role: Role) -> list[AssistantInfo]:
-    return [
-        AssistantInfo(id=a.id, title=a.title, description=a.description) for a in ASSISTANTS.values() if role in a.roles
-    ]
 
 
 def _conversation(
@@ -137,9 +116,10 @@ async def chat(
     user_id: uuid.UUID, role: Role, message: str, conversation_id: uuid.UUID | None, assistant: str
 ) -> ChatOut:
     settings = get_settings()
-    spec = ASSISTANTS.get(assistant)
+    spec = catalog.ASSISTANTS.get(assistant)
     if spec is None or role not in spec.roles:
         raise Forbidden("This assistant isn't available for your account")
+    agent = AGENTS[assistant]
     model = provider.get_model(settings)
     if model is None:
         raise ServiceUnavailable("The AI assistant isn't set up yet")
@@ -159,7 +139,7 @@ async def chat(
     try:
         result = await asyncio.wait_for(
             Runner.run(
-                spec.agent,
+                agent,
                 message,
                 context=ctx,
                 session=memory,
@@ -174,21 +154,21 @@ async def chat(
         answer, outcome = str(result.final_output), "answered"
         agent_name = result.last_agent.name
     except InputGuardrailTripwireTriggered:
-        answer, outcome, agent_name = CARD_REPLY, "input_blocked", spec.agent.name
+        answer, outcome, agent_name = CARD_REPLY, "input_blocked", agent.name
     except OutputGuardrailTripwireTriggered as exc:
         usage = exc.run_data.context_wrapper.usage if getattr(exc, "run_data", None) else None
-        answer, outcome, agent_name = UNVERIFIED_REPLY, "output_blocked", spec.agent.name
+        answer, outcome, agent_name = UNVERIFIED_REPLY, "output_blocked", agent.name
     except MaxTurnsExceeded:
-        answer, outcome, agent_name = MAX_TURNS_REPLY, "max_turns", spec.agent.name
+        answer, outcome, agent_name = MAX_TURNS_REPLY, "max_turns", agent.name
     except (TimeoutError, openai.APIError, ModelBehaviorError) as exc:
         # The provider is down, slow, rate-limited, or sent something unusable.
         outcome = "timeout" if isinstance(exc, TimeoutError) else "llm_error"
         error = f"{type(exc).__name__}: {str(exc)[:150]}"
-        await asyncio.to_thread(_record, ctx, spec.agent.name, model_name, outcome, started, usage, error)
+        await asyncio.to_thread(_record, ctx, agent.name, model_name, outcome, started, usage, error)
         raise ServiceUnavailable("The AI assistant didn't respond. Please try again in a moment.") from None
     except Exception as exc:
         error = f"{type(exc).__name__}: {str(exc)[:150]}"
-        await asyncio.to_thread(_record, ctx, spec.agent.name, model_name, "error", started, usage, error)
+        await asyncio.to_thread(_record, ctx, agent.name, model_name, "error", started, usage, error)
         raise
     if outcome != "answered":
         # Keep the canned reply in the history so the conversation still reads correctly.
@@ -201,46 +181,3 @@ async def chat(
         outcome=outcome,
         actions=[ActionOut(tool=a.tool, label=a.label, status=a.status) for a in ctx.actions],
     )
-
-
-# ---------- Conversation history (plain sync functions for the router) ----------
-
-
-def list_conversations(db, user_id: uuid.UUID, limit: int = 20) -> list[AIConversation]:
-    return list(
-        db.execute(
-            select(AIConversation)
-            .where(AIConversation.user_id == user_id)
-            .order_by(AIConversation.updated_at.desc())
-            .limit(limit)
-        ).scalars()
-    )
-
-
-def get_conversation(
-    db, user_id: uuid.UUID, conversation_id: uuid.UUID
-) -> tuple[AIConversation, list[tuple[str, str]]]:
-    conv = db.get(AIConversation, conversation_id)
-    if conv is None or conv.user_id != user_id:
-        raise NotFound("Conversation not found")
-    items = db.execute(
-        select(AIMessage.item).where(AIMessage.conversation_id == conv.id).order_by(AIMessage.id)
-    ).scalars()
-    return conv, [m for i in items if (m := text_of(i))]
-
-
-def delete_conversation(db, user_id: uuid.UUID, conversation_id: uuid.UUID) -> None:
-    with transaction(db):
-        conv = db.get(AIConversation, conversation_id)
-        if conv is None or conv.user_id != user_id:
-            raise NotFound("Conversation not found")
-        db.delete(conv)  # messages go with it (ON DELETE CASCADE); runs keep metrics, unlinked
-
-
-def purge_old_conversations(db, batch: int = 500) -> int:
-    """Delete conversations untouched for AI_CONVERSATION_RETENTION_DAYS (the worker calls this)."""
-    days = get_settings().ai_conversation_retention_days
-    with transaction(db):
-        cutoff = func.now() - timedelta(days=days)
-        ids = select(AIConversation.id).where(AIConversation.updated_at < cutoff).limit(batch).scalar_subquery()
-        return db.execute(delete(AIConversation).where(AIConversation.id.in_(ids))).rowcount

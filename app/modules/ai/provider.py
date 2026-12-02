@@ -12,31 +12,36 @@ real API.
 from collections.abc import Iterator
 from contextlib import contextmanager
 from functools import lru_cache
+from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
-
-from agents import OpenAIChatCompletionsModel, set_tracing_disabled
-from agents.models.interface import Model
-from openai import AsyncOpenAI
 
 from app.core.config import Settings, get_settings
 
-_override: Model | None = None
+if TYPE_CHECKING:  # the SDK is imported only when a model is actually needed (see retention.py)
+    from agents.models.interface import Model
+
+_override: "Model | None" = None
 
 
 def configure_sdk(settings: Settings | None = None) -> None:
     """The SDK's tracing exports to OpenAI's dashboard and needs an OpenAI key.
     Off unless AI_SDK_TRACING=true; QuickServe keeps its own records (ai_runs)."""
+    from agents import set_tracing_disabled
+
     settings = settings or get_settings()
     set_tracing_disabled(not settings.ai_sdk_tracing)
 
 
 @lru_cache
-def _model(api_key: str, base_url: str | None, model: str, timeout: float) -> Model:
+def _model(api_key: str, base_url: str | None, model: str, timeout: float) -> "Model":
+    from agents import OpenAIChatCompletionsModel
+    from openai import AsyncOpenAI
+
     client = AsyncOpenAI(api_key=api_key, base_url=base_url or None, timeout=timeout, max_retries=1)
     return OpenAIChatCompletionsModel(model=model, openai_client=client)
 
 
-def get_model(settings: Settings | None = None) -> Model | None:
+def get_model(settings: Settings | None = None) -> "Model | None":
     """The model to run agents with, or None when AI isn't set up."""
     if _override is not None:
         return _override
@@ -52,7 +57,8 @@ def get_model(settings: Settings | None = None) -> Model | None:
 
 
 def is_available(settings: Settings | None = None) -> bool:
-    return get_model(settings) is not None
+    """Without building the client (or importing the SDK)."""
+    return _override is not None or (settings or get_settings()).ai_configured
 
 
 def provider_host(settings: Settings | None = None) -> str | None:
@@ -65,7 +71,7 @@ def provider_host(settings: Settings | None = None) -> str | None:
 
 
 @contextmanager
-def use_model(model: Model) -> Iterator[Model]:
+def use_model(model: "Model") -> "Iterator[Model]":
     """For tests: run agents on this model instead of a real provider."""
     global _override
     previous, _override = _override, model

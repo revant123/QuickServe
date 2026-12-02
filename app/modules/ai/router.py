@@ -11,9 +11,18 @@ import uuid
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.database.session import get_db
-from app.modules.ai import provider, service
-from app.modules.ai.schema import ChatIn, ChatOut, ConversationDetail, ConversationOut, MessageOut, StatusOut
+from app.modules.ai import catalog, conversations, provider
+from app.modules.ai.schema import (
+    AssistantInfo,
+    ChatIn,
+    ChatOut,
+    ConversationDetail,
+    ConversationOut,
+    MessageOut,
+    StatusOut,
+)
 from app.modules.auth.dependencies import get_current_user
 from app.modules.users.model import User
 
@@ -27,8 +36,10 @@ def status(user: User = Depends(get_current_user)):
     return StatusOut(
         configured=configured,
         provider=provider.provider_host() if configured else None,
-        model=service.get_settings().ai_model if configured else None,
-        assistants=service.assistants_for(user.role),
+        model=get_settings().ai_model if configured else None,
+        assistants=[
+            AssistantInfo(id=a.id, title=a.title, description=a.description) for a in catalog.for_role(user.role)
+        ],
     )
 
 
@@ -39,20 +50,24 @@ async def chat(body: ChatIn, db: Session = Depends(get_db), user: User = Depends
     503 when AI isn't set up or the provider is down, 429 at the hourly or
     daily limit, 403 for an assistant this account can't use.
     """
+    # Imported here, not at the top: the Agents SDK costs ~60 MB of memory, and a
+    # server where AI isn't set up (or not used yet) shouldn't pay for it.
+    from app.modules.ai import service
+
     user_id, role = user.id, user.role
     db.close()  # give the connection back before waiting on the model
     return await service.chat(user_id, role, body.message, body.conversation_id, body.assistant)
 
 
 @router.get("/conversations", response_model=list[ConversationOut])
-def conversations(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+def my_conversations(db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     """Your own conversations, most recent first."""
-    return service.list_conversations(db, user.id)
+    return conversations.list_conversations(db, user.id)
 
 
 @router.get("/conversations/{conversation_id}", response_model=ConversationDetail)
 def conversation(conversation_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
-    conv, messages = service.get_conversation(db, user.id, conversation_id)
+    conv, messages = conversations.get_conversation(db, user.id, conversation_id)
     return ConversationDetail(
         **ConversationOut.model_validate(conv, from_attributes=True).model_dump(),
         messages=[MessageOut(role=r, text=t) for r, t in messages],
@@ -64,5 +79,5 @@ def delete_conversation(
     conversation_id: uuid.UUID, db: Session = Depends(get_db), user: User = Depends(get_current_user)
 ):
     """Delete a conversation and its messages now (they'd be deleted after 30 days anyway)."""
-    service.delete_conversation(db, user.id, conversation_id)
+    conversations.delete_conversation(db, user.id, conversation_id)
     return Response(status_code=204)
