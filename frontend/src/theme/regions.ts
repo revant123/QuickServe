@@ -12,8 +12,8 @@ const KEYWORDS: [Exclude<Region, 'plain'>, string[]][] = [
   ['raj', ['rajasthani', 'marwari']],
   ['guj', ['gujarati', 'kathiyawadi', 'kutchi']],
   ['south', ['south indian', 'tamil', 'chettinad', 'kerala', 'andhra', 'udupi', 'karnataka', 'hyderabadi']],
-  ['ne', ['northeast', 'north east', 'assamese', 'naga', 'manipuri', 'mizo', 'khasi', 'tripuri']],
-  ['north', ['north indian', 'punjabi', 'mughlai', 'awadhi']],
+  ['ne', ['northeast', 'north east', 'assamese', 'naga', 'manipuri', 'mizo', 'khasi', 'tripuri', 'sikkimese', 'arunachali']],
+  ['north', ['north indian', 'punjabi', 'mughlai', 'awadhi', 'lucknowi', 'kashmiri', 'himachali', 'pahadi', 'uttarakhandi']],
 ]
 
 export function regionFor(cuisines: readonly string[]): Region {

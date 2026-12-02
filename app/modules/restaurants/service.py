@@ -3,8 +3,9 @@ import uuid
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import Forbidden, NotFound
+from app.core.exceptions import Forbidden, NotFound, Unprocessable
 from app.database.session import transaction
+from app.modules.locations.model import Pincode
 from app.modules.restaurants.model import Restaurant
 from app.modules.restaurants.schema import LocationUpdate, ProfileUpdate, RestaurantCreate
 from app.modules.stores import access
@@ -20,6 +21,8 @@ def create_restaurant(db: Session, data: RestaurantCreate, admin: User) -> Resta
         raise Forbidden("Only admins create stores; an admin then assigns them to a store owner")
     with transaction(db):
         fields = data.model_dump()
+        if data.pincode and db.get(Pincode, data.pincode) is None:
+            raise Unprocessable(f"{data.pincode} isn't an Indian pincode")
         fields["cuisines"] = ", ".join(fields["cuisines"])  # stored as one text column
         restaurant = Restaurant(**fields)
         db.add(restaurant)

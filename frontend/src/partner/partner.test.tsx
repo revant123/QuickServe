@@ -184,6 +184,30 @@ describe('OrdersBoard on a desktop', () => {
 })
 
 describe('Menu and sales', () => {
+  it('adds a dish with its category, and lists dishes under their categories', async () => {
+    const item = {
+      id: 'm1', restaurant_id: 'r1', name: 'Laal Maas', description: '', price: '420.00', is_veg: false, category: 'Main Course',
+      is_available: true, unavailable_until: null, track_stock: true, stock: 20, consumed: 3, available: 17, cycle_no: 1,
+      cycle_started_at: new Date().toISOString(),
+    } // prettier-ignore
+    const api = baseApi((url, request) => {
+      if (url.pathname === '/api/v1/restaurants/r1/menu/manage') return { body: [item] }
+      if (url.pathname === '/api/v1/restaurants/r1/menu' && request.method === 'POST') return { status: 201, body: { ...item, id: 'm2', name: 'Ghevar' } }
+      return undefined
+    })
+    renderAt('/partner', [{ path: '/partner', element: <WithRestaurant><MenuManager /></WithRestaurant> }])
+    expect(await screen.findByRole('heading', { name: 'Main Course' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Add a dish' }))
+    const dialog = screen.getByRole('dialog')
+    await userEvent.type(within(dialog).getByLabelText('Name'), 'Ghevar')
+    await userEvent.selectOptions(within(dialog).getByLabelText('Category'), 'Desserts & Sweets')
+    await userEvent.type(within(dialog).getByLabelText('Price (₹)'), '160')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Add dish' }))
+    expect(api.calls.find((c) => c.method === 'POST')?.body).toEqual({
+      name: 'Ghevar', description: '', price: '160.00', category: 'Desserts & Sweets', is_veg: true, track_stock: true, stock: 20,
+    }) // prettier-ignore
+  })
+
   it('switches a dish off until a time', async () => {
     const item = {
       id: 'm1',
@@ -192,6 +216,7 @@ describe('Menu and sales', () => {
       description: '',
       price: '420.00',
       is_veg: false,
+      category: 'Main Course',
       is_available: true,
       unavailable_until: null,
       track_stock: true,
