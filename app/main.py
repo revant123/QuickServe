@@ -18,6 +18,7 @@ from app.core.metrics import HTTP_DURATION, HTTP_REQUESTS, route_label, start_me
 from app.core.redis import redis_is_up
 from app.core.tracing import configure_tracing, current_trace_id, install_query_audit, query_audit, report_queries
 from app.database.session import engine
+from app.modules.ai.provider import configure_sdk as configure_ai_sdk
 
 VERSION = "1.0.0"  # Phase 16: live on the internet
 settings = get_settings()
@@ -43,6 +44,8 @@ app = FastAPI(
 app.include_router(api_router)
 # Phase 15: traces (only if TRACING_ENABLED) and the N+1 detector (always).
 configure_tracing("quickserve-api", app=app, engine=engine)
+# The Agents SDK's own tracing exports to OpenAI; off unless AI_SDK_TRACING=true.
+configure_ai_sdk()
 install_query_audit(engine)
 
 

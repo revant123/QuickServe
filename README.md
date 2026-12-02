@@ -4138,6 +4138,143 @@ All store and owner names are invented; any resemblance to a real business is un
 2. The home page lists the stores that deliver there. Open one: the menu is grouped by category, with jump links at the top.
 3. As the demo owner in the partner app, pick any store from the switcher, look at **Menu** (grouped by category), and **Add a dish**.
 
+### Agentic AI, phase 1: the foundation and the Order Support assistant
+
+QuickServe now has an AI layer: assistants that understand a request, decide which QuickServe data to look at, look it up through the same service functions the app uses, and explain what they found. Phase 1 builds the foundation every assistant shares, plus the first one, **Order Support**: "Why hasn't my order arrived?"
+
+```mermaid
+sequenceDiagram
+    participant C as Customer
+    participant API as POST /ai/chat
+    participant A as Order Support agent
+    participant LLM as LLM (Gemini / Groq / OpenAI)
+    participant T as Tools
+    participant S as Existing services
+    C->>API: "Why hasn't my order arrived?"
+    API->>API: JWT -> user; limits; AIContext built on the server
+    API->>A: run (history from ai_messages)
+    A->>LLM: instructions + message + tool list
+    LLM-->>A: call list_my_recent_orders
+    A->>T: run_tool (role check, own DB session, timeout)
+    T->>S: orders.list_my_orders(user)
+    S-->>LLM: this customer's orders only
+    LLM-->>A: call diagnose_order(order_id)
+    T->>S: orders.get_order (404 if not theirs) + delivery.progress + timeline
+    S-->>LLM: findings with every time and minute already computed
+    LLM-->>A: final answer
+    A->>A: output guardrail: every rupee amount must come from a tool
+    API-->>C: answer + "Checked the order", "Checked kitchen and delivery progress"
+```
+
+### Q: What does "agentic" add over a chatbot?
+
+A chatbot answers from what it already knows. An agent gets **tools**: functions it may call to look things up or act. It decides which to call, reads the results, and calls more if needed. The OpenAI Agents SDK provides that loop: agents, function tools, guardrails, sessions for history, handoffs between agents, and pauses for human approval [217].
+
+The rule that keeps this safe: **the model decides what to look at; the backend decides what is allowed.** The model never sees SQL or table names. Every tool calls an existing service function, which applies the same permission checks as the app's own screens.
+
+### Q: Which LLM does it use, and why not hard-code one?
+
+Any provider with an OpenAI-compatible Chat Completions API. The SDK notes that many providers support the OpenAI API format, so you can pass a `base_url` to its OpenAI model classes [209]. Gemini is one of them: its OpenAI-compatible endpoint is `https://generativelanguage.googleapis.com/v1beta/openai/` [213].
+
+So the provider is three settings, read in one place (`app/modules/ai/provider.py`):
+
+| Setting | Gemini (free tier) | Groq (free tier) | OpenAI |
+|---|---|---|---|
+| `AI_BASE_URL` | `https://generativelanguage.googleapis.com/v1beta/openai/` | `https://api.groq.com/openai/v1` | (empty) |
+| `AI_API_KEY` | from Google AI Studio | from console.groq.com | from platform.openai.com |
+| `AI_MODEL` | a current model id from AI Studio | a model id that supports tool use | a model id |
+
+Agents are defined **without** a model; the provider module picks it for each run. Switching provider is a settings change, not a code change. No key means the assistant answers `503 "isn't set up yet"`, and nothing else in QuickServe changes.
+
+Gemini's free tier needs no billing account: Google lists "Free" as an active project or free trial, while Tier 1 needs a linked billing account [214]. Its limits are counted per project, in requests per minute, tokens per minute and requests per day [214]. Groq also has a free tier with no card, limited per minute and per day [216].
+
+### Q: How does the agent know who is asking, and stop it seeing other people's data?
+
+From the login token, on the server. The router turns the JWT into a user, and the service builds an `AIContext` (user id, role, conversation, run id). Tools read the caller from that context, never from their arguments: no tool has a `customer_id`, `store_id` or `role` parameter for a model to fill in.
+
+Each tool then calls the existing service. `orders.get_order` already answers **404, not 403**, for an order that isn't yours. So even if a pasted order id or a trick in the message makes the model ask for someone else's order, the tool replies "Nothing found for this account with that id." That doesn't even confirm the order exists. It's the authorization rule this project follows everywhere: check on every request, from trusted server-side data [198]. `test_a_customer_cannot_see_another_customers_order` checks that the order's details never reach the model.
+
+Tools also check the role themselves, so a model can't call a customer-only tool for an admin. The role is re-read from the database on each call, in case it changed mid-conversation.
+
+### Q: Why does the diagnosis come from code instead of the model?
+
+Because language models are good at explaining and bad at arithmetic and at not filling gaps. `app/modules/ai/diagnosis.py` is a plain function from an order snapshot to findings:
+- **Inputs:** status, when the order entered each status, the promised window, the restaurant's usual prep time, the delivery trip and rider offers (from the new public `delivery.progress.for_order`), and the database clock.
+- **Outputs:** findings such as `KITCHEN_SLOW`, `NO_RIDER_YET`, `RIDERS_DECLINED`, `PAST_PLANNED_ARRIVAL` and `SHARED_TRIP`. Each is one sentence with the times (in local time) and minute counts already in it, plus the options the business rules allow (`cancel` only while the customer may cancel).
+
+The model is told to repeat these exactly. `tests/test_ai_diagnosis.py` tests the logic without any model: "16 minutes past the usual prep time", "drop 2 of 2", "7 minutes past the promised 7:45 PM".
+
+Rider location freshness appears **only for admins**, worded as data, never as blame: "The rider's app last reported 22 minutes ago. That can be a dead phone, weak signal or an app in the background; it is not evidence of a problem on its own." Customers never get rider location data.
+
+### Q: How does a tool run?
+
+Every tool goes through one function, `run_tool` (`tools/runner.py`):
+1. **Role check** against the server-side context.
+2. **Its own database session, in a worker thread.** The app's SQLAlchemy sessions are synchronous and the agent runner is async. A session is never shared between threads, and the chat endpoint gives its own connection back before waiting on the model, so a slow LLM can't hold one of the pool's few connections.
+3. **A timeout** (`AI_TOOL_TIMEOUT_SECONDS`).
+4. **Safe errors.** Not found, not allowed, invalid argument and business-rule refusals become short messages for the model. A bug is logged in full and the model is told only "Something went wrong."
+5. **Records.** An `ai_tool_calls` row (tool, status, ids only, duration), a metric, and a line for the dashboard ("Checked the order: done").
+
+### Q: What do the guardrails do?
+
+The SDK runs input guardrails on the first agent's input and output guardrails on the final answer. An input guardrail with `run_in_parallel=False` finishes before the agent starts [210], so a blocked message costs no tokens. QuickServe's are deterministic:
+- **Input:** a payment card number (13-19 digits passing the Luhn checksum) is refused before the model sees it. Phone numbers and order numbers pass.
+- **Output:** every rupee amount in the answer must appear in a tool result from this run. An invented "₹999 refund" is replaced with a safe reply, and the run is recorded as `output_blocked`.
+
+They add to the permission checks inside the tools; they don't replace them.
+
+### Q: Where is the conversation stored, and for how long?
+
+In QuickServe's own tables: `ai_conversations` and `ai_messages` (the SDK's session items). The SDK ships a SQLAlchemy session, but it uses an async engine and creates its own tables [212]. `memory.py` implements the SDK's four-method session interface on the app's normal sessions, so Alembic owns the schema. Conversations are deleted after 30 days by the worker, or at once with `DELETE /ai/conversations/{id}`.
+
+`ai_runs` keeps no message text: agent, model, outcome, latency, tokens and estimated cost. When a conversation is deleted, its runs stay, unlinked, so the metrics stay whole.
+
+**Free tiers and privacy:** Gemini's terms for unpaid quota say human reviewers may read API input and output to improve products, and ask you not to submit sensitive or personal information [215]. That's acceptable for this demo, whose data is invented. A real launch would use a paid tier or another provider.
+
+### Q: Why is the SDK's tracing switched off?
+
+By default the SDK's traces include model inputs and outputs and tool arguments and results [211], and they're exported to OpenAI's dashboard, which needs an OpenAI key. QuickServe calls `set_tracing_disabled(True)` unless `AI_SDK_TRACING=true` [211], and records its own:
+- **Prometheus metrics:** `quickserve_ai_runs_total{agent,outcome}`, `quickserve_ai_run_seconds`, `quickserve_ai_tool_calls_total{tool,status}`, `quickserve_ai_tokens_total`, `quickserve_ai_cost_usd_total`.
+- **Database records:** the `ai_runs` and `ai_tool_calls` rows.
+- **Logs:** one structured log line per run and per tool call.
+
+### Q: What stops a runaway bill, or one person using up the free tier?
+
+- **Per-person limit:** 30 messages per hour (`AI_MESSAGES_PER_HOUR`).
+- **Platform limit:** 500 messages per day (`AI_DAILY_MESSAGE_LIMIT`). Both are Redis counters and answer 429 with `Retry-After`.
+- **Per message:** at most 8 model turns (`AI_MAX_TURNS`), and 60 seconds for the whole reply.
+- **Provider failures:** a down, slow or rate-limited provider becomes `503 "didn't respond"` and an `llm_error` or `timeout` run. Nothing is written, because Phase 1's tools only read.
+
+### Q: How is it tested without calling an LLM?
+
+- **A scripted model** (`tests/ai_fake.py`) plays the LLM. Each step is a tool call, a reply, a function of what it has seen so far, or an exception that simulates the provider failing. `tests/test_ai_order_support.py` covers:
+  - the full customer flow and conversation history;
+  - another customer's order, role checks, and other roles getting 403;
+  - a made-up order id;
+  - card numbers and invented amounts;
+  - no provider configured, provider failure and timeout;
+  - the turn limit and the hourly limit;
+  - deletion and retention.
+- **A tiny local HTTP server** that answers like an OpenAI-compatible API (`tests/test_ai_provider.py`). It runs the exact production path: settings, then the SDK's Chat Completions model, then HTTP, a tool call, and the answer. It checks the base URL's path is kept (Gemini's sits under `/v1beta/openai/`), the key goes as a bearer token, and the tool's real output is sent back on the next turn.
+
+None of it needs an API key, so CI never calls a provider.
+
+### Q: How do I switch it on?
+
+1. Get a free API key in Google AI Studio (or console.groq.com).
+2. Set `AI_API_KEY`, `AI_BASE_URL` and `AI_MODEL`: locally in `.env`, on Render under the service's **Environment** tab. Not in `render.yaml`: a value there is re-applied on every Blueprint sync and would overwrite yours.
+3. `GET /api/v1/ai/status` should say `"configured": true`. Then `POST /api/v1/ai/chat` with `{"message": "Why hasn't my order arrived?"}` as a logged-in customer (try it from `/docs`).
+
+The customer and admin chat panels come in phase 2.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /ai/status` | anyone logged in | is it set up; which assistants this account may use |
+| `POST /ai/chat` | customer, admin | a message in, the answer and the tools it used out |
+| `GET /ai/conversations` | owner | your conversations, most recent first |
+| `GET /ai/conversations/{id}` | owner | one conversation's messages |
+| `DELETE /ai/conversations/{id}` | owner | delete it now |
+
 ### Searching across India, and the menu that went blank
 
 Two problems showed up once the catalogue covered all of India:
@@ -5233,7 +5370,9 @@ quickserve/
 │       ├── coupons/              model (Coupon, CouponRedemption), race-safe redeem/release, router (Phase 11)
 │       ├── payments/             model, service, refunds (public interface), schema, router
 │       ├── outbox/               OutboxEvent model; record(), claim_batch(), retry backoff, retention
-│       └── notifications/        model, templates (who is told what), service, schema, router
+│       ├── notifications/        model, templates (who is told what), service, schema, router
+│       └── ai/                   agentic AI: provider (one place for the LLM), context, tools/ (runner + order tools),
+│                                 diagnosis (pure), guardrails, memory (SDK session on our tables), agents/, router
 ├── migrations/                   Alembic env + versions
 ├── scripts/
 │   ├── seed.py                   demo data
@@ -5244,7 +5383,7 @@ quickserve/
 │   ├── live_deploy.sh            deploy (or roll back) the live AWS server through SSM (Phase 16)
 │   ├── live_check.py             smoke test of the live site after each deploy (Phase 16)
 │   └── create_test_db.sql        runs on first Postgres container start
-├── tests/                        356 tests, real PostgreSQL and Redis
+├── tests/                        495 tests, real PostgreSQL and Redis (AI tests use a scripted model)
 ├── frontend/                     the apps (Phases 13-14): React + TypeScript (Vite)
 │   ├── src/api/                  openapi-fetch client, generated schema.d.ts, TanStack Query hooks
 │   ├── src/pages/                customer: home, search, menu, cart, checkout, order, my orders, login
@@ -5700,3 +5839,12 @@ Business and tax figures change often; the dates show when each was reported.
 206. Edward Scott, Baymard Institute, *Search UX: 6 Essential Elements for "No Results" Pages*, 4 February 2019 (45% of e-commerce sites don't help users recover from a search with no results; search tips alone aren't enough). https://baymard.com/blog/no-results-page
 207. PostgreSQL documentation, *Combining Multiple Indexes* (bitmap scans let AND and OR conditions be answered from several index scans). https://www.postgresql.org/docs/18/indexes-bitmap-scans.html
 208. Martin Fowler, *Parallel Change* (expand, migrate, contract; old and new versions deployed side by side). https://martinfowler.com/bliki/ParallelChange.html
+209. OpenAI Agents SDK documentation, *Models* (OpenAI Responses and Chat Completions model classes; providers that support the OpenAI API format work by passing a base_url). https://openai.github.io/openai-agents-python/models
+210. OpenAI Agents SDK documentation, *Guardrails* (input guardrails run for the first agent, output guardrails for the final output; run_in_parallel; tool guardrails). https://openai.github.io/openai-agents-python/guardrails/
+211. OpenAI Agents SDK documentation, *Tracing* (spans include LLM inputs/outputs and tool arguments/results by default; trace_include_sensitive_data; OPENAI_AGENTS_DISABLE_TRACING and set_tracing_disabled). https://openai.github.io/openai-agents-python/tracing/
+212. OpenAI Agents SDK documentation, *SQLAlchemy sessions* (an async engine; creates its own agent_sessions and agent_messages tables). https://openai.github.io/openai-agents-python/sessions/sqlalchemy_session/
+213. Google AI for Developers, *OpenAI compatibility* (Gemini through the OpenAI libraries by changing the API key, base URL and model). https://ai.google.dev/gemini-api/docs/openai
+214. Google AI for Developers, *Rate limits* (usage tiers: Free needs an active project; Tier 1 needs a linked billing account; RPM, TPM and RPD per project, varying by model). https://ai.google.dev/gemini-api/docs/rate-limits
+215. Google, *Gemini API Additional Terms of Service*, version effective 7 October 2025 (unpaid services: human reviewers may read, annotate and process API input and output; don't submit sensitive, confidential or personal information). Read the current terms before any real launch. https://ai.google.dev/gemini-api/terms-archive/terms_10_07_25
+216. Groq Community, *Is there a free tier and what are its limits?* (free tier with no credit card, capped by per-minute and per-day rate limits); Groq documentation, *Rate limits*. https://community.groq.com/t/is-there-a-free-tier-and-what-are-its-limits/790
+217. OpenAI Agents SDK documentation, *Tools* (function tools from Python functions, run context, error handling, timeouts on async handlers, agents as tools). https://openai.github.io/openai-agents-python/tools/
