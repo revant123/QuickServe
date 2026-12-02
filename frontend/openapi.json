@@ -10389,7 +10389,7 @@
     "/api/v1/ai/conversations": {
       "get": {
         "description": "Your own conversations, most recent first.",
-        "operationId": "conversations_api_v1_ai_conversations_get",
+        "operationId": "my_conversations_api_v1_ai_conversations_get",
         "responses": {
           "200": {
             "content": {
@@ -10398,7 +10398,7 @@
                   "items": {
                     "$ref": "#/components/schemas/ConversationOut"
                   },
-                  "title": "Response Conversations Api V1 Ai Conversations Get",
+                  "title": "Response My Conversations Api V1 Ai Conversations Get",
                   "type": "array"
                 }
               }
@@ -10411,7 +10411,7 @@
             "OAuth2PasswordBearer": []
           }
         ],
-        "summary": "Conversations",
+        "summary": "My Conversations",
         "tags": [
           "ai"
         ]

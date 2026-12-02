@@ -797,10 +797,10 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Conversations
+         * My Conversations
          * @description Your own conversations, most recent first.
          */
-        get: operations["conversations_api_v1_ai_conversations_get"];
+        get: operations["my_conversations_api_v1_ai_conversations_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -6428,7 +6428,7 @@ export interface operations {
             };
         };
     };
-    conversations_api_v1_ai_conversations_get: {
+    my_conversations_api_v1_ai_conversations_get: {
         parameters: {
             query?: never;
             header?: never;

@@ -13,7 +13,7 @@ from app.core.config import get_settings
 from app.modules.ai import provider
 from app.modules.ai.guardrails import CARD_REPLY, UNVERIFIED_REPLY
 from app.modules.ai.model import AIConversation, AIMessage, AIRun, AIToolCall
-from app.modules.ai.service import purge_old_conversations
+from app.modules.ai.retention import purge_old_conversations
 from app.modules.orders import service as orders
 from app.modules.payments import service as payments
 from app.modules.payments.schema import SimulatedOutcome
@@ -242,10 +242,10 @@ def test_no_provider_configured_is_a_clear_503(client, customer):
 
 
 def test_llm_failure_or_timeout_is_a_503_and_is_recorded(client, db, customer):
-    import httpx
+    import httpx2
 
     h = login(client, customer)
-    with provider.use_model(ScriptedModel([APIConnectionError(request=httpx.Request("POST", "https://llm.example"))])):
+    with provider.use_model(ScriptedModel([APIConnectionError(request=httpx2.Request("POST", "https://llm.example"))])):
         r = ask(client, h, "hello")
     assert r.status_code == 503 and "didn't respond" in r.json()["detail"]
     with provider.use_model(ScriptedModel([TimeoutError()])):

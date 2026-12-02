@@ -4245,6 +4245,20 @@ By default the SDK's traces include model inputs and outputs and tool arguments 
 - **Per message:** at most 8 model turns (`AI_MAX_TURNS`), and 60 seconds for the whole reply.
 - **Provider failures:** a down, slow or rate-limited provider becomes `503 "didn't respond"` and an `llm_error` or `timeout` run. Nothing is written, because Phase 1's tools only read.
 
+### Q: Why is the SDK loaded only when someone uses the assistant?
+
+Because it's heavy. The Agents SDK and the OpenAI client add about **60 MB** to any Python process that imports them. On Render's free plan one 512 MB instance runs three processes: the API, the worker and the notifier.
+
+My first version imported the AI service in the worker, to purge old conversations. The notifier imports the worker's health check, so all three processes loaded the SDK. CI caught it when the Kubernetes test cluster OOM-killed the notifier (limit 128 MiB):
+
+| Process | Before AI | First version | Now (AI unused) | Now (AI in use) |
+|---|---|---|---|---|
+| notifier | 82 MB | 139 MB | 80 MB | 80 MB |
+| worker | 79 MB | 139 MB | 79 MB | 79 MB |
+| API | 139 MB | 213 MB | 148 MB | about 213 MB |
+
+Now the purge lives in `retention.py`, which imports only SQLAlchemy. The router, status check and conversation history (`catalog.py`, `conversations.py`) don't touch the SDK, and `provider.py` imports it inside the functions that build a model. Only the first chat request loads it. `test_the_sdk_is_loaded_only_when_an_ai_request_needs_it` starts each process in a fresh interpreter and fails if the SDK is loaded at startup.
+
 ### Q: How is it tested without calling an LLM?
 
 - **A scripted model** (`tests/ai_fake.py`) plays the LLM. Each step is a tool call, a reply, a function of what it has seen so far, or an exception that simulates the provider failing. `tests/test_ai_order_support.py` covers:
@@ -5328,6 +5342,8 @@ Because the checks failed on `main`, Render didn't deploy the feature at all. Th
 
 **16. The blank menu that only existed during deploys.** A visitor saw an empty white screen on a restaurant's menu, and by the time I looked, all 85 menus rendered fine. The clue was timing. Vercel had published a frontend that groups dishes by `category` minutes before Render deployed the API that sends it. In that window `undefined.toLowerCase()` threw, and with no error boundary React removed the whole page [204]. **Fix:** the page accepts dishes without a category, the menu cache key is versioned (`menu:v2`) and unreadable entries count as misses, and an error boundary turns any crash into a message with a Reload button, reloading once by itself when a deploy has replaced the page's code files [205]. The lesson: **during a deploy, two versions of your app talk to each other. Each must accept what the other sends.**
 
+**17. A 60 MB import in a process that didn't need it.** The AI work added the Agents SDK. The worker imported the AI service only to delete old conversations, and the notifier imports the worker's health check, so all three processes grew by about 60 MB. CI's Kubernetes cluster OOM-killed the notifier at its 128 MiB limit, and on Render's 512 MB instance the three processes would have reached about 490 MB. **Fix:** the purge moved to a module that imports only SQLAlchemy, and the API loads the SDK on the first AI request. A test starts each process and fails if the SDK is loaded at startup. The lesson: **a dependency costs memory in every process that imports it, directly or not. Measure each process, and keep heavy imports at the edges.**
+
 ---
 
 ## 12. Project structure and API
@@ -5372,7 +5388,8 @@ quickserve/
 │       ├── outbox/               OutboxEvent model; record(), claim_batch(), retry backoff, retention
 │       ├── notifications/        model, templates (who is told what), service, schema, router
 │       └── ai/                   agentic AI: provider (one place for the LLM), context, tools/ (runner + order tools),
-│                                 diagnosis (pure), guardrails, memory (SDK session on our tables), agents/, router
+│                                 diagnosis (pure), guardrails, memory (SDK session on our tables), agents/, router;
+│                                 catalog, conversations, retention: no SDK import (it costs ~60 MB)
 ├── migrations/                   Alembic env + versions
 ├── scripts/
 │   ├── seed.py                   demo data
@@ -5383,7 +5400,7 @@ quickserve/
 │   ├── live_deploy.sh            deploy (or roll back) the live AWS server through SSM (Phase 16)
 │   ├── live_check.py             smoke test of the live site after each deploy (Phase 16)
 │   └── create_test_db.sql        runs on first Postgres container start
-├── tests/                        495 tests, real PostgreSQL and Redis (AI tests use a scripted model)
+├── tests/                        496 tests, real PostgreSQL and Redis (AI tests use a scripted model)
 ├── frontend/                     the apps (Phases 13-14): React + TypeScript (Vite)
 │   ├── src/api/                  openapi-fetch client, generated schema.d.ts, TanStack Query hooks
 │   ├── src/pages/                customer: home, search, menu, cart, checkout, order, my orders, login

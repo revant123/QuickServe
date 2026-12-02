@@ -83,21 +83,3 @@ def _plain(item) -> dict:
     if hasattr(item, "model_dump"):
         return item.model_dump(mode="json", exclude_none=True)
     return dict(item)
-
-
-def text_of(item: dict) -> tuple[str, str] | None:
-    """(role, text) for a user or assistant message, None for tool traffic.
-    Used to show a conversation's history in the app."""
-    role = item.get("role")
-    if role not in ("user", "assistant"):
-        return None
-    content = item.get("content")
-    if isinstance(content, str):
-        return role, content
-    parts = [
-        c.get("text", "")
-        for c in content or []
-        if isinstance(c, dict) and c.get("type") in ("input_text", "output_text")
-    ]
-    text = "".join(parts).strip()
-    return (role, text) if text else None

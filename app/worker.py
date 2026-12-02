@@ -42,7 +42,7 @@ from app.core.metrics import WORKER_RUNS, WORKER_TIMEOUTS, start_metrics_server,
 from app.core.tracing import configure_tracing, tracer
 from app.database import models  # noqa: F401  (registers every model with SQLAlchemy)
 from app.database.session import SessionLocal, engine
-from app.modules.ai import service as ai_service
+from app.modules.ai.retention import purge_old_conversations
 from app.modules.delivery import demo_fleet, dispatcher, tracking
 from app.modules.orders.schema import TimeoutReport
 from app.modules.orders.service import run_timeouts
@@ -80,7 +80,7 @@ def run_once() -> TimeoutReport:
         purged = tracking.purge_old_locations(db)
     # AI conversations past their retention period.
     with SessionLocal() as db:
-        ai_purged = ai_service.purge_old_conversations(db)
+        ai_purged = purge_old_conversations(db)
     if ai_purged:
         log_event(log, logging.INFO, "ai conversations deleted", count=ai_purged)
     if opened or purged:

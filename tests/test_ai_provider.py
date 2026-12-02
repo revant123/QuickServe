@@ -104,3 +104,17 @@ def test_an_openai_compatible_provider_end_to_end(client, customer, fake_api):
     # The tool's real output went back to the provider on the next turn.
     tool_msg = next(m for m in second["body"]["messages"] if m["role"] == "tool")
     assert json.loads(tool_msg["content"]) == {"data": []}
+
+
+def test_the_sdk_is_loaded_only_when_an_ai_request_needs_it():
+    """The Agents SDK and the OpenAI client add ~60 MB to a process. The worker
+    and notifier never need them, and the API only once someone uses the
+    assistant. On Render's 512 MB instance, three processes share the memory:
+    this keeps a new import from silently pushing the site over the limit."""
+    import subprocess
+    import sys
+
+    for module in ("app.worker", "app.notifier", "app.main"):
+        code = f"import sys, {module}; print(any(m in sys.modules for m in ('agents', 'openai')))"
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+        assert out.stdout.strip() == "False", f"{module} imports the Agents SDK at startup"
