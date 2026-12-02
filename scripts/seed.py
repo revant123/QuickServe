@@ -50,6 +50,7 @@ from app.modules.reviews.schema import ReviewCreate
 from app.modules.reviews.service import create_review
 from app.modules.stores.service import give_store
 from app.modules.users.model import Role, User
+from scripts.seed_catalog import add_catalog, place_originals
 
 # Demo logins for local development only. Never reuse these passwords anywhere real.
 DEMO_USERS = {
@@ -478,6 +479,7 @@ def main() -> None:
             activate_demo_rider(db)
             add_phase11_data(db)
             add_phase12_data(db)
+            add_india(db)
             add_demo_fleet(db, passwords["rider@quickserve.dev"])
             print("Demo restaurants already loaded.")
             print_discovery_examples()
@@ -515,9 +517,17 @@ def main() -> None:
         activate_demo_rider(db)
         add_phase11_data(db)
         add_phase12_data(db)
+        add_india(db)
         add_demo_fleet(db, passwords["rider@quickserve.dev"])
         print_discovery_examples()
         print_logins()
+
+
+def add_india(db) -> None:
+    """Pincodes for the first seven restaurants, then stores across India (scripts/seed_catalog.py)."""
+    place_originals(db)
+    owner = db.execute(select(User).where(User.email == "owner@quickserve.dev")).scalar_one()
+    add_catalog(db, owner)
 
 
 if __name__ == "__main__":

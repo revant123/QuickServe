@@ -44,7 +44,7 @@ describe('Home', () => {
     expect(await screen.findByText('Pal Dhaba')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: '3 restaurants near you' })).toBeInTheDocument()
     // The default place is Sector 22, sent to the API as lat/lng.
-    expect(api.calls[0]!.path).toContain('lat=30.7333')
+    expect(api.calls.find((c) => c.path.startsWith('/api/v1/restaurants/near'))!.path).toContain('lat=30.7333')
     // Fewer than 3 reviews: "New", not a misleading 5.0.
     const dosa = screen.getByRole('link', { name: /Dosa Junction/ })
     expect(within(dosa).getByText('New')).toBeInTheDocument()

@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { api, unwrap, type Schemas } from '../api/client'
 import { useNearby } from '../api/partner'
 import { ErrorBox, Loading } from '../components/ui'
-import { PRESETS } from '../location/location'
+import { PlaceSearch } from '../location/PlaceSearch'
 import { rupees } from '../lib/money'
 import { clock } from '../lib/time'
 
@@ -92,19 +92,8 @@ export function SpotChooser({ current, onPick, busy }: { current: Spot | null; o
           {error}
         </p>
       )}
-      <p className="muted small">Or pick the area you're in (the demo restaurants are here):</p>
-      <ul className="plain-list" aria-label="Areas">
-        {PRESETS.map((p) => {
-          const on = current?.gps === false && current.label === p.label
-          return (
-            <li key={p.label}>
-              <button type="button" className={`choice ${on ? 'on' : ''}`} aria-pressed={on} disabled={busy} onClick={() => pick({ ...p, gps: false })}>
-                {p.label}
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+      <p className="muted small">Or tell us where you are:</p>
+      <PlaceSearch current={current?.gps === false ? current.label : undefined} disabled={busy} onPick={(p) => pick({ ...p, gps: false })} />
     </div>
   )
 }

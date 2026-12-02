@@ -10,7 +10,7 @@ import { Arch, Drawing, RegionStrip, RegionWash } from '../theme/Art'
 import { drawingFor, photoFor, SIGNATURE } from '../theme/dishes'
 import { FILTER_REGIONS, REGIONS, regionFor, type Region } from '../theme/regions'
 
-const CRAVINGS = ['Thali', 'Dosa', 'Momos', 'Dal Baati', 'Dhokla', 'Biryani']
+const CRAVINGS = ['Thali', 'Dosa', 'Biryani', 'Momos', 'Vada Pav', 'Litti Chokha', 'Fish Curry', 'Pizza', 'Burger', 'Noodles', 'Kulfi', 'Coffee']
 
 
 export function HomePage() {
