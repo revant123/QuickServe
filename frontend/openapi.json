@@ -1103,6 +1103,54 @@
         "title": "CartValidate",
         "type": "object"
       },
+      "CityOut": {
+        "description": "A city with QuickServe stores, and a point in it to start browsing from.",
+        "properties": {
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "latitude": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Latitude",
+            "type": "string"
+          },
+          "longitude": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Longitude",
+            "type": "string"
+          },
+          "pincode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pincode"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          },
+          "stores": {
+            "title": "Stores",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "city",
+          "state",
+          "stores",
+          "latitude",
+          "longitude",
+          "pincode"
+        ],
+        "title": "CityOut",
+        "type": "object"
+      },
       "CouponCreate": {
         "properties": {
           "code": {
@@ -2330,6 +2378,28 @@
       },
       "MenuItemCreate": {
         "properties": {
+          "category": {
+            "default": "Main Course",
+            "enum": [
+              "Breakfast",
+              "Starters",
+              "Soups & Salads",
+              "Main Course",
+              "Breads",
+              "Rice & Biryani",
+              "Thalis & Combos",
+              "Street Food & Snacks",
+              "Chinese & Asian",
+              "Pizza & Pasta",
+              "Burgers & Sandwiches",
+              "Healthy Bowls",
+              "Desserts & Sweets",
+              "Bakery & Cakes",
+              "Beverages"
+            ],
+            "title": "Category",
+            "type": "string"
+          },
           "description": {
             "default": "",
             "maxLength": 500,
@@ -2397,6 +2467,27 @@
               }
             ],
             "title": "Available"
+          },
+          "category": {
+            "enum": [
+              "Breakfast",
+              "Starters",
+              "Soups & Salads",
+              "Main Course",
+              "Breads",
+              "Rice & Biryani",
+              "Thalis & Combos",
+              "Street Food & Snacks",
+              "Chinese & Asian",
+              "Pizza & Pasta",
+              "Burgers & Sandwiches",
+              "Healthy Bowls",
+              "Desserts & Sweets",
+              "Bakery & Cakes",
+              "Beverages"
+            ],
+            "title": "Category",
+            "type": "string"
           },
           "consumed": {
             "title": "Consumed",
@@ -2489,6 +2580,7 @@
           "description",
           "price",
           "is_veg",
+          "category",
           "is_available",
           "unavailable_until",
           "track_stock",
@@ -2516,6 +2608,27 @@
             ],
             "description": "SOLD_OUT, ONLY_N_LEFT, SELLING_FAST or null",
             "title": "Badge"
+          },
+          "category": {
+            "enum": [
+              "Breakfast",
+              "Starters",
+              "Soups & Salads",
+              "Main Course",
+              "Breads",
+              "Rice & Biryani",
+              "Thalis & Combos",
+              "Street Food & Snacks",
+              "Chinese & Asian",
+              "Pizza & Pasta",
+              "Burgers & Sandwiches",
+              "Healthy Bowls",
+              "Desserts & Sweets",
+              "Bakery & Cakes",
+              "Beverages"
+            ],
+            "title": "Category",
+            "type": "string"
           },
           "description": {
             "title": "Description",
@@ -2562,6 +2675,7 @@
           "description",
           "price",
           "is_veg",
+          "category",
           "orderable",
           "badge",
           "units_left"
@@ -3949,6 +4063,56 @@
         "title": "PerformanceReport",
         "type": "object"
       },
+      "PlaceOut": {
+        "properties": {
+          "approximate": {
+            "title": "Approximate",
+            "type": "boolean"
+          },
+          "area": {
+            "title": "Area",
+            "type": "string"
+          },
+          "district": {
+            "title": "District",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "latitude": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Latitude",
+            "type": "string"
+          },
+          "longitude": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Longitude",
+            "type": "string"
+          },
+          "pincode": {
+            "title": "Pincode",
+            "type": "string"
+          },
+          "state": {
+            "title": "State",
+            "type": "string"
+          }
+        },
+        "required": [
+          "pincode",
+          "area",
+          "district",
+          "state",
+          "latitude",
+          "longitude",
+          "approximate",
+          "label"
+        ],
+        "title": "PlaceOut",
+        "type": "object"
+      },
       "PricingInfo": {
         "description": "What the app shows on a \"why am I paying this?\" screen.",
         "properties": {
@@ -4582,6 +4746,18 @@
             "title": "Avg Prep Minutes",
             "type": "integer"
           },
+          "city": {
+            "anyOf": [
+              {
+                "maxLength": 60,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          },
           "cuisines": {
             "examples": [
               [
@@ -4665,6 +4841,19 @@
             ],
             "default": "0",
             "title": "Packaging Charge"
+          },
+          "pincode": {
+            "anyOf": [
+              {
+                "pattern": "^[1-8][0-9]{5}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Must be a real Indian pincode",
+            "title": "Pincode"
           }
         },
         "required": [
@@ -4685,6 +4874,17 @@
           "avg_prep_minutes": {
             "title": "Avg Prep Minutes",
             "type": "integer"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
           },
           "cuisines": {
             "items": {
@@ -4739,6 +4939,17 @@
             "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
             "title": "Packaging Charge",
             "type": "string"
+          },
+          "pincode": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Pincode"
           },
           "rating": {
             "anyOf": [
@@ -10299,6 +10510,139 @@
         "summary": "Create Coupon",
         "tags": [
           "coupons"
+        ]
+      }
+    },
+    "/api/v1/locations/cities": {
+      "get": {
+        "description": "Anyone. The cities that have QuickServe stores, busiest first.",
+        "operationId": "cities_api_v1_locations_cities_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CityOut"
+                  },
+                  "title": "Response Cities Api V1 Locations Cities Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Cities",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/api/v1/locations/pincodes/{pincode}": {
+      "get": {
+        "description": "Anyone. One pincode: its area, district, state and a location.",
+        "operationId": "pincode_api_v1_locations_pincodes__pincode__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pincode",
+            "required": true,
+            "schema": {
+              "pattern": "^[1-8][0-9]{5}$",
+              "title": "Pincode",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlaceOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Pincode",
+        "tags": [
+          "locations"
+        ]
+      }
+    },
+    "/api/v1/locations/search": {
+      "get": {
+        "description": "Anyone. All ~19,300 Indian pincodes, from the Department of Posts' directory.",
+        "operationId": "search_api_v1_locations_search_get",
+        "parameters": [
+          {
+            "description": "A pincode (or its first digits) or an area, district or state",
+            "in": "query",
+            "name": "q",
+            "required": true,
+            "schema": {
+              "description": "A pincode (or its first digits) or an area, district or state",
+              "maxLength": 60,
+              "minLength": 1,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 10,
+              "maximum": 25,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/PlaceOut"
+                  },
+                  "title": "Response Search Api V1 Locations Search Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Search",
+        "tags": [
+          "locations"
         ]
       }
     },

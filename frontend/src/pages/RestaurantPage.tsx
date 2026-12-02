@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router'
 import { useMenu, useRestaurant, useReviews } from '../api/queries'
 import type { RestaurantCard } from '../api/types'
@@ -17,6 +18,9 @@ const BADGE_TEXT: Record<string, string> = {
   SOLD_OUT: 'Sold out',
 }
 
+
+const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+
 export function RestaurantPage() {
   const { id = '' } = useParams()
   const card = (useLocation().state as { card?: RestaurantCard } | null)?.card
@@ -25,6 +29,14 @@ export function RestaurantPage() {
   const reviews = useReviews(id)
   const { cart, add, remove, pending, confirm, cancel } = useAddToCart()
   const navigate = useNavigate()
+
+  // Sections in the order the API sends (the fixed category order), dishes by name within each.
+  const dishes = menu.data
+  const groups = useMemo(() => {
+    const out = new Map<string, NonNullable<typeof dishes>>()
+    for (const d of dishes ?? []) out.set(d.category, [...(out.get(d.category) ?? []), d])
+    return [...out.entries()]
+  }, [dishes])
 
   if (restaurant.isPending) return <Loading label="Opening the menu" />
   if (restaurant.isError) return <ErrorBox error={restaurant.error} onRetry={() => restaurant.refetch()} />
@@ -76,41 +88,57 @@ export function RestaurantPage() {
         {menu.isPending && <Loading label="Loading dishes" />}
         {menu.isError && <ErrorBox error={menu.error} onRetry={() => menu.refetch()} />}
         {menu.data?.length === 0 && <p className="empty">No dishes are available right now.</p>}
-        <ul className="dishes">
-          {menu.data?.map((d) => {
-            const qty = cart.restaurant?.id === r.id ? qtyOf(cart, d.id) : 0
-            const badge = d.badge === 'ONLY_N_LEFT' && d.units_left ? `Only ${d.units_left} left` : d.badge ? BADGE_TEXT[d.badge] : null
-            return (
-              <li key={d.id} className={`dish ${d.orderable ? '' : 'sold-out'}`}>
-                <div className="dish-text">
-                  <div className="dish-marks">
-                    <VegMark veg={d.is_veg} />
-                    {badge && <span className="tag soft">{badge}</span>}
-                  </div>
-                  <h3>{d.name}</h3>
-                  <p className="price">{rupees(d.price)}</p>
-                  {d.description && <p className="muted small">{d.description}</p>}
-                </div>
-                <div className="dish-pic">
-                  <DishPicture name={d.name} region={region} size={112} />
-                  {d.orderable && r.is_open ? (
-                    <Stepper
-                      floating
-                      qty={qty}
-                      name={d.name}
-                      accent={info.accent}
-                      disabled={qty >= MAX_QTY || (d.units_left !== null && d.units_left !== undefined && qty >= d.units_left)}
-                      onAdd={() => add({ id: r.id, name: r.name, region }, { menuItemId: d.id, name: d.name, price: d.price, isVeg: d.is_veg })}
-                      onRemove={() => remove(d.id)}
-                    />
-                  ) : (
-                    <span className="stepper floating disabled">{r.is_open ? 'Sold out' : 'Closed'}</span>
-                  )}
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+        {groups.length > 2 && (
+          <nav className="chips menu-jump" aria-label="Menu sections">
+            {groups.map(([category, items]) => (
+              <a key={category} className="chip" href={`#cat-${slug(category)}`}>
+                {category} <span className="muted small">{items.length}</span>
+              </a>
+            ))}
+          </nav>
+        )}
+        {groups.map(([category, items]) => (
+          <section key={category} aria-labelledby={`cat-${slug(category)}`} className="menu-section">
+            <h3 id={`cat-${slug(category)}`} className="menu-section-title">
+              {category}
+            </h3>
+            <ul className="dishes">
+              {items.map((d) => {
+                const qty = cart.restaurant?.id === r.id ? qtyOf(cart, d.id) : 0
+                const badge = d.badge === 'ONLY_N_LEFT' && d.units_left ? `Only ${d.units_left} left` : d.badge ? BADGE_TEXT[d.badge] : null
+                return (
+                  <li key={d.id} className={`dish ${d.orderable ? '' : 'sold-out'}`}>
+                    <div className="dish-text">
+                      <div className="dish-marks">
+                        <VegMark veg={d.is_veg} />
+                        {badge && <span className="tag soft">{badge}</span>}
+                      </div>
+                      <h4>{d.name}</h4>
+                      <p className="price">{rupees(d.price)}</p>
+                      {d.description && <p className="muted small">{d.description}</p>}
+                    </div>
+                    <div className="dish-pic">
+                      <DishPicture name={d.name} region={region} size={112} />
+                      {d.orderable && r.is_open ? (
+                        <Stepper
+                          floating
+                          qty={qty}
+                          name={d.name}
+                          accent={info.accent}
+                          disabled={qty >= MAX_QTY || (d.units_left !== null && d.units_left !== undefined && qty >= d.units_left)}
+                          onAdd={() => add({ id: r.id, name: r.name, region }, { menuItemId: d.id, name: d.name, price: d.price, isVeg: d.is_veg })}
+                          onRemove={() => remove(d.id)}
+                        />
+                      ) : (
+                        <span className="stepper floating disabled">{r.is_open ? 'Sold out' : 'Closed'}</span>
+                      )}
+                    </div>
+                  </li>
+                )
+              })}
+            </ul>
+          </section>
+        ))}
 
         {reviews.data && reviews.data.rating_count > 0 && (
           <section aria-labelledby="reviews-title" className="reviews">
