@@ -4,7 +4,7 @@ Redis is an in-memory key-value store: microsecond reads, keys that expire on
 their own (TTL), and atomic counters. QuickServe uses it for three things that
 are fine to lose and must be fast:
 
-  menu:v1:<restaurant_id>        cached customer menu           (expires in seconds)
+  menu:v2:<restaurant_id>        cached customer menu           (expires in seconds)
   login:fail:email:<email>       failed-login counter            (expires after the window)
   login:fail:ip:<ip>             failed-login counter per IP     (expires after the window)
   auth:revoked:<token id>        logged-out token                (expires when the token would)

@@ -1110,7 +1110,7 @@ Redis is an in-memory key-value store: reads and writes take microseconds, keys 
 
 | Key | What it holds | Expires after |
 |---|---|---|
-| `menu:v1:<restaurant id>` | The customer menu, ready to send | 10 seconds (`MENU_CACHE_TTL_SECONDS`) |
+| `menu:v2:<restaurant id>` | The customer menu, ready to send (v2: dishes have a category; the version changes with the format) | 10 seconds (`MENU_CACHE_TTL_SECONDS`) |
 | `login:fail:email:<email>` | Failed logins for one account | 15 minutes from the first failure |
 | `login:fail:ip:<ip>` | Failed logins from one IP address | 15 minutes from the first failure |
 | `auth:revoked:<token id>` | A token that was logged out | When that token would have expired anyway |
@@ -4138,6 +4138,63 @@ All store and owner names are invented; any resemblance to a real business is un
 2. The home page lists the stores that deliver there. Open one: the menu is grouped by category, with jump links at the top.
 3. As the demo owner in the partner app, pick any store from the switcher, look at **Menu** (grouped by category), and **Add a dish**.
 
+### Searching across India, and the menu that went blank
+
+Two problems showed up once the catalogue covered all of India:
+- **"Biryani" from Chandigarh found nothing**, though six Hyderabad restaurants serve it. Search only shows restaurants that deliver to your address, so an empty page was technically right and still useless.
+- **A restaurant's menu could show an empty white screen** to a visitor who wasn't logged in.
+
+### Q: Why can a search find nothing when the dish exists?
+
+Because a restaurant 1,500 km away can't deliver to you, search (`GET /search`) only looks at restaurants whose delivery radius covers your address. That rule stays. What changed is what happens when it leaves you with nothing.
+
+Baymard Institute's usability research on shop search found that a "no results" page with only search tips is a dead end, and that 45% of e-commerce sites don't give users enough ways to recover from one [206]. So the answer now carries an **`elsewhere`** list: up to six **cities** that have the dish, busiest first, each with its best match ("Veg Dum Biryani at Charminar Biryani Ghar, Rs 290, 6 dishes"). Each comes with a button, **Deliver to Hyderabad**, that switches your address there, so you can browse those menus.
+
+### Q: When is the "other cities" list shown?
+
+When nothing near you really matched:
+- **Nothing at all nearby.** It tries the dish's own name and words first, then its menu section, then typo-tolerant matching ("biriyani"), and stops at the first that finds something.
+- **Only near-misses nearby.** "Vada Pav" near Koramangala finds "Idli Vada" by similarity, and "biryani" there finds Bisi Bele Bath only because it sits in the "Rice & Biryani" section. You still see those, and the list says where the real thing is.
+
+It isn't shown when a dish near you matches by name: then you have what you asked for.
+
+The metric `quickserve_searches_total` now counts outcome `elsewhere` separately from `none`. The searches still counted as `none` are the ones that exist nowhere in the catalogue: a list of dishes worth adding.
+
+### Q: How does a category like "dessert" match, without making search slow?
+
+A search now also matches the dish's menu section: "dessert" finds Gulab Jamun in "Desserts & Sweets", and "burgers" finds "Burgers & Sandwiches". The list has only 15 entries, so `categories_matching()` works out the matching sections in Python ("desserts" becomes "dessert"; words under four letters are skipped, or "ma" would match "Main Course", i.e. everything). SQL then gets `category IN (...)`.
+
+My first version used `category ILIKE '%dessert%'` instead, and a test caught the cost. Search is one `OR` of conditions on the name and words, each served by a GIN index. PostgreSQL can answer an `OR` from indexes by scanning each one and combining the results as bitmaps [207], but only if **every** branch has an index. One branch without one, and the plan became a sequential scan of every dish. `test_search_queries_can_use_the_gin_indexes` runs `EXPLAIN` with sequential scans switched off and failed straight away. The fix is the `IN` list plus a plain B-tree index, `ix_menu_items_category` (migration `563d7f6a098e`).
+
+Category matches also rank below name matches, so Bisi Bele Bath never outranks a dish actually called biryani.
+
+### Q: Why did the menu go blank?
+
+A React app is a tree of components. Since React 16, an error during rendering that no **error boundary** catches removes the whole tree, so the visitor sees an empty page [204]. QuickServe had no error boundary, so any crash on any page became a white screen. Two things could crash the menu page:
+1. **During a deploy, old and new versions run side by side.** Vercel publishes the new frontend within a minute; Render waits for CI before deploying the new API, several minutes later. In between, the new menu page, which groups dishes by `category`, was talking to the old API, which didn't send one. `undefined.toLowerCase()` threw, and the page vanished. The Redis menu cache could do the same thing in reverse: an entry written by one version, read by the other.
+2. **Each page's code is a separate file whose name contains a hash of its contents** (`CartPage-abc123.js`), so it can be cached for a year. A deploy replaces those files. A tab opened before the deploy still asks for the old names, gets a 404, and the page fails to load. Vite's documentation calls this **version skew** [205].
+
+Being logged out mattered only because a guest is the person most likely to open a menu straight from a search or a shared link.
+
+### Q: What does the fix do?
+
+Three layers, from most to least specific:
+- **The menu page tolerates the old shape.** A dish without a category goes into a "Menu" section. The frontend must accept both the old and the new answer for the few minutes both versions are live. That's the "expand" step of **parallel change** (expand, migrate, contract), the usual way to make a breaking change safely while old and new versions run together [208].
+- **The menu cache is versioned.** The key is now `menu:v2:{restaurant_id}`, so the new API never reads an entry the old one wrote. Anything it can't read anyway (corrupt JSON, a field missing) counts as a cache **miss**: it reads the database and rewrites the entry, instead of answering 500.
+- **An error boundary wraps every page** (`components/ErrorBoundary.tsx`). Any crash now shows "Something went wrong on this page", with **Reload** and **Home** buttons, instead of nothing. The error resets when the URL changes, so the back button still works. React only provides this as a class component, with `getDerivedStateFromError` (show the fallback) and `componentDidCatch` (log it). If the error is a missing code file, the page says "QuickServe was just updated" and **reloads itself once**, which fetches the new file names. A flag in `sessionStorage` makes sure it's only once: if the reloaded page fails too, it shows the message instead of reloading forever.
+
+### Q: How is it tested?
+
+- **Search:** a category finds its dishes; short words don't. Nothing near you lists the cities, busiest first, with their coordinates. A section-only match near you still lists real biryani elsewhere. Closed restaurants are never suggested. The `elsewhere` outcome is counted. Every branch of the search still uses an index.
+- **Cache:** an entry in the old format (dishes without `category`), or one that isn't JSON at all, is a `MISS` and gets rebuilt.
+- **Frontend:** a guest sees the menu when dishes come without a category. The error boundary shows its message, reloads only once for a missing code file, and clears when you navigate. The search page shows other cities, and **Deliver to Hyderabad** changes the address and searches again. It still works against an API that doesn't send `elsewhere` yet.
+
+### Q: How do I try it?
+
+1. With the address on Chandigarh, search **biryani**, **pizza** or **litti chokha**. Under "Available in other cities", tap **Deliver to Hyderabad** (or Patna).
+2. Search **dessert** or **burgers** to see section matching.
+3. Without logging in, open any restaurant from the home page or from a search result.
+
 ### Store Manager Management: store owners and the stores they run
 
 QuickServe has **exactly two management levels**: `ADMIN` and `STORE_OWNER`. A "store owner" and a "store manager" are the **same person and the same role**: someone who owns or runs one or more stores (restaurants). There is no separate manager role, table or dashboard. The old `RESTAURANT_OWNER` role was **renamed in place** to `STORE_OWNER` (`ALTER TYPE … RENAME VALUE`), so every existing owner kept their account. `CUSTOMER` and `RIDER` stay as they were.
@@ -5132,6 +5189,8 @@ Another rider tapping **Take** had already locked that offer row (to withdraw it
 
 Because the checks failed on `main`, Render didn't deploy the feature at all. The lesson: **a race that passes once hasn't passed. Run concurrency tests many times, and read every red CI run, even after merging.**
 
+**16. The blank menu that only existed during deploys.** A visitor saw an empty white screen on a restaurant's menu, and by the time I looked, all 85 menus rendered fine. The clue was timing. Vercel had published a frontend that groups dishes by `category` minutes before Render deployed the API that sends it. In that window `undefined.toLowerCase()` threw, and with no error boundary React removed the whole page [204]. **Fix:** the page accepts dishes without a category, the menu cache key is versioned (`menu:v2`) and unreadable entries count as misses, and an error boundary turns any crash into a message with a Reload button, reloading once by itself when a deploy has replaced the page's code files [205]. The lesson: **during a deploy, two versions of your app talk to each other. Each must accept what the other sends.**
+
 ---
 
 ## 12. Project structure and API
@@ -5636,3 +5695,8 @@ Business and tax figures change often; the dates show when each was reported.
 201. OWASP Cheat Sheet Series, *File Upload Cheat Sheet* (allow-list file types; validate the file type, don't trust the Content-Type header). https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html
 202. Open Government Data Platform India, *All India Pincode Directory* (Department of Posts, Ministry of Communications; post offices with pincode, district, state, latitude and longitude). https://www.data.gov.in/catalog/all-india-pincode-directory
 203. Datahub.io, *Postal codes (India): licensing notes* (GODL-India: worldwide, royalty-free, non-exclusive, commercial and derivative use, with an attribution statement; the dropdevrahul/pincodes-india copy keeps the official columns). https://datahub.io/logistics/postal-codes-in/.licensing-notes
+204. React blog, *Error Handling in React 16*, 26 July 2017 (error boundaries; errors not caught by any error boundary unmount the whole component tree). https://reactjs.org/blog/2017/07/26/error-handling-in-react-16.html
+205. Vite documentation, *Troubleshooting: Version skew* (after a deploy, HTML and JS still reference chunk names that the new deployment deleted; reload when chunks are missing). https://vite.dev/guide/troubleshooting
+206. Edward Scott, Baymard Institute, *Search UX: 6 Essential Elements for "No Results" Pages*, 4 February 2019 (45% of e-commerce sites don't help users recover from a search with no results; search tips alone aren't enough). https://baymard.com/blog/no-results-page
+207. PostgreSQL documentation, *Combining Multiple Indexes* (bitmap scans let AND and OR conditions be answered from several index scans). https://www.postgresql.org/docs/18/indexes-bitmap-scans.html
+208. Martin Fowler, *Parallel Change* (expand, migrate, contract; old and new versions deployed side by side). https://martinfowler.com/bliki/ParallelChange.html

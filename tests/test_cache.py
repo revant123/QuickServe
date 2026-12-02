@@ -30,7 +30,7 @@ def test_first_read_misses_second_read_hits(client, restaurant, make_item):
     first, second = menu(client, restaurant), menu(client, restaurant)
     assert first.headers["X-Cache"] == "MISS" and second.headers["X-Cache"] == "HIT"
     assert first.json() == second.json()
-    ttl = get_redis().ttl(f"menu:v1:{restaurant.id}")
+    ttl = get_redis().ttl(f"menu:v2:{restaurant.id}")
     assert 0 < ttl <= get_settings().menu_cache_ttl_seconds
 
 
@@ -74,3 +74,19 @@ def test_readiness_reports_redis_down_but_stays_ready(client, monkeypatch, dead_
     monkeypatch.setattr("app.core.redis.get_redis", lambda: dead_redis)
     r = client.get("/health/ready")
     assert r.status_code == 200 and r.json()["database"] == "ok" and r.json()["redis"].startswith("down")
+
+
+def test_an_entry_in_an_older_format_is_rebuilt_not_served(client, restaurant, make_item):
+    """While a deploy rolls out, old and new versions share Redis. An entry the new
+    code can't read (here: dishes without `category`) must be a miss, never a 500."""
+    import json
+
+    make_item(stock=10)
+    fresh = menu(client, restaurant).json()
+    old = [{k: v for k, v in d.items() if k != "category"} for d in fresh]
+    get_redis().set(f"menu:v2:{restaurant.id}", json.dumps(old))
+    again = menu(client, restaurant)
+    assert again.headers["X-Cache"] == "MISS" and again.json() == fresh
+
+    get_redis().set(f"menu:v2:{restaurant.id}", "not json")
+    assert menu(client, restaurant).headers["X-Cache"] == "MISS"

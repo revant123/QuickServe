@@ -11,6 +11,7 @@ import { App } from './App'
 import { ApiError } from './api/client'
 import { AuthProvider } from './auth/AuthProvider'
 import { CartProvider } from './cart/CartProvider'
+import { clearChunkReloadFlag, RouteErrorBoundary } from './components/ErrorBoundary'
 import { LocationProvider } from './location/location'
 
 const queryClient = new QueryClient({
@@ -23,6 +24,10 @@ const queryClient = new QueryClient({
   },
 })
 
+// Allow another "new release" reload once this one has been up a while (not at
+// once: if the reloaded page fails too, it must not reload forever).
+setTimeout(clearChunkReloadFlag, 15000)
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
@@ -30,7 +35,9 @@ createRoot(document.getElementById('root')!).render(
         <AuthProvider>
           <LocationProvider>
             <CartProvider>
-              <App />
+              <RouteErrorBoundary>
+                <App />
+              </RouteErrorBoundary>
             </CartProvider>
           </LocationProvider>
         </AuthProvider>

@@ -25,6 +25,8 @@ import json
 import logging
 import uuid
 
+from pydantic import ValidationError
+
 from app.core.config import get_settings
 from app.core.logging import log_event
 from app.core.redis import RedisError, get_redis
@@ -36,8 +38,9 @@ HIT, MISS, BYPASS = "HIT", "MISS", "BYPASS"  # BYPASS = Redis unavailable, serve
 
 
 def _key(restaurant_id: uuid.UUID) -> str:
-    # The "v1" lets us change the cached format later without reading old entries.
-    return f"menu:v1:{restaurant_id}"
+    # The version changes whenever the cached format does (v2: dishes gained a
+    # category), so a new release never reads an old release's entries.
+    return f"menu:v2:{restaurant_id}"
 
 
 def get(restaurant_id: uuid.UUID) -> tuple[list[MenuItemPublic] | None, str]:
@@ -48,7 +51,11 @@ def get(restaurant_id: uuid.UUID) -> tuple[list[MenuItemPublic] | None, str]:
         return None, BYPASS
     if raw is None:
         return None, MISS
-    return [MenuItemPublic.model_validate(item) for item in json.loads(raw)], HIT
+    try:
+        return [MenuItemPublic.model_validate(item) for item in json.loads(raw)], HIT
+    except (ValueError, ValidationError):
+        # Written by another version of the app (during a deploy both run): rebuild it.
+        return None, MISS
 
 
 def put(restaurant_id: uuid.UUID, items: list[MenuItemPublic]) -> None:

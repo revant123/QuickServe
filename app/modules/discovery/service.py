@@ -15,13 +15,14 @@ import uuid
 from dataclasses import dataclass
 from decimal import Decimal
 
-from sqlalchemy import Select, func, literal, or_, select
+from sqlalchemy import Select, func, literal, or_, select, true
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.core.metrics import SEARCHES
 from app.modules.discovery.ranking import bayesian_rating, eta_minutes, eta_text
-from app.modules.discovery.schema import DishHit, NearbyPage, RestaurantCard, SearchResult, SortBy
+from app.modules.discovery.schema import DishHit, ElsewhereHit, NearbyPage, RestaurantCard, SearchResult, SortBy
+from app.modules.menu.categories import categories_matching
 from app.modules.menu.model import MenuItem
 from app.modules.menu.repository import db_now
 from app.modules.pricing.calculator import ZERO, delivery_fee
@@ -142,11 +143,19 @@ def _like_pattern(q: str) -> str:
     return f"%{escaped}%"
 
 
+def text_match(q: str):
+    """q in the dish's own words: full-text (with stemming) or anywhere in the name."""
+    tsquery = func.websearch_to_tsquery("english", q)
+    return or_(MenuItem.search_vector.op("@@")(tsquery), MenuItem.name.ilike(_like_pattern(q), escape="\\"))
+
+
 def dish_match(q: str, fuzzy: bool):
     """The WHERE clause for dishes, and a score to rank them by.
 
     exact: full-text search (words, with English stemming, so "momo" finds
-           "Momos"), or the text appears anywhere in the name (ILIKE).
+           "Momos"), or the text appears anywhere in the name (ILIKE), or in
+           the dish's menu category ("pizza" finds the Pizza & Pasta section,
+           "burger" finds Burgers & Sandwiches).
     fuzzy: trigram similarity, for typos. q <% name is true when q is close
            enough to some run of words in the name ("paner" ~ "Kadhai Paneer").
     GIN indexes serve all three operators (@@, ILIKE, <%).
@@ -155,7 +164,10 @@ def dish_match(q: str, fuzzy: bool):
     score = func.ts_rank(MenuItem.search_vector, tsquery) + func.word_similarity(q, MenuItem.name)
     if fuzzy:
         return literal(q).op("<%")(MenuItem.name), score
-    return or_(MenuItem.search_vector.op("@@")(tsquery), MenuItem.name.ilike(_like_pattern(q), escape="\\")), score
+    conditions = [text_match(q)]
+    if categories := categories_matching(q):  # "desserts" -> the "Desserts & Sweets" section
+        conditions.append(MenuItem.category.in_(categories))
+    return or_(*conditions), score
 
 
 def restaurant_match(q: str, fuzzy: bool):
@@ -216,7 +228,16 @@ def search(
             restaurant_ids, dishes = _run(db, q, places, fuzzy=True, limit=limit, now=now)
             if restaurant_ids or dishes:
                 matched = "fuzzy"
-    SEARCHES.labels(matched).inc()
+    # Nothing near you, or only near-misses ("Vada Pav" near Koramangala finds "Idli Vada"):
+    # also say which cities have the real thing.
+    # Also say which cities have the real thing when nearby only had near-misses:
+    # typo matches, or dishes that are merely in a matching section ("biryani"
+    # near Koramangala finds Bisi Bele Bath, in "Rice & Biryani").
+    near_miss = matched == "fuzzy" or (matched == "exact" and not restaurant_ids and not _any_named(db, q, dishes))
+    elsewhere = (
+        [] if matched == "exact" and not near_miss else _elsewhere(db, q, set(places), settings, exact_only=near_miss)
+    )
+    SEARCHES.labels(matched if matched != "none" or not elsewhere else "elsewhere").inc()
 
     restaurants = sorted((places[i] for i in restaurant_ids), key=lambda n: n.distance_km)
     return SearchResult(
@@ -234,4 +255,70 @@ def search(
             )
             for d in dishes
         ],
+        elsewhere=elsewhere,
     )
+
+
+def _any_named(db: Session, q: str, dishes: list[MenuItem]) -> bool:
+    """Does any of these dishes match q by its own name or description (not just its category)?"""
+    if not dishes:
+        return False
+    return bool(
+        db.scalar(
+            select(func.count()).select_from(MenuItem).where(MenuItem.id.in_([d.id for d in dishes]), text_match(q))
+        )
+    )
+
+
+def _elsewhere(
+    db: Session, q: str, near: set[uuid.UUID], settings: Settings, cities: int = 6, exact_only: bool = False
+) -> list[ElsewhereHit]:
+    """Nothing near the customer matched q (or only near-misses did): which cities
+    have it? One line per city (its best match), busiest first, so "biryani" from
+    Chandigarh answers "Hyderabad, Kolkata, Chennai…" instead of nothing."""
+    now = db_now(db)
+    rows = []
+    # Best evidence first: the dish's own name/words, then its section, then typos.
+    # After a near-miss nearby, only the real thing elsewhere is worth suggesting.
+    passes = ("text",) if exact_only else ("text", "exact", "fuzzy")
+    for kind in passes:
+        if kind == "fuzzy":
+            db.execute(
+                select(func.set_config("pg_trgm.word_similarity_threshold", str(settings.search_fuzzy_threshold), True))
+            )
+        where, score = dish_match(q, kind == "fuzzy")
+        if kind == "text":
+            where = text_match(q)
+        rows = db.execute(
+            select(MenuItem, Restaurant)
+            .join(Restaurant, Restaurant.id == MenuItem.restaurant_id)
+            .where(
+                Restaurant.id.not_in(near) if near else true(),
+                Restaurant.is_open.is_(True),
+                Restaurant.latitude.is_not(None),
+                where,
+                MenuItem.switched_on_at(now),
+                or_(MenuItem.track_stock.is_(False), MenuItem.consumed < MenuItem.stock),
+            )
+            .order_by(score.desc(), MenuItem.price)
+            .limit(200)
+        ).all()
+        if rows:
+            break
+    best: dict[str, ElsewhereHit] = {}
+    for item, r in rows:
+        city = r.city or r.address.rsplit(",", 1)[-1].strip()
+        if city in best:
+            best[city].matches += 1
+            continue
+        best[city] = ElsewhereHit(
+            city=city,
+            restaurant_id=r.id,
+            restaurant=r.name,
+            dish=item.name,
+            price=item.price,
+            matches=1,
+            latitude=r.latitude,
+            longitude=r.longitude,
+        )
+    return sorted(best.values(), key=lambda h: -h.matches)[:cities]

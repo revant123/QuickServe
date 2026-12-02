@@ -3104,3 +3104,27 @@ img.avatar {
 .menu-admin-row .category {
   font-size: 12px;
 }
+
+/* ---------- Search: the dish is on the menu in other cities ---------- */
+.compact-card.elsewhere-hit {
+  grid-template-columns: 1fr auto;
+  padding: 10px 12px;
+}
+.compact-card.elsewhere-hit > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* ---------- Something crashed: the error boundary's page ---------- */
+.crash {
+  max-width: 420px;
+  margin: 15vh auto 0;
+  padding: 0 20px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  align-items: center;
+}
