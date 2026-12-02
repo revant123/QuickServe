@@ -19,7 +19,7 @@ const BADGE_TEXT: Record<string, string> = {
 }
 
 
-const slug = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+const slug = (text: string) => String(text ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-')
 
 export function RestaurantPage() {
   const { id = '' } = useParams()
@@ -34,7 +34,11 @@ export function RestaurantPage() {
   const dishes = menu.data
   const groups = useMemo(() => {
     const out = new Map<string, NonNullable<typeof dishes>>()
-    for (const d of dishes ?? []) out.set(d.category, [...(out.get(d.category) ?? []), d])
+    // `|| 'Menu'`: a server from before categories (briefly, during a deploy) sends none.
+    for (const d of Array.isArray(dishes) ? dishes : []) {
+      const category = d.category || 'Menu'
+      out.set(category, [...(out.get(category) ?? []), d])
+    }
     return [...out.entries()]
   }, [dishes])
 

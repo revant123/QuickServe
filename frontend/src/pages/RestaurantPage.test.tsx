@@ -28,4 +28,21 @@ describe('Menu page', () => {
     const nav = screen.getByRole('navigation', { name: 'Menu sections' })
     expect(within(nav).getByRole('link', { name: /Thalis & Combos/ })).toHaveAttribute('href', '#cat-thalis-combos')
   })
+
+  it('still shows the menu to a guest when dishes come without a category (an older server mid-deploy)', async () => {
+    fakeApi((url) => {
+      if (url.pathname === '/api/v1/restaurants/r1') return { body: R }
+      if (url.pathname === '/api/v1/restaurants/r1/menu') {
+        const old: Partial<ReturnType<typeof dish>> = dish('a', 'Masala Dosa', 'Breakfast')
+        delete old.category
+        return { body: [old] }
+      }
+      if (url.pathname === '/api/v1/restaurants/r1/reviews') return { body: { rating: null, rating_count: 0, stars: {}, reviews: [] } }
+      return undefined
+    })
+    renderAt('/r/r1', [{ path: '/r/:id', element: <RestaurantPage /> }])
+    expect(await screen.findByRole('heading', { name: 'Masala Dosa' })).toBeInTheDocument()
+    const sections = screen.getAllByRole('region')
+    expect(sections.map((s) => within(s).getAllByRole('heading')[0]!.textContent)).toEqual(['Menu'])
+  })
 })

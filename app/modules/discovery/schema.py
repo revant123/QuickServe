@@ -43,6 +43,19 @@ class DishHit(BaseModel):
     restaurant: RestaurantCard
 
 
+class ElsewhereHit(BaseModel):
+    """A city that has the dish, when nothing near the customer does."""
+
+    city: str
+    restaurant_id: uuid.UUID
+    restaurant: str
+    dish: str  # the best match in that city
+    price: Decimal
+    matches: int  # how many matching dishes that city has
+    latitude: Decimal  # where to "deliver to" instead, to see them
+    longitude: Decimal
+
+
 class SearchResult(BaseModel):
     query: str
     # exact: the words matched. fuzzy: nothing matched exactly, so these are the
@@ -50,3 +63,5 @@ class SearchResult(BaseModel):
     matched: Literal["exact", "fuzzy", "none"]
     restaurants: list[RestaurantCard]
     dishes: list[DishHit]
+    # Only when nothing near the customer matched: cities that do have it, best first.
+    elsewhere: list[ElsewhereHit] = []

@@ -73,7 +73,8 @@ def names(page_or_list):
 
 def explain(db, stmt) -> str:
     """EXPLAIN a SQLAlchemy query, with its parameters, on the session's connection."""
-    compiled = stmt.compile(dialect=postgresql.psycopg.dialect())
+    # render_postcompile: expand IN (...) lists into one placeholder per value.
+    compiled = stmt.compile(dialect=postgresql.psycopg.dialect(), compile_kwargs={"render_postcompile": True})
     cursor = db.connection().connection.cursor()
     cursor.execute("EXPLAIN " + str(compiled), compiled.params)
     return "\n".join(row[0] for row in cursor.fetchall())
@@ -303,6 +304,86 @@ def test_nothing_found_is_counted(db, menu):
     assert REGISTRY.get_sample_value("quickserve_searches_total", {"outcome": "none"}) == before + 1
 
 
+def test_a_category_name_finds_its_dishes(db, menu, owner):
+    dhaba, _ = menu
+    create_menu_item(
+        db,
+        dhaba.id,
+        MenuItemCreate(name="Gulab Jamun", price=Decimal("90.00"), stock=10, category="Desserts & Sweets"),
+        owner,
+    )
+    # Neither the name nor a description says "dessert"; the category does.
+    assert [d.name for d in search(db, "dessert").dishes] == ["Gulab Jamun"]
+    assert [d.name for d in search(db, "desserts").dishes] == ["Gulab Jamun"]
+    # Short words don't match categories: "rice" would be fine, but "pas" must not pull in every pasta.
+    assert search(db, "des").dishes == []
+
+
+def test_nothing_near_says_which_cities_have_it(db, menu, place, owner):
+    far = db.scalar(select(Restaurant).where(Restaurant.name == "Far Dhaba"))
+    far.city = "Mohali"
+    lucknow = place("Lucknow Kitchen", 600.0)  # nowhere near
+    lucknow.city = "Lucknow"
+    db.commit()
+    dish(db, lucknow, owner, "Shahi Paneer Special", "310.00")
+    dish(db, lucknow, owner, "Shahi Tukda", "120.00")
+
+    result = search(db, "shahi")
+    assert result.matched == "none" and result.dishes == []
+    assert [(h.city, h.matches) for h in result.elsewhere] == [("Lucknow", 2), ("Mohali", 1)]
+    hit = result.elsewhere[1]
+    assert (hit.restaurant, hit.dish, hit.restaurant_id) == ("Far Dhaba", "Shahi Paneer", far.id)
+    assert (hit.latitude, hit.longitude) == (far.latitude, far.longitude)  # "deliver there instead"
+
+    # A typo works across cities too.
+    assert [h.city for h in search(db, "shahee").elsewhere][:1] in (["Lucknow"], ["Mohali"])
+
+
+def test_elsewhere_is_only_for_searches_that_missed_nearby(db, menu):
+    far = db.scalar(select(Restaurant).where(Restaurant.name == "Far Dhaba"))
+    far.city = "Mohali"
+    db.commit()
+    # Paneer delivers here, so "Shahi Paneer" 20 km away isn't suggested.
+    result = search(db, "paneer")
+    assert result.matched == "exact" and result.elsewhere == []
+    # Closed restaurants aren't suggested either.
+    far.is_open = False
+    db.commit()
+    assert search(db, "shahi").elsewhere == []
+
+
+def test_a_section_match_alone_still_suggests_the_real_dish_elsewhere(db, menu, place, owner):
+    """Near Koramangala, "biryani" only matched Bisi Bele Bath (in "Rice & Biryani").
+    Show it, ranked as the weak match it is, and say where real biryani is."""
+    _, dosa = menu
+    create_menu_item(
+        db,
+        dosa.id,
+        MenuItemCreate(name="Bisi Bele Bath", price=Decimal("140.00"), stock=10, category="Rice & Biryani"),
+        owner,
+    )
+    hyderabad = place("Paradise Hyderabad", 1200.0)
+    hyderabad.city = "Hyderabad"
+    db.commit()
+    dish(db, hyderabad, owner, "Hyderabadi Dum Biryani", "350.00")
+    # Switch off the nearby Chicken Biryani so only the section matches here.
+    db.scalar(select(MenuItem).where(MenuItem.name == "Chicken Biryani")).is_available = False
+    db.commit()
+
+    result = search(db, "biryani")
+    assert result.matched == "exact" and [d.name for d in result.dishes] == ["Bisi Bele Bath"]
+    assert [h.city for h in result.elsewhere] == ["Hyderabad"]
+
+
+def test_elsewhere_is_counted_as_its_own_outcome(db, menu):
+    far = db.scalar(select(Restaurant).where(Restaurant.name == "Far Dhaba"))
+    far.city = "Mohali"
+    db.commit()
+    before = REGISTRY.get_sample_value("quickserve_searches_total", {"outcome": "elsewhere"}) or 0
+    search(db, "shahi")
+    assert REGISTRY.get_sample_value("quickserve_searches_total", {"outcome": "elsewhere"}) == before + 1
+
+
 def test_search_queries_can_use_the_gin_indexes(db, menu):
     db.execute(text("SET LOCAL enable_seqscan = off"))
     for fuzzy, index in [
@@ -311,6 +392,11 @@ def test_search_queries_can_use_the_gin_indexes(db, menu):
         (True, "ix_menu_items_name_trgm"),
     ]:
         where, _ = service.dish_match("paneer", fuzzy)
+        plan = explain(db, select(MenuItem.id).where(where))
+        assert index in plan, plan
+    # A query that also names a category ("dessert") still uses indexes for every branch.
+    for q, index in [("dessert", "ix_menu_items_category"), ("dessert", "ix_menu_items_search_vector")]:
+        where, _ = service.dish_match(q, False)
         plan = explain(db, select(MenuItem.id).where(where))
         assert index in plan, plan
     db.rollback()
@@ -328,6 +414,10 @@ def test_discovery_endpoints(client, menu):
 
     r = client.get("/api/v1/search", params={"q": "paner", "lat": HERE[0], "lng": HERE[1]})
     assert r.status_code == 200 and r.json()["matched"] == "fuzzy"
+    assert r.json()["elsewhere"] == []  # always present, so the app needn't check
+
+    r = client.get("/api/v1/search", params={"q": "shahi", "lat": HERE[0], "lng": HERE[1]})
+    assert r.json()["matched"] == "none" and r.json()["elsewhere"][0]["dish"] == "Shahi Paneer"
 
     assert client.get("/api/v1/restaurants/near", params={"lat": 100, "lng": 0}).status_code == 422
     assert client.get("/api/v1/search", params={"q": "a", "lat": 0, "lng": 0}).status_code == 422

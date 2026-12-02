@@ -109,6 +109,9 @@ class MenuItem(UUIDPrimaryKey, Timestamps, Base):
         # of trigrams for ILIKE '%naan%' and typo-tolerant matching ("paner").
         Index("ix_menu_items_search_vector", "search_vector", postgresql_using="gin"),
         Index("ix_menu_items_name_trgm", "name", postgresql_using="gin", postgresql_ops={"name": "gin_trgm_ops"}),
+        # Search by category ("desserts") is `category IN (...)`; without an index the
+        # whole OR in dish_match would fall back to reading every row.
+        Index("ix_menu_items_category", "category"),
     )
 
     @property
