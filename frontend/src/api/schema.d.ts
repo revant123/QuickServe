@@ -2826,6 +2826,31 @@ export interface components {
          * @enum {string}
          */
         DocumentType: "DRIVING_LICENCE" | "AADHAAR" | "PAN" | "VOTER_ID" | "PASSPORT";
+        /**
+         * ElsewhereHit
+         * @description A city that has the dish, when nothing near the customer does.
+         */
+        ElsewhereHit: {
+            /** City */
+            city: string;
+            /** Dish */
+            dish: string;
+            /** Latitude */
+            latitude: string;
+            /** Longitude */
+            longitude: string;
+            /** Matches */
+            matches: number;
+            /** Price */
+            price: string;
+            /** Restaurant */
+            restaurant: string;
+            /**
+             * Restaurant Id
+             * Format: uuid
+             */
+            restaurant_id: string;
+        };
         /** GeoPoint */
         GeoPoint: {
             /**
@@ -4453,6 +4478,11 @@ export interface components {
         SearchResult: {
             /** Dishes */
             dishes: components["schemas"]["DishHit"][];
+            /**
+             * Elsewhere
+             * @default []
+             */
+            elsewhere: components["schemas"]["ElsewhereHit"][];
             /**
              * Matched
              * @enum {string}

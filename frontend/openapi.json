@@ -2028,6 +2028,59 @@
         "title": "DocumentType",
         "type": "string"
       },
+      "ElsewhereHit": {
+        "description": "A city that has the dish, when nothing near the customer does.",
+        "properties": {
+          "city": {
+            "title": "City",
+            "type": "string"
+          },
+          "dish": {
+            "title": "Dish",
+            "type": "string"
+          },
+          "latitude": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Latitude",
+            "type": "string"
+          },
+          "longitude": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Longitude",
+            "type": "string"
+          },
+          "matches": {
+            "title": "Matches",
+            "type": "integer"
+          },
+          "price": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Price",
+            "type": "string"
+          },
+          "restaurant": {
+            "title": "Restaurant",
+            "type": "string"
+          },
+          "restaurant_id": {
+            "format": "uuid",
+            "title": "Restaurant Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "city",
+          "restaurant_id",
+          "restaurant",
+          "dish",
+          "price",
+          "matches",
+          "latitude",
+          "longitude"
+        ],
+        "title": "ElsewhereHit",
+        "type": "object"
+      },
       "GeoPoint": {
         "properties": {
           "lat": {
@@ -6353,6 +6406,14 @@
               "$ref": "#/components/schemas/DishHit"
             },
             "title": "Dishes",
+            "type": "array"
+          },
+          "elsewhere": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ElsewhereHit"
+            },
+            "title": "Elsewhere",
             "type": "array"
           },
           "matched": {
