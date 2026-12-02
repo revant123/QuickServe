@@ -71,3 +71,7 @@ services:
         value: "3"
       - key: DB_MAX_OVERFLOW
         value: "5"
+      # The AI assistant (app/modules/ai) needs AI_API_KEY, AI_BASE_URL and
+      # AI_MODEL. Set them in the Render dashboard (Environment), NOT here: a
+      # value in this file is re-applied on every Blueprint sync and would
+      # overwrite yours. Without them the assistant says "isn't set up yet".
