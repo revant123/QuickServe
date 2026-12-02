@@ -12,6 +12,7 @@ from app.database.session import transaction
 from app.modules.menu import analytics
 from app.modules.menu import cache as menu_cache
 from app.modules.menu import repository as repo
+from app.modules.menu.categories import ORDER
 from app.modules.menu.model import InventoryCycle, MenuItem
 from app.modules.menu.schema import AvailabilityUpdate, MenuItemCreate, MenuItemPublic, RestockSuggestion
 from app.modules.restaurants.model import Restaurant
@@ -144,7 +145,9 @@ def customer_menu(db: Session, restaurant_id: uuid.UUID) -> list[MenuItemPublic]
         raise NotFound("Restaurant not found")
     now = repo.db_now(db)
     out = []
-    for item in repo.list_menu(db, restaurant_id):
+    # Grouped the way the menu page shows it: by category in the fixed order, then by name.
+    items = sorted(repo.list_menu(db, restaurant_id), key=lambda i: (ORDER.get(i.category, len(ORDER)), i.name))
+    for item in items:
         orderable = _is_orderable(item, now)
         badge, units_left = _badge(item, now) if orderable or item.available == 0 else (None, None)
         out.append(
@@ -154,6 +157,7 @@ def customer_menu(db: Session, restaurant_id: uuid.UUID) -> list[MenuItemPublic]
                 description=item.description,
                 price=item.price,
                 is_veg=item.is_veg,
+                category=item.category,
                 orderable=orderable,
                 badge=badge,
                 units_left=units_left,

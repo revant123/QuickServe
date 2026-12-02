@@ -4072,6 +4072,72 @@ Simulated points never count as GPS for alerts. A demo rider who sits idle shows
 3. To see real GPS, log in as the demo rider on a phone, choose "Use my phone's location", go online, and watch the note under the header say when your location was last sent.
 4. **Alerts** fills up only when something actually happens (for example, a trip running more than 10 minutes late). There is no fake alert data.
 
+### All of India: pincodes, stores, owners, dishes and categories
+
+QuickServe used to cover only the Chandigarh tricity: three demo spots in the location picker and seven restaurants. Now:
+- **Every Indian pincode.** "Deliver to" (and the rider's "Where are you?") searches all **19,297 pincodes in all 36 states and union territories**, by pincode (`560034`, or just `5600`) or by area, district or state name ("Koramangala", "Leh", even "koramangla").
+- **85 stores in 55 cities**, at least one city in every state and UT, from Leh to Kavaratti and Port Blair to Kohima. **26 store owners** run them; some, like the pizza and café chains, run stores in several cities.
+- **About 770 dishes** from regional menus: Awadhi, Hyderabadi, Udupi, Chettinad, Kerala, Andhra, Bengali, Odia, Bihari, Maharashtrian, Parsi, Goan, Gujarati, Rajasthani, Kashmiri, Pahadi, Ladakhi, Assamese, Naga, Khasi, Manipuri, Mizo, Tripuri, Arunachali, Sikkimese and island seafood. Street food, Indo-Chinese, pizza, burgers, cafés, healthy bowls and desserts are covered too.
+- **15 menu categories**, from Breakfast and Starters to Thalis & Combos and Beverages. The menu page is grouped by category with jump links. Owners see their dishes grouped the same way and can add a dish with a category from the partner app.
+
+### Q: Where do the pincodes come from, and can we use them?
+
+They come from the Department of Posts' **All India Pincode Directory**, published on India's Open Government Data platform. It lists every post office with its pincode, district, state and (for most) latitude and longitude, about 157,000 offices in all [202].
+
+The directory is published under the **Government Open Data License – India (GODL-India)**. That licence is worldwide, royalty-free and non-exclusive, and it covers commercial and non-commercial use, adaptation and derivative works [203]. In return it asks for an attribution statement naming the provider, the dataset, the year, the repository and the licence [203]. That statement is in `migrations/data/README.md`.
+
+We fetched it from a GitHub republication that keeps the official columns unchanged (`CircleName … Latitude, Longitude`) [203], because the workspace that built this can't reach data.gov.in.
+
+### Q: How was the data cleaned, and how good are the locations?
+
+`scripts/build_pincodes.py` turns one row per post office into one row per pincode:
+- **Names:** "Indiranagar S.O (Bengaluru)" becomes "Indiranagar". Up to twelve locality names per pincode are kept for search.
+- **Army Postal Service codes** (starting with 9) are dropped: they are military field post offices, not delivery areas.
+- **Locations:** points outside India, and points more than 60 km from their district's median, are dropped. The pincode's location is then the **median** of what's left. A median isn't pulled around by one mistyped office the way an average is.
+- **Placeholders:** some pincodes have no usable point, and some share one coordinate with many others (a placeholder copied across a region). Those get the district's centre and are marked `approximate`, about 12% of pincodes. The app says "approximate location" next to them.
+- **Checked localities:** where QuickServe has a demo store, the coordinates were checked by hand (`CHECKED` in the script), so a customer who picks that pincode sees the stores really there.
+
+The build is deterministic (`mtime=0` in the gzip header), so rebuilding from the same file gives the same bytes.
+
+### Q: How does the table get into every database?
+
+The migration loads it. `india_pincodes.csv.gz` (about 0.9 MB) lives in `migrations/data/`, and the migration streams it into the `pincodes` table with PostgreSQL's `COPY`. That loads all ~19,300 rows in well under a second. Local, CI, tests and Render all get the same table with no extra step, and the Docker image already copies `migrations/`.
+
+The table is **reference data**: the app only reads it, and the test suite's clean-up leaves it alone.
+
+### Q: How does "pincode or area" search work?
+
+`GET /locations/search?q=` decides by what you type:
+- **Digits:** pincodes starting with them, in order. The primary key index makes this instant.
+- **Text:** a generated column `search_text` (`lower(localities || district || state)`, computed by PostgreSQL so it can't go stale) has a **trigram GIN index**. `ILIKE '%kora%'` uses it. Results whose area *starts with* the text come first, then the best `word_similarity` [95].
+- **Nothing matched:** the closest spellings by trigram similarity, so typos still land.
+
+`GET /locations/pincodes/{pincode}` returns one pincode; `GET /locations/cities` returns the cities that have stores, with a point in each to start browsing from. Search and lookup answers carry `Cache-Control: public, max-age=86400`: the directory changes monthly at most.
+
+Stores now have `city` and `pincode` too. The pincode is a **foreign key** into the reference table, so a typo can't invent one; the admin API answers `422` for a pincode that doesn't exist.
+
+### Q: Why a fixed list of menu categories instead of free text?
+
+With hundreds of stores typing their own, "Desserts", "desserts", "Dessert" and "Sweets" become four sections and a filter that matches none of them.
+
+The list lives in `app/modules/menu/categories.py` (15 categories, in menu order). The API exposes it as an **enum**, so the generated TypeScript types and the owner's dropdown can't drift from it. A database `CHECK` constraint enforces it too: a category outside the list is refused even if a bug skipped validation.
+
+Existing dishes became "Main Course" in the migration, and the seed then recategorised the original demo dishes (naan → Breads, rasmalai → Desserts & Sweets, and so on). The customer menu is sorted by category order, then by name.
+
+### Q: Who owns all these stores?
+
+Each store's **primary manager** is its regional store owner (for example `aarav.malhotra@partners.quickserve.dev` for Delhi). The demo owner, `owner@quickserve.dev`, is an **additional manager of every store**, so whoever is trying the live demo can switch to any store in the partner app and accept its orders. That's the ownership policy from *Store Manager Management* at work, and all of it is visible there.
+
+On a live server the new owners get unguessable random passwords, like the demo reviewers. Locally their password is `partner-pass-N` (N is their place in `OWNERS` in `scripts/seed_catalog.py`). Every store also gets two simulated demo riders, so deliveries work everywhere.
+
+All store and owner names are invented; any resemblance to a real business is unintended.
+
+### Q: How do I try it?
+
+1. Open the site and tap **Deliver to…**. Type a pincode (`194101` for Leh, `682555` for Kavaratti, `700016` for Park Street) or tap a city.
+2. The home page lists the stores that deliver there. Open one: the menu is grouped by category, with jump links at the top.
+3. As the demo owner in the partner app, pick any store from the switcher, look at **Menu** (grouped by category), and **Add a dish**.
+
 ### Store Manager Management: store owners and the stores they run
 
 QuickServe has **exactly two management levels**: `ADMIN` and `STORE_OWNER`. A "store owner" and a "store manager" are the **same person and the same role**: someone who owns or runs one or more stores (restaurants). There is no separate manager role, table or dashboard. The old `RESTAURANT_OWNER` role was **renamed in place** to `STORE_OWNER` (`ALTER TYPE … RENAME VALUE`), so every existing owner kept their account. `CUSTOMER` and `RIDER` stay as they were.
@@ -4718,7 +4784,7 @@ Lowering a limit below what's already booked keeps those bookings (the window ju
 
 **What changed.** Before, a rider could only wait for the dispatcher to *push* one offer at them. Now the rider app works in two steps:
 
-1. **Where are you right now?** Going online needs a location: the phone's GPS, or one of the demo areas. The server keeps it, so next time **Go online at Sector 22** is one tap. **Change** moves it later.
+1. **Where are you right now?** Going online needs a location: the phone's GPS, any pincode or area in India, or one of the cities with stores. The server keeps it, so next time **Go online at Sector 22** is one tap. **Change** moves it later.
 2. **Orders near you.** A live list (it refreshes every 5 seconds) of everything packed and waiting at restaurants within 5 km by road of that spot, grouped by restaurant, nearest first:
    - **Orders ready now**: packed, not grouped into a trip yet. They appear within seconds of the kitchen marking them ready. **Take now** groups them for your bag first, then they're yours.
    - **Trips**: orders the dispatcher has already grouped. Each shows the number of orders, items, the ride to the customers, the deadline and the pay. **Take this trip** makes it yours.
@@ -5568,3 +5634,5 @@ Business and tax figures change often; the dates show when each was reported.
 199. NIST Computer Security Resource Center, *Role Based Access Control* project (each user is assigned roles, each role is assigned privileges; NIST RBAC model, ANSI/INCITS 359). https://csrc.nist.gov/projects/role-based-access-control
 200. NIST SP 800-171 Rev. 2, requirement 3.5.9 (allow temporary password use for system logons with an immediate change to a permanent password); as listed at CSF Tools. https://csf.tools/reference/nist-sp-800-171/r2/3-5/3-5-9/
 201. OWASP Cheat Sheet Series, *File Upload Cheat Sheet* (allow-list file types; validate the file type, don't trust the Content-Type header). https://cheatsheetseries.owasp.org/cheatsheets/File_Upload_Cheat_Sheet.html
+202. Open Government Data Platform India, *All India Pincode Directory* (Department of Posts, Ministry of Communications; post offices with pincode, district, state, latitude and longitude). https://www.data.gov.in/catalog/all-india-pincode-directory
+203. Datahub.io, *Postal codes (India): licensing notes* (GODL-India: worldwide, royalty-free, non-exclusive, commercial and derivative use, with an attribution statement; the dropdevrahul/pincodes-india copy keeps the official columns). https://datahub.io/logistics/postal-codes-in/.licensing-notes

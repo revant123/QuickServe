@@ -22,10 +22,32 @@ function untilOptions(now = new Date()): { label: string; until: string | null }
   ]
 }
 
+type Category = Schemas['MenuItemCreate']['category']
+
+/** The fixed category list, in menu order (it mirrors the API's enum). */
+export const CATEGORIES: NonNullable<Category>[] = [
+  'Breakfast',
+  'Starters',
+  'Soups & Salads',
+  'Main Course',
+  'Breads',
+  'Rice & Biryani',
+  'Thalis & Combos',
+  'Street Food & Snacks',
+  'Chinese & Asian',
+  'Pizza & Pasta',
+  'Burgers & Sandwiches',
+  'Healthy Bowls',
+  'Desserts & Sweets',
+  'Bakery & Cakes',
+  'Beverages',
+]
+
 export function MenuManager() {
   const restaurant = useCurrentRestaurant()
   const menu = useManagedMenu(restaurant.id)
   const [restocking, setRestocking] = useState<Item | null>(null)
+  const [adding, setAdding] = useState(false)
 
   if (menu.isPending) return <Loading label="Loading the menu" />
   if (menu.isError) return <ErrorBox error={menu.error} onRetry={() => menu.refetch()} />
@@ -35,14 +57,27 @@ export function MenuManager() {
       <p className="muted small">
         Stock counts what you've prepared this cycle. A restock closes the cycle and keeps its numbers, so best sellers and restock suggestions get better over time.
       </p>
-      <ul className="plain-list admin-grid" aria-label="Dishes">
-        {menu.data.map((item) => (
-          <li key={item.id}>
-            <MenuRow item={item} onRestock={() => setRestocking(item)} />
-          </li>
-        ))}
-      </ul>
+      <button type="button" className="btn" onClick={() => setAdding(true)}>
+        Add a dish
+      </button>
+      {CATEGORIES.filter((c) => menu.data.some((i) => i.category === c)).map((category) => (
+        <section key={category} aria-labelledby={`mc-${category}`} className="stack">
+          <h2 id={`mc-${category}`} className="section-title">
+            {category}
+          </h2>
+          <ul className="plain-list admin-grid" aria-label={category}>
+            {menu.data
+              .filter((item) => item.category === category)
+              .map((item) => (
+                <li key={item.id}>
+                  <MenuRow item={item} onRestock={() => setRestocking(item)} />
+                </li>
+              ))}
+          </ul>
+        </section>
+      ))}
       <RestockDialog item={restocking} onClose={() => setRestocking(null)} />
+      {adding && <AddDishDialog onClose={() => setAdding(false)} />}
     </main>
   )
 }
@@ -119,6 +154,90 @@ function MenuRow({ item, onRestock }: { item: Item; onRestock: () => void }) {
         </button>
       )}
     </article>
+  )
+}
+
+/** A new dish for the selected store (POST /restaurants/{id}/menu). */
+function AddDishDialog({ onClose }: { onClose: () => void }) {
+  const restaurant = useCurrentRestaurant()
+  const refresh = useMenuUpdate()
+  const ref = useRef<HTMLDialogElement>(null)
+  const [name, setName] = useState('')
+  const [description, setDescription] = useState('')
+  const [price, setPrice] = useState('')
+  const [category, setCategory] = useState<NonNullable<Category>>('Main Course')
+  const [veg, setVeg] = useState(true)
+  const [counted, setCounted] = useState(true)
+  const [stock, setStock] = useState('20')
+  useEffect(() => {
+    if (ref.current && !ref.current.open) ref.current.showModal()
+  }, [])
+  const add = useMutation({
+    mutationFn: async () =>
+      unwrap(
+        await api.POST('/api/v1/restaurants/{restaurant_id}/menu', {
+          params: { path: { restaurant_id: restaurant.id } },
+          body: {
+            name: name.trim(),
+            description: description.trim(),
+            price: Number(price).toFixed(2),
+            category,
+            is_veg: veg,
+            track_stock: counted,
+            stock: counted ? Number(stock) : null,
+          },
+        }),
+      ),
+    onSuccess: () => {
+      refresh()
+      onClose()
+    },
+  })
+  return (
+    <dialog ref={ref} className="sheet" aria-labelledby="add-dish-title" onCancel={onClose}>
+      <form
+        className="form"
+        onSubmit={(e: FormEvent) => {
+          e.preventDefault()
+          add.mutate()
+        }}
+      >
+        <h2 id="add-dish-title">Add a dish to {restaurant.name}</h2>
+        <label htmlFor="dish-name">Name</label>
+        <input id="dish-name" value={name} onChange={(e) => setName(e.target.value)} required maxLength={150} />
+        <label htmlFor="dish-category">Category</label>
+        <select id="dish-category" value={category} onChange={(e) => setCategory(e.target.value as NonNullable<Category>)}>
+          {CATEGORIES.map((c) => (
+            <option key={c}>{c}</option>
+          ))}
+        </select>
+        <label htmlFor="dish-price">Price (₹)</label>
+        <input id="dish-price" type="number" inputMode="decimal" min={1} step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} required />
+        <label htmlFor="dish-desc">Description (optional)</label>
+        <input id="dish-desc" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={500} />
+        <label className="check">
+          <input type="checkbox" checked={veg} onChange={(e) => setVeg(e.target.checked)} /> Vegetarian
+        </label>
+        <label className="check">
+          <input type="checkbox" checked={counted} onChange={(e) => setCounted(e.target.checked)} /> Count stock (untick for made-to-order)
+        </label>
+        {counted && (
+          <>
+            <label htmlFor="dish-stock">Units prepared</label>
+            <input id="dish-stock" type="number" inputMode="numeric" min={0} value={stock} onChange={(e) => setStock(e.target.value)} required />
+          </>
+        )}
+        {add.isError && <ErrorBox error={add.error} />}
+        <div className="row">
+          <button type="button" className="btn ghost" onClick={onClose}>
+            Cancel
+          </button>
+          <button type="submit" className="btn" disabled={add.isPending || !name.trim() || !price}>
+            {add.isPending ? 'Adding…' : 'Add dish'}
+          </button>
+        </div>
+      </form>
+    </dialog>
   )
 }
 

@@ -15,6 +15,7 @@ from app.modules.delivery.model import (  # noqa: F401
     RiderAssignment,
     RiderProfile,
 )
+from app.modules.locations.model import Pincode  # noqa: F401
 from app.modules.menu.model import InventoryCycle, MenuItem  # noqa: F401
 from app.modules.notifications.model import Notification  # noqa: F401
 from app.modules.orders.model import Order, OrderItem, OrderStatusEvent  # noqa: F401

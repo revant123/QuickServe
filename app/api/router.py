@@ -8,6 +8,7 @@ from app.modules.delivery.rider_reviews_router import router as rider_reviews_ro
 from app.modules.delivery.router import router as delivery_router
 from app.modules.delivery.tracking_router import router as tracking_router
 from app.modules.discovery.router import router as discovery_router
+from app.modules.locations.router import router as locations_router
 from app.modules.menu.router import router as menu_router
 from app.modules.notifications.router import router as notifications_router
 from app.modules.orders.router import router as orders_router
@@ -33,6 +34,7 @@ for r in (
     rider_reviews_router,
     tracking_router,
     stores_router,
+    locations_router,
     delivery_router,
     payments_router,
     notifications_router,

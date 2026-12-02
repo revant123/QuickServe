@@ -1,7 +1,7 @@
 from decimal import Decimal
 from typing import TYPE_CHECKING
 
-from sqlalchemy import CheckConstraint, Index, Integer, Numeric, SmallInteger, String, text
+from sqlalchemy import CHAR, CheckConstraint, ForeignKey, Index, Integer, Numeric, SmallInteger, String, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.config import get_settings
@@ -16,6 +16,10 @@ class Restaurant(UUIDPrimaryKey, Timestamps, Base):
 
     name: Mapped[str] = mapped_column(String(150))
     address: Mapped[str] = mapped_column(String(500))
+    # Where it is, for the "cities we deliver in" list and admin filters. The
+    # pincode points at the reference table, so a typo can't invent one.
+    city: Mapped[str | None] = mapped_column(String(60))
+    pincode: Mapped[str | None] = mapped_column(CHAR(6), ForeignKey("pincodes.pincode"), index=True)
     is_open: Mapped[bool] = mapped_column(default=True)
     # Charged once per order by the restaurant, like Swiggy/Zomato packaging charges.
     packaging_charge: Mapped[Decimal] = mapped_column(Numeric(10, 2), default=Decimal("0"))

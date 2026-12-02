@@ -40,6 +40,7 @@ from sqlalchemy.ext.hybrid import hybrid_method
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, Timestamps, UUIDPrimaryKey
+from app.modules.menu.categories import CATEGORIES, DEFAULT_CATEGORY
 
 if TYPE_CHECKING:
     from app.modules.restaurants.model import Restaurant
@@ -53,6 +54,8 @@ class MenuItem(UUIDPrimaryKey, Timestamps, Base):
     description: Mapped[str] = mapped_column(String(500), default="")
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     is_veg: Mapped[bool] = mapped_column(default=True)
+    # One of menu/categories.CATEGORIES (the database checks it too).
+    category: Mapped[str] = mapped_column(String(40), default=DEFAULT_CATEGORY, server_default=text("'Main Course'"))
 
     # Manual switch, like the "Out of Stock" toggle in restaurant partner apps.
     is_available: Mapped[bool] = mapped_column(default=True)
@@ -93,6 +96,10 @@ class MenuItem(UUIDPrimaryKey, Timestamps, Base):
         # This is defence in depth: the service checks first, the database guarantees.
         CheckConstraint("consumed >= 0", name="consumed_non_negative"),
         CheckConstraint("price > 0", name="price_positive"),
+        CheckConstraint(
+            "category IN (" + ", ".join("'" + c.replace("'", "''") + "'" for c in CATEGORIES) + ")",
+            name="category_known",
+        ),
         CheckConstraint(
             "(track_stock AND stock IS NOT NULL AND stock >= 0 AND consumed <= stock)"
             " OR (NOT track_stock AND stock IS NULL)",

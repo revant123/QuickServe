@@ -964,6 +964,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/locations/cities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Cities
+         * @description Anyone. The cities that have QuickServe stores, busiest first.
+         */
+        get: operations["cities_api_v1_locations_cities_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/locations/pincodes/{pincode}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Pincode
+         * @description Anyone. One pincode: its area, district, state and a location.
+         */
+        get: operations["pincode_api_v1_locations_pincodes__pincode__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/locations/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search
+         * @description Anyone. All ~19,300 Indian pincodes, from the Department of Posts' directory.
+         */
+        get: operations["search_api_v1_locations_search_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/menu/{menu_item_id}/availability": {
         parameters: {
             query?: never;
@@ -2482,6 +2542,24 @@ export interface components {
              */
             acknowledge_prices: boolean;
         };
+        /**
+         * CityOut
+         * @description A city with QuickServe stores, and a point in it to start browsing from.
+         */
+        CityOut: {
+            /** City */
+            city: string;
+            /** Latitude */
+            latitude: string;
+            /** Longitude */
+            longitude: string;
+            /** Pincode */
+            pincode: string | null;
+            /** State */
+            state: string;
+            /** Stores */
+            stores: number;
+        };
         /** CouponCreate */
         CouponCreate: {
             /**
@@ -2887,6 +2965,12 @@ export interface components {
         /** MenuItemCreate */
         MenuItemCreate: {
             /**
+             * Category
+             * @default Main Course
+             * @enum {string}
+             */
+            category: "Breakfast" | "Starters" | "Soups & Salads" | "Main Course" | "Breads" | "Rice & Biryani" | "Thalis & Combos" | "Street Food & Snacks" | "Chinese & Asian" | "Pizza & Pasta" | "Burgers & Sandwiches" | "Healthy Bowls" | "Desserts & Sweets" | "Bakery & Cakes" | "Beverages";
+            /**
              * Description
              * @default
              */
@@ -2912,6 +2996,11 @@ export interface components {
         MenuItemOut: {
             /** Available */
             available: number | null;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "Breakfast" | "Starters" | "Soups & Salads" | "Main Course" | "Breads" | "Rice & Biryani" | "Thalis & Combos" | "Street Food & Snacks" | "Chinese & Asian" | "Pizza & Pasta" | "Burgers & Sandwiches" | "Healthy Bowls" | "Desserts & Sweets" | "Bakery & Cakes" | "Beverages";
             /** Consumed */
             consumed: number;
             /** Cycle No */
@@ -2960,6 +3049,11 @@ export interface components {
              * @description SOLD_OUT, ONLY_N_LEFT, SELLING_FAST or null
              */
             badge: string | null;
+            /**
+             * Category
+             * @enum {string}
+             */
+            category: "Breakfast" | "Starters" | "Soups & Salads" | "Main Course" | "Breads" | "Rice & Biryani" | "Thalis & Combos" | "Street Food & Snacks" | "Chinese & Asian" | "Pizza & Pasta" | "Burgers & Sandwiches" | "Healthy Bowls" | "Desserts & Sweets" | "Bakery & Cakes" | "Beverages";
             /** Description */
             description: string;
             /**
@@ -3525,6 +3619,25 @@ export interface components {
              */
             until: string;
         };
+        /** PlaceOut */
+        PlaceOut: {
+            /** Approximate */
+            approximate: boolean;
+            /** Area */
+            area: string;
+            /** District */
+            district: string;
+            /** Label */
+            label: string;
+            /** Latitude */
+            latitude: string;
+            /** Longitude */
+            longitude: string;
+            /** Pincode */
+            pincode: string;
+            /** State */
+            state: string;
+        };
         /**
          * PricingInfo
          * @description What the app shows on a "why am I paying this?" screen.
@@ -3770,6 +3883,8 @@ export interface components {
              * @default 20
              */
             avg_prep_minutes: number;
+            /** City */
+            city?: string | null;
             /**
              * Cuisines
              * @example [
@@ -3800,6 +3915,11 @@ export interface components {
              * @default 0
              */
             packaging_charge: number | string;
+            /**
+             * Pincode
+             * @description Must be a real Indian pincode
+             */
+            pincode?: string | null;
         };
         /** RestaurantOut */
         RestaurantOut: {
@@ -3807,6 +3927,8 @@ export interface components {
             address: string;
             /** Avg Prep Minutes */
             avg_prep_minutes: number;
+            /** City */
+            city?: string | null;
             /** Cuisines */
             cuisines: string[];
             /** Delivery Radius Km */
@@ -3826,6 +3948,8 @@ export interface components {
             name: string;
             /** Packaging Charge */
             packaging_charge: string;
+            /** Pincode */
+            pincode?: string | null;
             /** Rating */
             rating: string | null;
             /** Rating Count */
@@ -6375,6 +6499,90 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CouponOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cities_api_v1_locations_cities_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CityOut"][];
+                };
+            };
+        };
+    };
+    pincode_api_v1_locations_pincodes__pincode__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                pincode: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    search_api_v1_locations_search_get: {
+        parameters: {
+            query: {
+                /** @description A pincode (or its first digits) or an area, district or state */
+                q: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlaceOut"][];
                 };
             };
             /** @description Validation Error */

@@ -28,6 +28,8 @@ class RestaurantCreate(BaseModel):
     # (store_manager_assignments), each assignment recorded in the audit history.
     name: str = Field(min_length=1, max_length=150)
     address: str = Field(min_length=1, max_length=500)
+    city: str | None = Field(default=None, max_length=60)
+    pincode: str | None = Field(default=None, pattern=r"^[1-8][0-9]{5}$", description="Must be a real Indian pincode")
     packaging_charge: Decimal = Field(default=Decimal("0"), ge=0, max_digits=10, decimal_places=2)
     # Phase 11: where the kitchen is, and how far it delivers (road km).
     latitude: Decimal = Field(ge=-90, le=90, max_digits=9, decimal_places=6, examples=["30.739800"])
@@ -63,6 +65,8 @@ class RestaurantOut(BaseModel):
     id: uuid.UUID
     name: str
     address: str
+    city: str | None = None
+    pincode: str | None = None
     is_open: bool
     packaging_charge: Decimal
     latitude: Decimal | None

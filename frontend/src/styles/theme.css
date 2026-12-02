@@ -733,6 +733,7 @@ img {
 }
 
 .dish-text h3,
+.dish-text h4,
 .dish-hit h3 {
   font-family: var(--display);
   font-weight: 400;
@@ -3053,4 +3054,53 @@ img.avatar {
 .owner-id {
   font-size: 12px;
   margin: 0;
+}
+
+/* ---------- Menu sections (categories) ---------- */
+.menu-jump {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--ivory);
+  padding: 8px 0;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+}
+
+.menu-jump .chip {
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.menu-section {
+  scroll-margin-top: 56px;
+}
+
+.menu-section-title {
+  font-family: var(--display);
+  color: var(--maroon);
+  font-size: 18px;
+  margin: 18px 0 6px;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* ---------- Pincode / area search ---------- */
+.place-search input[type='search'] {
+  width: 100%;
+}
+
+.city-chips {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.menu-admin-row .category {
+  font-size: 12px;
 }

@@ -8,8 +8,14 @@ for different reasons, e.g. password_hash is a column but must never be in a res
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from app.modules.menu.categories import CATEGORIES, DEFAULT_CATEGORY
+
+# The fixed list, as an enum in the API schema (and in the generated TypeScript types).
+MenuCategory = Literal[CATEGORIES]  # type: ignore[valid-type]
 
 
 class MenuItemCreate(BaseModel):
@@ -17,6 +23,7 @@ class MenuItemCreate(BaseModel):
     description: str = Field(default="", max_length=500)
     price: Decimal = Field(gt=0, max_digits=10, decimal_places=2)
     is_veg: bool = True
+    category: MenuCategory = DEFAULT_CATEGORY
     track_stock: bool = True
     stock: int | None = Field(default=None, ge=0)
 
@@ -52,6 +59,7 @@ class MenuItemOut(BaseModel):
     description: str
     price: Decimal
     is_veg: bool
+    category: MenuCategory
     is_available: bool
     unavailable_until: datetime | None
     track_stock: bool
@@ -71,6 +79,7 @@ class MenuItemPublic(BaseModel):
     description: str
     price: Decimal
     is_veg: bool
+    category: MenuCategory
     orderable: bool
     badge: str | None = Field(description="SOLD_OUT, ONLY_N_LEFT, SELLING_FAST or null")
     units_left: int | None = Field(description="Shown only when stock is low")
