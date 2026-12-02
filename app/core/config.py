@@ -14,7 +14,7 @@ from decimal import Decimal
 from functools import lru_cache
 from urllib.parse import urlsplit, urlunsplit
 
-from pydantic import field_validator, model_validator
+from pydantic import SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_JWT_SECRET = "dev-only-insecure-secret-change-me-before-deploying"
@@ -186,6 +186,44 @@ class Settings(BaseSettings):
     # Typo tolerance: how similar (0-1, pg_trgm word_similarity) a dish name must
     # be when the exact search found nothing. "paner" vs "Kadhai Paneer" is 0.67.
     search_fuzzy_threshold: float = 0.4
+
+    # --- Agentic AI (app/modules/ai) ---
+    # Any provider with an OpenAI-compatible Chat Completions API works, chosen
+    # by these three settings alone (no code change):
+    #   Gemini (free tier): AI_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/
+    #   Groq (free tier):   AI_BASE_URL=https://api.groq.com/openai/v1
+    #   OpenAI:             leave AI_BASE_URL empty
+    # AI_MODEL is the provider's model id, e.g. a current "flash" model from
+    # Google AI Studio. With no key or no model, the AI endpoints answer
+    # "AI isn't set up yet" and the rest of QuickServe is unaffected.
+    ai_api_key: SecretStr | None = None
+    ai_base_url: str | None = None
+    ai_model: str | None = None
+    # Model turns per message (each tool call costs a turn): a runaway loop stops here.
+    ai_max_turns: int = 8
+    # One whole chat reply, model calls and tools included.
+    ai_request_timeout_seconds: float = 60
+    # One tool call (a database read). Tools are quick; a slow one means trouble.
+    ai_tool_timeout_seconds: float = 10
+    # Free tiers are small and shared by everyone using the site: per person per
+    # hour, and for the whole platform per day (Redis counters).
+    ai_messages_per_hour: int = 30
+    ai_daily_message_limit: int = 500
+    ai_max_message_chars: int = 1000
+    # How much earlier conversation is sent with each message (SDK items).
+    ai_history_items: int = 40
+    # Conversations are deleted after this many days (the worker does it).
+    ai_conversation_retention_days: int = 30
+    # Price per million tokens, for the cost metric. 0 on a free tier.
+    ai_price_input_per_million_usd: Decimal = Decimal("0")
+    ai_price_output_per_million_usd: Decimal = Decimal("0")
+    # The SDK's own tracing exports to OpenAI and needs an OpenAI key; off by
+    # default. QuickServe records every run and tool call itself (ai_runs).
+    ai_sdk_tracing: bool = False
+
+    @property
+    def ai_configured(self) -> bool:
+        return bool(self.ai_api_key and self.ai_api_key.get_secret_value() and self.ai_model)
 
     # Render's free plan allows ONE free Postgres and ONE free Key Value per
     # workspace. To share them with another app, QuickServe can use its own

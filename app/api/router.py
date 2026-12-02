@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.modules.ai.router import router as ai_router
 from app.modules.auth.router import router as auth_router
 from app.modules.cart.router import router as cart_router
 from app.modules.coupons.router import router as coupons_router
@@ -41,5 +42,6 @@ for r in (
     pricing_router,
     coupons_router,
     reviews_router,
+    ai_router,
 ):
     api_router.include_router(r)

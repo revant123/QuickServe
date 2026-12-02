@@ -108,6 +108,20 @@ NOTIFIER_LAST_RUN = Gauge(
     "quickserve_notifier_last_run_timestamp_seconds", "When the notifier loop last ran (heartbeat)"
 )
 
+# ---------- Agentic AI ----------
+# Agent and tool names are a fixed set defined in code, so they are safe labels.
+
+AI_RUNS = Counter("quickserve_ai_runs_total", "AI assistant answers, by agent and outcome", ["agent", "outcome"])
+AI_RUN_SECONDS = Histogram(
+    "quickserve_ai_run_seconds",
+    "Time to produce one AI answer, model calls and tools included",
+    ["agent"],
+    buckets=(0.5, 1, 2, 4, 8, 15, 30, 60),
+)
+AI_TOOL_CALLS = Counter("quickserve_ai_tool_calls_total", "AI tool calls, by tool and status", ["tool", "status"])
+AI_TOKENS = Counter("quickserve_ai_tokens_total", "LLM tokens used, by direction", ["direction"])  # input / output
+AI_COST_USD = Counter("quickserve_ai_cost_usd_total", "Estimated LLM cost in US dollars")
+
 # ---------- Infrastructure ----------
 
 DB_POOL_IN_USE = Gauge("quickserve_db_pool_connections_in_use", "Database connections currently checked out")
