@@ -25,7 +25,7 @@ export function SearchPage() {
   const [params, setParams] = useSearchParams()
   const [text, setText] = useState(params.get('q') ?? '')
   const q = useDebounced(text.trim(), 300)
-  const { place } = useLocationPlace()
+  const { place, setPlace } = useLocationPlace()
   const search = useSearch(q, place.lat, place.lng)
   const { cart, add, remove, pending, confirm, cancel } = useAddToCart()
 
@@ -71,7 +71,12 @@ export function SearchPage() {
                 <strong>Nothing called "{result.query}", so here are close matches.</strong>
               </div>
             )}
-            {result.matched === 'none' && <p className="empty">Nothing near you matches "{result.query}". Try another dish or a cuisine.</p>}
+            {result.matched === 'none' && (
+              <p className="empty">
+                Nothing that delivers to {place.label} matches "{result.query}".
+                {(result.elsewhere ?? []).length > 0 ? ' It is on the menu in other cities:' : ' Try another dish or a cuisine.'}
+              </p>
+            )}
 
             {result.restaurants.length > 0 && (
               <section aria-labelledby="r-title">
@@ -137,6 +142,35 @@ export function SearchPage() {
                       </li>
                     )
                   })}
+                </ul>
+              </section>
+            )}
+
+            {(result.elsewhere ?? []).length > 0 && (
+              <section aria-labelledby="e-title">
+                <h2 id="e-title" className="section-title">
+                  {result.matched === 'none' ? 'Available in other cities' : `"${result.query}" in other cities`}
+                </h2>
+                <p className="muted small">Restaurants only deliver nearby. Switch your address to order from one of these.</p>
+                <ul className="plain-list compact-cards">
+                  {(result.elsewhere ?? []).map((h) => (
+                    <li key={h.city} className="compact-card elsewhere-hit">
+                      <div>
+                        <strong>{h.city}</strong>
+                        <span className="muted small">
+                          {h.dish} at {h.restaurant} · {rupees(h.price)}
+                          {h.matches > 1 ? ` · ${h.matches} dishes` : ''}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn small-btn"
+                        onClick={() => setPlace({ lat: Number(h.latitude), lng: Number(h.longitude), label: h.city })}
+                      >
+                        Deliver to {h.city}
+                      </button>
+                    </li>
+                  ))}
                 </ul>
               </section>
             )}
