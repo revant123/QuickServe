@@ -1,0 +1,156 @@
+import { Link } from 'react-router'
+import { AssistantChat } from '../../ai/AssistantPanel'
+import { useRiderInsights, type RiderOpsReport } from '../../ai/api'
+import { ErrorBox, Loading } from '../../components/ui'
+import { ALERT_LABEL } from '../tracking/api'
+
+const STAGE: Record<RiderOpsReport['waiting_for_rider'][number]['stage'], string> = {
+  not_batched: 'not batched yet',
+  looking_for_rider: 'looking for a rider',
+  offered: 'offered, waiting for an answer',
+}
+
+const minutes = (n: number) => `${n} min`
+
+/**
+ * The admin's operations assistant. Left: what needs attention, computed by
+ * the server from the database (no AI, so it works even without a key).
+ * Right: the Rider Operations assistant, which reads the same report and can
+ * look into a rider. It can ask to take a trip back or suspend a rider, but
+ * only when you ask, and only after you confirm the exact action it shows.
+ */
+export function AssistantPage() {
+  return (
+    <div className="stack">
+      <div>
+        <h1 className="page-title">Operations assistant</h1>
+        <p className="muted small">
+          What needs attention right now, and an assistant to look into it. Late trips and silent apps are signals, not proof: check before acting. The assistant never suspends a
+          rider or moves a trip on its own; it asks you first, and every action is listed on the Requests page.
+        </p>
+      </div>
+      <div className="ops-layout">
+        <Attention />
+        <section className="panel ops-chat" aria-labelledby="ops-chat-title">
+          <div className="panel-body stack">
+            <h2 id="ops-chat-title" className="section-title">
+              Ask the assistant
+            </h2>
+            <AssistantChat
+              assistant="rider_ops"
+              intro="Ask about riders and deliveries. Answers come from QuickServe's live data."
+              starters={['What needs attention right now?', 'Who is on a delivery?', 'Any open alerts?']}
+              footnote="AI can make mistakes. Numbers come from QuickServe; suspending a rider or moving a trip always asks you first."
+            />
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function Attention() {
+  const report = useRiderInsights()
+  return (
+    <section className="panel" aria-labelledby="attention-title">
+      <div className="panel-body stack">
+        <h2 id="attention-title" className="section-title">
+          Needs attention
+        </h2>
+        {report.isPending ? (
+          <Loading label="Checking riders and deliveries" />
+        ) : report.isError ? (
+          <ErrorBox error={report.error} onRetry={() => report.refetch()} />
+        ) : (
+          <Report r={report.data} />
+        )}
+      </div>
+    </section>
+  )
+}
+
+function Report({ r }: { r: RiderOpsReport }) {
+  const kinds = Object.entries(r.open_alerts.by_kind)
+  return (
+    <>
+      <p className="small">
+        <strong>{r.riders_on_delivery}</strong> on a delivery · <strong>{r.riders_free}</strong> free to take one · <strong>{r.open_alerts.open}</strong> open alert
+        {r.open_alerts.open === 1 ? '' : 's'}
+        {r.open_alerts.open > 0 && (
+          <>
+            {' '}
+            (<Link to="/admin/alerts">review</Link>)
+          </>
+        )}
+      </p>
+      {r.needs_attention === 0 && <p className="notice">Nothing needs attention right now.</p>}
+
+      {r.app_not_reporting.length > 0 && (
+        <div className="ops-group" role="group" aria-label="App not reporting">
+          <h3 className="ops-h">App not reporting during a delivery</h3>
+          <p className="muted tiny">Nothing heard for over {minutes(r.thresholds.app_not_reporting_after_minutes ?? 5)}. Often a battery or signal problem: call the rider.</p>
+          <ul className="plain-list ops-list">
+            {r.app_not_reporting.map((x) => (
+              <li key={x.rider_id}>
+                <Link to={`/admin/riders/${x.rider_id}`}>
+                  {x.name} <span className="mono">{x.rider_code}</span>
+                </Link>
+                <span className="small">
+                  {x.minutes_since_update === null ? 'never reported' : `silent ${minutes(x.minutes_since_update)}`} · {x.restaurant} ·{' '}
+                  {x.picked_up ? `${x.stops_left} to deliver` : 'not picked up yet'}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {r.running_late.length > 0 && (
+        <div className="ops-group" role="group" aria-label="Running late">
+          <h3 className="ops-h">Running late</h3>
+          <ul className="plain-list ops-list">
+            {r.running_late.map((x) => (
+              <li key={x.rider_id}>
+                <Link to={`/admin/riders/${x.rider_id}`}>
+                  {x.name} <span className="mono">{x.rider_code}</span>
+                </Link>
+                <span className="small">
+                  {x.already_late ? `${minutes(x.late_by_minutes)} past the promise` : `expected ${minutes(x.late_by_minutes)} late`} · {x.restaurant} · {x.stops_left} to
+                  deliver
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {r.waiting_for_rider.length > 0 && (
+        <div className="ops-group" role="group" aria-label="Waiting for a rider">
+          <h3 className="ops-h">Ready, waiting for a rider</h3>
+          <p className="muted tiny">Ready for over {minutes(r.thresholds.waiting_for_rider_after_minutes ?? 5)} with no rider. Food is getting cold.</p>
+          <ul className="plain-list ops-list">
+            {r.waiting_for_rider.map((x) => (
+              <li key={x.order_id}>
+                <span>
+                  {x.restaurant} <span className="mono">#{x.order_id.slice(0, 8)}</span>
+                </span>
+                <span className="small">
+                  waiting {minutes(x.waiting_minutes)} · {STAGE[x.stage]}
+                  {x.turned_down_by > 0 && ` · turned down by ${x.turned_down_by}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+          {r.waiting_for_rider_total > r.waiting_for_rider.length && <p className="muted small">and {r.waiting_for_rider_total - r.waiting_for_rider.length} more</p>}
+        </div>
+      )}
+
+      {kinds.length > 0 && (
+        <p className="muted small">
+          Open alerts: {kinds.map(([k, n]) => `${ALERT_LABEL[k as keyof typeof ALERT_LABEL] ?? k} ${n}`).join(' · ')}
+          {r.open_alerts.still_happening > 0 && ` (${r.open_alerts.still_happening} still happening)`}
+        </p>
+      )}
+    </>
+  )
+}

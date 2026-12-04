@@ -800,6 +800,28 @@ export interface paths {
         patch: operations["change_role_api_v1_admin_users__user_id__role_patch"];
         trace?: never;
     };
+    "/api/v1/ai/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Assistant Actions
+         * @description Rider actions admins asked for through the assistant (taking a trip back,
+         *     suspending a rider), newest first: what each was asked to confirm, who, and
+         *     what happened. Every admin sees all of them.
+         */
+        get: operations["assistant_actions_api_v1_ai_actions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/approvals": {
         parameters: {
             query?: never;
@@ -923,6 +945,28 @@ export interface paths {
          * @description Delete a conversation and its messages now (they'd be deleted after 30 days anyway).
          */
         delete: operations["delete_conversation_api_v1_ai_conversations__conversation_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/insights/riders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Rider Insights
+         * @description What needs attention right now: riders whose app stopped reporting on a
+         *     delivery, trips running late, READY orders waiting for a rider, open alerts.
+         *     Computed from the database (no AI involved), so it works without an AI key.
+         */
+        get: operations["rider_insights_api_v1_ai_insights_riders_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -2375,6 +2419,17 @@ export interface components {
             rider_online: boolean | null;
             role: components["schemas"]["Role"];
         };
+        /** AlertCounts */
+        AlertCounts: {
+            /** By Kind */
+            by_kind: {
+                [key: string]: number;
+            };
+            /** Open */
+            open: number;
+            /** Still Happening */
+            still_happening: number;
+        };
         /** AlertEventOut */
         AlertEventOut: {
             /** By */
@@ -2575,6 +2630,48 @@ export interface components {
             /** Store Name */
             store_name: string;
         };
+        /**
+         * AssistantActionOut
+         * @description A rider action an admin asked for through the assistant, for the audit list.
+         */
+        AssistantActionOut: {
+            /** Action */
+            action: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /** Executed At */
+            executed_at: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Requested By
+             * Format: uuid
+             */
+            requested_by: string;
+            /** Requester Name */
+            requester_name: string;
+            /** Result */
+            result: string | null;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: string;
+        };
         /** AssistantInfo */
         AssistantInfo: {
             /** Description */
@@ -2583,7 +2680,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "order_support" | "customer_ordering";
+            id: "order_support" | "customer_ordering" | "rider_ops";
             /** Title */
             title: string;
         };
@@ -2865,7 +2962,7 @@ export interface components {
              * @default order_support
              * @enum {string}
              */
-            assistant: "order_support" | "customer_ordering";
+            assistant: "order_support" | "customer_ordering" | "rider_ops";
             /** Conversation Id */
             conversation_id?: string | null;
             /** Message */
@@ -3657,6 +3754,28 @@ export interface components {
             /** Total Distance Km */
             total_distance_km: string;
         };
+        /** NotReporting */
+        NotReporting: {
+            /** Is Demo Fleet */
+            is_demo_fleet: boolean;
+            /** Minutes Since Update */
+            minutes_since_update: number | null;
+            /** Name */
+            name: string;
+            /** Picked Up */
+            picked_up: boolean;
+            /** Restaurant */
+            restaurant: string;
+            /** Rider Code */
+            rider_code: string | null;
+            /**
+             * Rider Id
+             * Format: uuid
+             */
+            rider_id: string;
+            /** Stops Left */
+            stops_left: number;
+        };
         /** NotificationOut */
         NotificationOut: {
             /** Body */
@@ -4052,7 +4171,7 @@ export interface components {
         PaymentStatus: "SUCCESS" | "FAILED" | "REFUNDED";
         /**
          * PendingOut
-         * @description Something waiting for the customer's Confirm / No thanks.
+         * @description Something waiting for the person's Confirm / No thanks.
          */
         PendingOut: {
             /** Action */
@@ -4659,6 +4778,33 @@ export interface components {
             /** Total Distance Km */
             total_distance_km: string;
         };
+        /** RiderOpsReport */
+        RiderOpsReport: {
+            /** App Not Reporting */
+            app_not_reporting: components["schemas"]["NotReporting"][];
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Needs Attention */
+            needs_attention: number;
+            open_alerts: components["schemas"]["AlertCounts"];
+            /** Riders Free */
+            riders_free: number;
+            /** Riders On Delivery */
+            riders_on_delivery: number;
+            /** Running Late */
+            running_late: components["schemas"]["RunningLate"][];
+            /** Thresholds */
+            thresholds: {
+                [key: string]: number;
+            };
+            /** Waiting For Rider */
+            waiting_for_rider: components["schemas"]["WaitingOrder"][];
+            /** Waiting For Rider Total */
+            waiting_for_rider_total: number;
+        };
         /**
          * RiderOrder
          * @description An order in a rider's accepted batch, as its rider sees it: both addresses, no prices except their pay.
@@ -4896,6 +5042,35 @@ export interface components {
              * @enum {string}
              */
             role: "CUSTOMER" | "RIDER";
+        };
+        /** RunningLate */
+        RunningLate: {
+            /** Already Late */
+            already_late: boolean;
+            /** Is Demo Fleet */
+            is_demo_fleet: boolean;
+            /** Late By Minutes */
+            late_by_minutes: number;
+            /** Name */
+            name: string;
+            /** Picked Up */
+            picked_up: boolean;
+            /**
+             * Promised By
+             * Format: date-time
+             */
+            promised_by: string;
+            /** Restaurant */
+            restaurant: string;
+            /** Rider Code */
+            rider_code: string | null;
+            /**
+             * Rider Id
+             * Format: uuid
+             */
+            rider_id: string;
+            /** Stops Left */
+            stops_left: number;
         };
         /** SalesReport */
         SalesReport: {
@@ -5430,6 +5605,25 @@ export interface components {
          * @enum {string}
          */
         VerificationStatus: "NOT_SUBMITTED" | "PENDING" | "VERIFIED" | "REJECTED";
+        /** WaitingOrder */
+        WaitingOrder: {
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Restaurant */
+            restaurant: string;
+            /**
+             * Stage
+             * @enum {string}
+             */
+            stage: "not_batched" | "looking_for_rider" | "offered";
+            /** Turned Down By */
+            turned_down_by: number;
+            /** Waiting Minutes */
+            waiting_minutes: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -6777,6 +6971,37 @@ export interface operations {
             };
         };
     };
+    assistant_actions_api_v1_ai_actions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssistantActionOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     approvals_api_v1_ai_approvals_get: {
         parameters: {
             query?: {
@@ -6987,6 +7212,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    rider_insights_api_v1_ai_insights_riders_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RiderOpsReport"];
                 };
             };
         };

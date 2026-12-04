@@ -30,12 +30,25 @@ class Place:
 
 @dataclass(frozen=True)
 class Confirmation:
-    """What a paused tool call would do, written by code for the customer to confirm."""
+    """What a paused tool call would do, written by code for the person to confirm."""
 
-    action: str  # cancel_order, refund_order, add_to_cart
-    entity_type: str  # order, menu_item
+    action: str  # cancel_order, refund_order, add_to_cart, reassign_trip, suspend_rider
+    entity_type: str  # order, menu_item, rider
     entity_id: uuid.UUID
     summary: str
+    # What to keep in ai_approvals.arguments (ids only). None: the tool's own id arguments.
+    arguments: dict | None = None
+
+
+@dataclass(frozen=True)
+class Approved:
+    """What the person approved, from the server's record (ai_approvals), handed
+    to the resumed run. A tool that changes something important checks this as
+    well as the SDK's approval: it acts only on the exact action and entity
+    the person saw, once."""
+
+    action: str
+    entity_id: uuid.UUID
 
 
 @dataclass
@@ -53,3 +66,12 @@ class AIContext:
     actions: list[ToolAction] = field(default_factory=list)
     # Written to ai_tool_calls with the run, in one transaction at the end.
     tool_calls: list[dict] = field(default_factory=list)
+    # Set only on a run resumed after the person said yes (service.confirm).
+    approved: Approved | None = None
+
+    def take_approval(self, action: str, entity_id: uuid.UUID) -> bool:
+        """True once, if the person approved exactly this action on this entity."""
+        if self.approved is not None and (self.approved.action, self.approved.entity_id) == (action, entity_id):
+            self.approved = None
+            return True
+        return False

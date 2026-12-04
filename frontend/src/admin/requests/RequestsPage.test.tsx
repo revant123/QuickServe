@@ -57,6 +57,7 @@ describe('admin Requests page', () => {
       }
       if (url.pathname === '/api/v1/admin/support/tickets') return { body: [ticket] }
       if (url.pathname === '/api/v1/admin/support/tickets/t1' && request.method === 'PATCH') return { body: { ...ticket, status: 'RESOLVED' } }
+      if (url.pathname === '/api/v1/ai/actions') return { body: [] }
       return undefined
     })
     renderAt('/admin/requests', [{ path: '/admin/requests', element: <RequestsPage /> }])
@@ -87,6 +88,7 @@ describe('admin Requests page', () => {
       if (url.pathname === '/api/v1/ai/approvals')
         return { body: [approval({ status: 'FAILED', decided_at: '2026-12-04T14:00:00Z', result: "A READY order can't move to CANCELLED" })] }
       if (url.pathname === '/api/v1/admin/support/tickets') return { body: [] }
+      if (url.pathname === '/api/v1/ai/actions') return { body: [] }
       return undefined
     })
     renderAt('/admin/requests', [{ path: '/admin/requests', element: <RequestsPage /> }])
@@ -94,5 +96,39 @@ describe('admin Requests page', () => {
     expect(within(card).getByText("Couldn't be done")).toBeInTheDocument()
     expect(within(card).getByText(/A READY order can't move to CANCELLED/)).toBeInTheDocument()
     expect(within(card).queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
+  })
+
+  it('lists rider actions admins confirmed in the operations assistant', async () => {
+    fakeApi((url) => {
+      if (url.pathname === '/api/v1/users/me') return { body: ADMIN }
+      if (url.pathname === '/api/v1/ai/approvals') return { body: [] }
+      if (url.pathname === '/api/v1/admin/support/tickets') return { body: [] }
+      if (url.pathname === '/api/v1/ai/actions')
+        return {
+          body: [
+            {
+              id: 'x1',
+              action: 'suspend_rider',
+              status: 'EXECUTED',
+              summary: 'Suspend Ravi Kumar (QSR-1004)? Reason recorded: "No-shows"',
+              reason: 'No-shows',
+              requested_by: 'a1',
+              requester_name: 'Asha Admin',
+              entity_id: 'r1',
+              decided_at: '2026-12-05T10:01:00Z',
+              executed_at: '2026-12-05T10:01:00Z',
+              result: 'Done',
+              created_at: '2026-12-05T10:00:00Z',
+            },
+          ],
+        }
+      return undefined
+    })
+    renderAt('/admin/requests', [{ path: '/admin/requests', element: <RequestsPage /> }])
+    const list = await screen.findByRole('list', { name: 'Rider actions' })
+    expect(within(list).getByText('Suspend rider')).toBeInTheDocument()
+    expect(within(list).getByText('Done', { selector: '.badge' })).toBeInTheDocument()
+    expect(within(list).getByText(/Reason recorded: "No-shows"/)).toBeInTheDocument()
+    expect(within(list).getByRole('link', { name: 'rider profile' })).toHaveAttribute('href', '/admin/riders/r1')
   })
 })

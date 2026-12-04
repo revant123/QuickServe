@@ -13,11 +13,12 @@ from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.database.session import get_db
-from app.modules.ai import catalog, conversations, provider
+from app.modules.ai import catalog, conversations, provider, rider_actions
 from app.modules.ai import requests as ai_requests
 from app.modules.ai.context import Place
 from app.modules.ai.schema import (
     ApprovalOut,
+    AssistantActionOut,
     AssistantInfo,
     ChatIn,
     ChatOut,
@@ -29,6 +30,8 @@ from app.modules.ai.schema import (
     StatusOut,
 )
 from app.modules.auth.dependencies import get_current_user, require_roles
+from app.modules.delivery import ops_report
+from app.modules.delivery.ops_report import RiderOpsReport
 from app.modules.users.model import Role, User
 
 router = APIRouter(prefix="/ai", tags=["ai"])
@@ -97,6 +100,32 @@ def decide(approval_id: uuid.UUID, body: DecisionIn, db: Session = Depends(get_d
     decided once: a second decision answers 409."""
     approval = ai_requests.decide(db, approval_id, admin, body.approve, body.note)
     return _approval_out(approval, db.get(User, approval.requested_by).name)
+
+
+@router.get("/actions", response_model=list[AssistantActionOut], tags=["admin: ai"])
+def assistant_actions(
+    limit: int = Query(50, ge=1, le=200), db: Session = Depends(get_db), _: User = Depends(admin_only)
+):
+    """Rider actions admins asked for through the assistant (taking a trip back,
+    suspending a rider), newest first: what each was asked to confirm, who, and
+    what happened. Every admin sees all of them."""
+    return [
+        AssistantActionOut.model_validate(
+            {
+                **{c: getattr(a, c) for c in AssistantActionOut.model_fields if c != "requester_name"},
+                "requester_name": name,
+            }
+        )
+        for a, name in rider_actions.history(db, limit)
+    ]
+
+
+@router.get("/insights/riders", response_model=RiderOpsReport, tags=["admin: ai"])
+def rider_insights(db: Session = Depends(get_db), _: User = Depends(admin_only)):
+    """What needs attention right now: riders whose app stopped reporting on a
+    delivery, trips running late, READY orders waiting for a rider, open alerts.
+    Computed from the database (no AI involved), so it works without an AI key."""
+    return ops_report.build(db)
 
 
 def _approval_out(a, name: str) -> ApprovalOut:

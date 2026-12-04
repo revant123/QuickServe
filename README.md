@@ -4138,6 +4138,109 @@ All store and owner names are invented; any resemblance to a real business is un
 2. The home page lists the stores that deliver there. Open one: the menu is grouped by category, with jump links at the top.
 3. As the demo owner in the partner app, pick any store from the switcher, look at **Menu** (grouped by category), and **Add a dish**.
 
+### Agentic AI, phase 3: rider operations for admins
+
+Phase 3 gives admins an **Operations assistant** page (`/admin/assistant`) with two halves:
+- **Needs attention:** a report computed by code from the database. It works with no AI key at all.
+- **Ask the assistant:** the **Rider Operations** assistant. It reads the same report, looks into one rider, and, only when the admin asks, can take a trip back or suspend a rider. The admin confirms each action first.
+
+The **Requests** page also lists every rider action asked for through the assistant: who asked, what they saw, and what happened.
+
+```mermaid
+flowchart LR
+    A[Admin asks] --> B[Rider Operations agent]
+    B --> C[Read tools: exceptions report, riders on shift, one rider, alerts]
+    C --> D[Answer with minutes and counts from code]
+    B --> E{Admin asked to suspend or move a trip?}
+    E -- possible --> F[Run pauses: card written by code]
+    E -- not possible --> G[Tool says why, nothing paused]
+    F -- yes --> H[Same service function as the Riders page, rule re-checked]
+    F -- no --> I[Nothing changes]
+    H --> J[Recorded: who asked, who confirmed, result]
+```
+
+### Q: What counts as "needs attention"?
+
+Three exceptions, from `delivery/ops_report.py`:
+
+| Exception | When | Often innocent because |
+|---|---|---|
+| App not reporting | on a delivery, no location from the app for over 5 minutes | flat battery, a tunnel, the phone killed the app |
+| Running late | past the promised time now, or the estimate says it will be | traffic; the estimate has no live traffic data |
+| Waiting for a rider | a READY order with no rider for over 5 minutes | few riders online; riders turning a far trip down |
+
+For a waiting order, the report also says how far dispatch got (not batched yet, looking for a rider, or offered and waiting for an answer) and how many riders turned the trip down. It also counts open alerts by kind.
+
+The thresholds are generous on purpose, for the same reason the tracking alerts are: each one is a **signal for a person to look into, never proof** that a rider did anything wrong.
+
+### Q: Why is the report code and not the AI?
+
+Three reasons:
+- **Every number is computed once, in whole minutes, by code.** The assistant repeats them. A new output guardrail, `minutes_come_from_tools`, blocks an answer that mentions a number of minutes no tool returned. It works like the rupee check from phase 1.
+- **It works without a key.** The page's left half calls `GET /ai/insights/riders`, which never touches an LLM.
+- **It's read-only.** `test_the_report_changes_nothing` checks that building it opens no alerts, changes no rider status and moves no trip.
+
+A catch while building it: the first version gave the model the report's timestamps too. A date like `2026-12-04` contains "12", so "12 min late" would have passed the guardrail even if the model made it up. The model's copy now leaves the timestamps out. It needs the minutes, which are already worked out, not clock times.
+
+### Q: Why can't the assistant suspend a rider on its own?
+
+OWASP's top 10 risks for LLM applications call this **Excessive Agency**: an LLM-based system taking damaging actions because of unexpected, ambiguous or manipulated model output. Its three root causes are too much functionality, too many permissions and too much autonomy [221]. Phase 3 limits each one:
+
+| OWASP's root cause | What phase 3 does |
+|---|---|
+| Too much functionality | Only two actions. Read tools otherwise. No deactivation, no deletion, no changing alerts. |
+| Too many permissions | Each action runs *as the admin*, through the same function the Riders or Live tracking page uses (`rider_accounts.change_status`, `dispatcher.take_back`), with that function's own checks. |
+| Too much autonomy | A person approves every high-impact action, which is what OWASP recommends [221]: the run pauses, and the admin confirms a sentence written by code. |
+
+There's a human reason too. Research on **automation bias** finds that people tend to follow an automated aid's suggestion. When the aid is imperfect, that leads to errors of commission (doing what it wrongly suggests) as well as omission (missing what it didn't flag). Simple practice doesn't remove the effect [222]. An assistant that said "suspend Ravi, his GPS dropped" would invite exactly that. So the agent is told never to suggest a suspension from alerts, ratings or lateness alone. It may call the suspension tool only when the admin asks for that rider, and it must offer the innocent explanations and the next human step (call the rider, look at the route).
+
+### Q: Who confirms: the admin who asked, or a second admin?
+
+The admin who asked. The assistant acts with that admin's own authority, and an admin can already suspend a rider on the Riders page. A second-approver rule ("four eyes") would make the assistant stricter than the page beside it, and it would be unusable on a one-admin site. What the confirmation guarantees is that **the action is exactly the one the admin meant**: the rider's name and code, what will happen, and the reason that will be recorded. That's shown in a card built from the database, never from model text.
+
+Each row records who asked and who confirmed. A team that wanted four eyes could add it in one place: the confirmation check in `service._consume`.
+
+Customer requests are different. A customer can't cancel a cooking order themselves, so phase 2 sends those to an admin.
+
+### Q: What if the model or the SDK gets it wrong?
+
+The SDK pause is one layer. The tool adds a second, in the spirit of OWASP's **complete mediation**: every request is checked against policy where the action happens [221].
+1. When the admin says yes, the server's record of the approval (which action, which rider) goes into the resumed run's context (`AIContext.approved`).
+2. The tool acts only if that record matches **this action on this rider**, and uses it up (`take_approval`). A second call in the same run, or a call for another rider, is refused.
+3. Before acting, the business rule is checked again, under the service function's locks.
+
+Why the second layer? `needs_approval` decides *before* the tool runs whether to pause, and it pauses only when the action is possible. If a rider were reactivated by another admin in the milliseconds between that check and the tool, the tool would otherwise act without a pause. `test_the_tool_never_acts_without_the_servers_approval_record` calls the tool directly, skipping the SDK, and checks that nothing changes without the record.
+
+### Q: What does "take a trip back" do?
+
+`dispatcher.take_back` is the admin version of the rider's own "give back" button. The two share `_release`, so the rules can't drift apart:
+- **Only before pickup.** Once any food is on the bike, it has to be delivered.
+- The rider's assignment becomes `CANCELLED`, with "Taken back by an admin: (reason)". The dispatcher treats that like a "no", so this rider isn't offered the trip again.
+- The orders lose the rider, the batch waits for a rider again, and a dispatch pass runs straight away, so the next free rider gets the offer.
+
+If the rider picks the food up while the admin is deciding, the confirmation ends `FAILED` with the reason, and nothing moves (`test_if_the_food_is_picked_up_while_the_admin_decides_nothing_moves`).
+
+### Q: What does the assistant see about riders?
+
+As little as it needs:
+- **No locations.** The Live tracking page has the map.
+- **No review comments.** It sees the stars and the problem category the customer picked. Comments are free text written by customers: personal, and a way to slip instructions into the model's input.
+- The audit record (`ai_tool_calls`) keeps rider codes only. A search's text isn't logged, because it may be a name.
+
+### Q: How do I try it?
+
+1. Switch the assistant on (phase 1, "How do I switch it on?").
+2. As an admin, open **Operations assistant**. The left half works even without AI.
+3. Ask "What needs attention right now?". To try an action: "Give QSR-1004's trip to someone else, their phone is off". Confirm or decline the card.
+4. **Requests → Rider actions through the assistant** shows what happened.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /ai/insights/riders` | admin | the exceptions report (no AI) |
+| `POST /ai/chat` with `"assistant": "rider_ops"` | admin | the Rider Operations assistant |
+| `POST /ai/confirmations/{id}` | the admin who was asked | confirm or decline a suspension or a reassignment |
+| `GET /ai/actions` | admin | rider actions asked for through the assistant, with results |
+
 ### Agentic AI, phase 2: support requests, the food assistant, and human approval
 
 Phase 2 lets the assistants **do** things, not just look them up, under rules that stop them doing anything on their own say-so:
@@ -4178,7 +4281,7 @@ The Agents SDK lets a tool declare `needs_approval`. When the model calls it, th
 1. The paused run is stored in `ai_approvals.run_state`, never sent to the browser. The card shows a sentence **written by code from real data** ("Add 2 × Dal Tadka from Sharma Dhaba (₹110.00 each) to your cart?"), not by the model.
 2. `POST /ai/confirmations/{id}` locks the row. Only the customer who was asked, only while it's `PENDING`, only before it expires (15 minutes). The decision and `run_state = NULL` are saved in one transaction **before** the run resumes, so a double click answers 409 and the tool runs once.
 3. The run is reloaded with a **fresh context built on the server** (`context_override`). Nothing inside the saved state decides who is acting.
-4. Declining resumes the run too: the model is told "The customer chose not to go ahead, so nothing was done" and answers accordingly. The tool never runs.
+4. Declining resumes the run too: the model is told "They chose not to go ahead, so nothing was done" and answers accordingly. The tool never runs.
 
 `needs_approval` can also be a function. Cancellations ask for a yes only when the rules say something would actually happen. "Cancel" on a READY order goes straight to "not possible", without a pointless confirmation first.
 
@@ -5966,3 +6069,5 @@ Business and tax figures change often; the dates show when each was reported.
 218. OpenAI Agents SDK documentation, *Human-in-the-loop* (needs_approval; runs pause with interruptions; RunState serialised and resumed with approve or reject; keep snapshots server-side, authorise the reviewer, consume each decision once, use idempotency keys). https://github.com/openai/openai-agents-python/blob/main/docs/human_in_the_loop.md
 219. LangChain documentation, *INVALID_TOOL_RESULTS* (after a model returns tool calls, exactly one tool result per call must follow, with matching ids; orphaned tool messages are also refused). https://docs.langchain.com/oss/python/langchain/errors/INVALID_TOOL_RESULTS
 220. OpenAI Developer Community, *Has anyone managed to get a tool_call working when stream=True?* (the API's invalid_request_error: an assistant message with tool_calls must be followed by tool messages responding to each tool_call_id). https://community.openai.com/t/has-anyone-managed-to-get-a-tool-call-working-when-stream-true/498867?page=2
+221. OWASP GenAI Security Project, *LLM06:2025 Excessive Agency* (damaging actions in response to unexpected, ambiguous or manipulated LLM output; root causes: excessive functionality, permissions and autonomy; mitigations include minimum extensions and permissions, actions in the user's own security context, human approval of high-impact actions, and complete mediation). https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
+222. Raja Parasuraman and Dietrich H. Manzey, *Complacency and Bias in Human Use of Automation: An Attentional Integration*, Human Factors 52(3):381-410, June 2010 (automation bias leads to errors of omission and commission when decision aids are imperfect; complacency is found in experts too and isn't overcome by simple practice). https://doi.org/10.1177/0018720810376055

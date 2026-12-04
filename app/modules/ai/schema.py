@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Assistant = Literal["order_support", "customer_ordering"]
+Assistant = Literal["order_support", "customer_ordering", "rider_ops"]
 
 
 class PlaceIn(BaseModel):
@@ -27,10 +27,10 @@ class ChatIn(BaseModel):
 
 
 class PendingOut(BaseModel):
-    """Something waiting for the customer's Confirm / No thanks."""
+    """Something waiting for the person's Confirm / No thanks."""
 
     id: uuid.UUID
-    action: str  # add_to_cart, cancel_order, refund_order
+    action: str  # add_to_cart, cancel_order, refund_order, reassign_trip, suspend_rider
     summary: str  # "Add 2 x Paneer Tikka from Sharma Dhaba (₹150 each) to your cart?"
     expires_at: datetime
 
@@ -110,3 +110,20 @@ class ApprovalOut(BaseModel):
 class DecisionIn(BaseModel):
     approve: bool
     note: str | None = Field(default=None, max_length=300)
+
+
+class AssistantActionOut(BaseModel):
+    """A rider action an admin asked for through the assistant, for the audit list."""
+
+    id: uuid.UUID
+    action: str  # reassign_trip, suspend_rider
+    status: str  # PENDING (waiting for their OK), EXECUTED, FAILED, REJECTED (they said no), EXPIRED
+    summary: str  # exactly what the admin was asked to confirm
+    reason: str | None
+    requested_by: uuid.UUID
+    requester_name: str
+    entity_id: uuid.UUID  # the rider's user id
+    decided_at: datetime | None
+    executed_at: datetime | None
+    result: str | None
+    created_at: datetime

@@ -14,6 +14,8 @@ export type Approval = components['schemas']['ApprovalOut']
 export type Ticket = components['schemas']['AdminTicketOut']
 export type TicketStatus = Ticket['status']
 export type Place = { lat: number; lng: number; label: string }
+export type RiderOpsReport = components['schemas']['RiderOpsReport']
+export type AssistantAction = components['schemas']['AssistantActionOut']
 
 /** Is the assistant set up, and which assistants may this account use? */
 export function useAiStatus(enabled: boolean) {
@@ -37,6 +39,26 @@ export async function sendMessage(body: {
 
 export async function answerConfirmation(id: string, approve: boolean): Promise<ChatOut> {
   return unwrap(await api.POST('/api/v1/ai/confirmations/{approval_id}', { params: { path: { approval_id: id } }, body: { approve } }))
+}
+
+// ---------- Admin: what needs attention, and what was done through the assistant ----------
+
+/** The rider exceptions report: computed by the server from the database, no AI involved. */
+export function useRiderInsights() {
+  return useQuery({
+    queryKey: ['ai', 'insights', 'riders'],
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/ai/insights/riders', { signal })),
+    refetchInterval: 30_000,
+  })
+}
+
+/** Rider actions admins asked for through the assistant, newest first. */
+export function useAssistantActions() {
+  return useQuery({
+    queryKey: ['ai', 'actions'],
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/ai/actions', { params: { query: { limit: 20 } }, signal })),
+    refetchInterval: 60_000,
+  })
 }
 
 // ---------- Admin: requests the assistants passed to support ----------
