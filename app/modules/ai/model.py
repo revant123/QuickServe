@@ -11,7 +11,7 @@ import uuid
 from datetime import datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, Numeric, String, func, text
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Index, Integer, Numeric, String, Text, func, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -90,3 +90,59 @@ class AIToolCall(UUIDPrimaryKey, Base):
     duration_ms: Mapped[int] = mapped_column(Integer)
     error: Mapped[str | None] = mapped_column(String(200))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class AIApproval(UUIDPrimaryKey, Base):
+    """An action an assistant may not take on its own say-so.
+
+    Two kinds, one table:
+    - confirmation: the customer confirms in the chat ("Add 2 x Paneer Tikka?").
+      The paused agent run is kept in run_state, on the server only, and
+      resumed once with the answer. Expires after a few minutes.
+    - admin: support must approve (cancelling an order the restaurant already
+      accepted). No agent run waits for it: an admin's decision may take
+      hours, and executing it is deterministic, so the decision endpoint runs
+      the existing service function itself. Expires after a day.
+
+    Every row records who asked, which agent, what for, who decided, when,
+    and what happened. A row is decided once: the decision locks it and only
+    a PENDING row can be decided, so a double click can't execute twice.
+    """
+
+    __tablename__ = "ai_approvals"
+
+    kind: Mapped[str] = mapped_column(String(20))  # confirmation, admin
+    # PENDING, APPROVED, REJECTED, EXECUTED, FAILED, EXPIRED
+    status: Mapped[str] = mapped_column(String(20), default="PENDING", server_default=text("'PENDING'"))
+    action: Mapped[str] = mapped_column(String(40))  # cancel_order, refund_order, add_to_cart
+    summary: Mapped[str] = mapped_column(String(300))  # written by code from real data, never by the model
+    requested_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    requesting_agent: Mapped[str] = mapped_column(String(60))
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("ai_conversations.id", ondelete="SET NULL"))
+    entity_type: Mapped[str] = mapped_column(String(30))  # order, menu_item
+    entity_id: Mapped[uuid.UUID] = mapped_column()
+    arguments: Mapped[dict] = mapped_column(JSONB, default=dict, server_default=text("'{}'::jsonb"))
+    reason: Mapped[str | None] = mapped_column(String(300))  # the customer's reason, for support
+    # confirmation only: the SDK tool call and the paused run (deleted once decided).
+    call_id: Mapped[str | None] = mapped_column(String(100))
+    run_state: Mapped[str | None] = mapped_column(Text)
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decision_note: Mapped[str | None] = mapped_column(String(300))
+    executed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    result: Mapped[str | None] = mapped_column(String(500))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (
+        Index("ix_ai_approvals_status_created", "status", "created_at"),
+        Index("ix_ai_approvals_requested_by", "requested_by", text("created_at DESC")),
+        # One pending admin request per action and order: asking again returns it.
+        Index(
+            "uq_ai_approvals_one_pending",
+            "action",
+            "entity_id",
+            unique=True,
+            postgresql_where=text("kind = 'admin' AND status = 'PENDING'"),
+        ),
+    )

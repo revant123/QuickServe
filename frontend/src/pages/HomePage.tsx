@@ -1,5 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { AssistantPanel } from '../ai/AssistantPanel'
 import { useNearby } from '../api/queries'
 import type { RestaurantCard, SortBy } from '../api/types'
 import { LocationPicker } from '../components/LocationPicker'
@@ -57,6 +58,23 @@ export function HomePage() {
           </svg>
           <input id="home-q" name="q" type="search" placeholder="Search dal baati, dosa, momos…" autoComplete="off" />
         </form>
+
+        <section className="panel" aria-label="Food assistant">
+          <div className="panel-body assistant-cta">
+            <div>
+              <p className="eyebrow">Not sure what to eat?</p>
+              <p className="small">Tell the food assistant who's eating and your budget: "veg for two under ₹250".</p>
+            </div>
+            <AssistantPanel
+              assistant="customer_ordering"
+              title="Food assistant"
+              buttonLabel="Ask the food assistant"
+              intro={`Ask for anything you feel like. I only suggest dishes from restaurants that deliver to ${place.label}, with real prices.`}
+              starters={['Veg food for two under ₹250', 'Something spicy for one', 'Any offers today?']}
+              place={{ lat: place.lat, lng: place.lng, label: place.label }}
+            />
+          </div>
+        </section>
 
         <section className="hero" aria-labelledby="hero-title">
           <RegionWash region="north" strength={0.22} />

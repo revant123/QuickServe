@@ -5,6 +5,8 @@ import { api, ApiError, unwrap } from '../api/client'
 import { useOrder, useTimeline } from '../api/queries'
 import type { OrderStatus } from '../api/types'
 import { RiderReviewForm } from './RiderReviewForm'
+import { AssistantPanel } from '../ai/AssistantPanel'
+import { useAuth } from '../auth/AuthProvider'
 import { ErrorBox, Loading, TopBar } from '../components/ui'
 import { rupees } from '../lib/money'
 import { STATUS_LABEL } from '../lib/status'
@@ -30,6 +32,7 @@ const ENDED: Partial<Record<OrderStatus, string>> = {
 
 
 export function OrderPage() {
+  const { user } = useAuth()
   const { id = '' } = useParams()
   const order = useOrder(id)
   const timeline = useTimeline(id, order.data?.status)
@@ -83,6 +86,17 @@ export function OrderPage() {
               <Link to={`/r/${o.restaurant_id}`} className="small">
                 View the restaurant
               </Link>
+              {user?.role === 'CUSTOMER' && (
+                <AssistantPanel
+                  assistant="order_support"
+                  title="Help with this order"
+                  buttonLabel="Help with this order"
+                  buttonClass="btn ghost small-btn"
+                  intro="Ask where your order is, why it's late, or for a cancellation or refund. I'll check the real status first."
+                  starters={["Why hasn't my order arrived?", 'Can I still cancel?', 'Something was missing']}
+                  orderId={o.id}
+                />
+              )}
               {ended ? (
                 <p className="notice">{ended}</p>
               ) : (

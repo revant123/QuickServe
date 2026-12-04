@@ -661,6 +661,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/support/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All Tickets */
+        get: operations["all_tickets_api_v1_admin_support_tickets_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/support/tickets/{ticket_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update Ticket */
+        patch: operations["update_ticket_api_v1_admin_support_tickets__ticket_id__patch"];
+        trace?: never;
+    };
     "/api/v1/admin/surge/rain": {
         parameters: {
             query?: never;
@@ -766,6 +800,48 @@ export interface paths {
         patch: operations["change_role_api_v1_admin_users__user_id__role_patch"];
         trace?: never;
     };
+    "/api/v1/ai/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Approvals
+         * @description Requests the assistants passed to support (cancelling an accepted order), newest first.
+         */
+        get: operations["approvals_api_v1_ai_approvals_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/approvals/{approval_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Decide
+         * @description Approve (the order is cancelled through the orders service, as support,
+         *     and refunded) or reject. The customer is notified either way. A request is
+         *     decided once: a second decision answers 409.
+         */
+        post: operations["decide_api_v1_ai_approvals__approval_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/chat": {
         parameters: {
             query?: never;
@@ -783,6 +859,28 @@ export interface paths {
          *     daily limit, 403 for an assistant this account can't use.
          */
         post: operations["chat_api_v1_ai_chat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/confirmations/{approval_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm
+         * @description The customer's answer to a confirmation card (approve or not). The paused
+         *     assistant run resumes once with it and replies. Only the customer who was
+         *     asked can answer, only once, and only before it expires (409 otherwise).
+         */
+        post: operations["confirm_api_v1_ai_confirmations__approval_id__post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2042,6 +2140,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/support/tickets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Tickets */
+        get: operations["my_tickets_api_v1_support_tickets_get"];
+        put?: never;
+        /**
+         * Open Ticket
+         * @description Open a ticket (or get the open one for the same order and topic).
+         */
+        post: operations["open_ticket_api_v1_support_tickets_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/users": {
         parameters: {
             query?: never;
@@ -2193,6 +2312,43 @@ export interface components {
             /** Rider Name */
             rider_name: string;
         };
+        /** AdminTicketOut */
+        AdminTicketOut: {
+            category: components["schemas"]["TicketCategory"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Customer Id
+             * Format: uuid
+             */
+            customer_id: string;
+            /** Customer Name */
+            customer_name: string;
+            /** Description */
+            description: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Order Id */
+            order_id: string | null;
+            /** Resolution Note */
+            resolution_note: string | null;
+            /** Restaurant Name */
+            restaurant_name: string | null;
+            /** Source */
+            source: string;
+            status: components["schemas"]["TicketStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
         /**
          * AdminUserOut
          * @description An account as the admin People page shows it.
@@ -2299,6 +2455,61 @@ export interface components {
             note: string;
             status: components["schemas"]["ReportStatus"];
         };
+        /**
+         * ApprovalOut
+         * @description A request support must decide, for the admin inbox.
+         */
+        ApprovalOut: {
+            /** Action */
+            action: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Decided At */
+            decided_at: string | null;
+            /** Decided By */
+            decided_by: string | null;
+            /** Decision Note */
+            decision_note: string | null;
+            /**
+             * Entity Id
+             * Format: uuid
+             */
+            entity_id: string;
+            /** Entity Type */
+            entity_type: string;
+            /** Executed At */
+            executed_at: string | null;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason: string | null;
+            /**
+             * Requested By
+             * Format: uuid
+             */
+            requested_by: string;
+            /** Requester Name */
+            requester_name: string;
+            /** Requesting Agent */
+            requesting_agent: string;
+            /** Result */
+            result: string | null;
+            /** Status */
+            status: string;
+            /** Summary */
+            summary: string;
+        };
         /** AssignIn */
         AssignIn: {
             /**
@@ -2370,9 +2581,9 @@ export interface components {
             description: string;
             /**
              * Id
-             * @constant
+             * @enum {string}
              */
-            id: "order_support";
+            id: "order_support" | "customer_ordering";
             /** Title */
             title: string;
         };
@@ -2652,13 +2863,16 @@ export interface components {
             /**
              * Assistant
              * @default order_support
-             * @constant
+             * @enum {string}
              */
-            assistant: "order_support";
+            assistant: "order_support" | "customer_ordering";
             /** Conversation Id */
             conversation_id?: string | null;
             /** Message */
             message: string;
+            /** Order Id */
+            order_id?: string | null;
+            place?: components["schemas"]["PlaceIn"] | null;
         };
         /** ChatOut */
         ChatOut: {
@@ -2673,6 +2887,11 @@ export interface components {
             conversation_id: string;
             /** Outcome */
             outcome: string;
+            /**
+             * Pending
+             * @default []
+             */
+            pending: components["schemas"]["PendingOut"][];
             /**
              * Run Id
              * Format: uuid
@@ -2696,6 +2915,11 @@ export interface components {
             state: string;
             /** Stores */
             stores: number;
+        };
+        /** ConfirmIn */
+        ConfirmIn: {
+            /** Approve */
+            approve: boolean;
         };
         /** ConversationDetail */
         ConversationDetail: {
@@ -2840,6 +3064,13 @@ export interface components {
             units_stocked: number | null;
             /** Units Wasted */
             units_wasted: number;
+        };
+        /** DecisionIn */
+        DecisionIn: {
+            /** Approve */
+            approve: boolean;
+            /** Note */
+            note?: string | null;
         };
         /** DeliveryRow */
         DeliveryRow: {
@@ -3819,6 +4050,26 @@ export interface components {
          * @enum {string}
          */
         PaymentStatus: "SUCCESS" | "FAILED" | "REFUNDED";
+        /**
+         * PendingOut
+         * @description Something waiting for the customer's Confirm / No thanks.
+         */
+        PendingOut: {
+            /** Action */
+            action: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Summary */
+            summary: string;
+        };
         /** PerformanceReport */
         PerformanceReport: {
             /** Days */
@@ -3836,6 +4087,19 @@ export interface components {
              * Format: date-time
              */
             until: string;
+        };
+        /**
+         * PlaceIn
+         * @description The app's "Deliver to" choice. The customer could search anywhere anyway,
+         *     so this grants nothing; it just tells the food assistant where to look.
+         */
+        PlaceIn: {
+            /** Label */
+            label: string;
+            /** Lat */
+            lat: number;
+            /** Lng */
+            lng: number;
         };
         /** PlaceOut */
         PlaceOut: {
@@ -4898,6 +5162,58 @@ export interface components {
              * Format: uuid
              */
             store_id: string;
+        };
+        /**
+         * TicketCategory
+         * @enum {string}
+         */
+        TicketCategory: "ORDER_DELAY" | "MISSING_OR_WRONG_ITEM" | "FOOD_QUALITY" | "REFUND" | "CANCELLATION" | "PAYMENT" | "RIDER" | "OTHER";
+        /** TicketCreate */
+        TicketCreate: {
+            category: components["schemas"]["TicketCategory"];
+            /** Description */
+            description: string;
+            /** Order Id */
+            order_id?: string | null;
+        };
+        /** TicketOut */
+        TicketOut: {
+            category: components["schemas"]["TicketCategory"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Description */
+            description: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Order Id */
+            order_id: string | null;
+            /** Resolution Note */
+            resolution_note: string | null;
+            /** Source */
+            source: string;
+            status: components["schemas"]["TicketStatus"];
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * TicketStatus
+         * @enum {string}
+         */
+        TicketStatus: "OPEN" | "IN_PROGRESS" | "RESOLVED" | "CLOSED";
+        /** TicketUpdate */
+        TicketUpdate: {
+            /** Note */
+            note?: string | null;
+            status: components["schemas"]["TicketStatus"];
         };
         /** TimeoutReport */
         TimeoutReport: {
@@ -6222,6 +6538,72 @@ export interface operations {
             };
         };
     };
+    all_tickets_api_v1_admin_support_tickets_get: {
+        parameters: {
+            query?: {
+                status?: components["schemas"]["TicketStatus"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminTicketOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_ticket_api_v1_admin_support_tickets__ticket_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ticket_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketUpdate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     start_rain_api_v1_admin_surge_rain_put: {
         parameters: {
             query?: never;
@@ -6395,6 +6777,72 @@ export interface operations {
             };
         };
     };
+    approvals_api_v1_ai_approvals_get: {
+        parameters: {
+            query?: {
+                status?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_api_v1_ai_approvals__approval_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                approval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApprovalOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     chat_api_v1_ai_chat_post: {
         parameters: {
             query?: never;
@@ -6405,6 +6853,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ChatIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChatOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    confirm_api_v1_ai_confirmations__approval_id__post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                approval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConfirmIn"];
             };
         };
         responses: {
@@ -8553,6 +9036,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    my_tickets_api_v1_support_tickets_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketOut"][];
+                };
+            };
+        };
+    };
+    open_ticket_api_v1_support_tickets_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TicketCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TicketOut"];
                 };
             };
             /** @description Validation Error */

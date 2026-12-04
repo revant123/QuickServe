@@ -34,6 +34,7 @@ const SECTIONS: { to: string; label: string; badge?: 'reports' | 'alerts' }[] = 
   { to: '/admin/tracking', label: 'Live tracking' },
   { to: '/admin/alerts', label: 'Alerts', badge: 'alerts' },
   { to: '/admin/reports', label: 'Rider reports', badge: 'reports' },
+  { to: '/admin/requests', label: 'Requests' },
   { to: '/admin/people', label: 'People' },
 ]
 
