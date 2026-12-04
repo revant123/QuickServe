@@ -47,6 +47,7 @@ from app.modules.ai.retention import purge_old_conversations
 from app.modules.delivery import demo_fleet, dispatcher, tracking
 from app.modules.orders.schema import TimeoutReport
 from app.modules.orders.service import run_timeouts
+from app.modules.reviews import labelling
 
 log = logging.getLogger("quickserve.worker")
 stop_requested = threading.Event()
@@ -83,6 +84,10 @@ def run_once() -> TimeoutReport:
     with SessionLocal() as db:
         ai_purged = purge_old_conversations(db)
         ai_expired = expire_requests(db)
+    # New reviews get their labels (the model in daily-capped batches, keywords
+    # otherwise), and stores hear about complaints that keep coming up.
+    with tracer.start_as_current_span("worker.review_labels"), SessionLocal() as db:
+        labelling.run(db)
     if ai_purged or ai_expired:
         log_event(log, logging.INFO, "ai housekeeping", conversations_deleted=ai_purged, requests_expired=ai_expired)
     if opened or purged:

@@ -340,3 +340,32 @@ def recount(db: Session) -> tuple[int, int]:
     for rider_id in corrected:
         log_event(log, logging.WARNING, "rider_rating_totals_corrected", rider_id=str(rider_id))
     return checked, len(corrected)
+
+
+def problem_counts(db: Session, since, until) -> dict:
+    """Admins (Review Intelligence): rider reviews in a period, and how many came
+    with each problem the customer picked. The customer chose the category, so
+    no labelling is needed; percentages are of all rider reviews in the period."""
+    total, avg = db.execute(
+        select(func.count(), func.avg(RiderReview.rating)).where(
+            RiderReview.created_at >= since, RiderReview.created_at < until
+        )
+    ).one()
+    rows = db.execute(
+        select(RiderReview.problem_category, func.count())
+        .where(
+            RiderReview.created_at >= since,
+            RiderReview.created_at < until,
+            RiderReview.problem_category.is_not(None),
+        )
+        .group_by(RiderReview.problem_category)
+        .order_by(func.count().desc())
+    ).all()
+    return {
+        "reviews": total,
+        "average_rating": round(float(avg), 2) if avg is not None else None,
+        "problems": [
+            {"problem": cat.value, "reports": n, "percent": round(100 * n / total, 1) if total else None}
+            for cat, n in rows
+        ],
+    }

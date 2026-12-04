@@ -62,7 +62,8 @@ describe('admin Operations assistant page', () => {
     expect(within(screen.getByRole('group', { name: 'Waiting for a rider' })).getByText(/waiting 8 min · looking for a rider · turned down by 1/)).toBeInTheDocument()
     expect(screen.getByText(/Location lost 1 · Delivery delayed 1 \(1 still happening\)/)).toBeInTheDocument()
     // The chat says it isn't set up; the report above still works.
-    expect(await screen.findByText(/isn't set up yet/)).toBeInTheDocument()
+    const chat = screen.getByRole('region', { name: 'Ask the assistant' })
+    expect(await within(chat).findByText(/isn't set up yet/)).toBeInTheDocument()
   })
 
   it('says when nothing needs attention, and chats with the rider operations assistant', async () => {
