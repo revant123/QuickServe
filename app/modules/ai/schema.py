@@ -4,7 +4,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Assistant = Literal["order_support", "customer_ordering", "rider_ops"]
+Assistant = Literal["order_support", "customer_ordering", "rider_ops", "store_manager", "review_insights"]
 
 
 class PlaceIn(BaseModel):
@@ -24,13 +24,15 @@ class ChatIn(BaseModel):
     place: PlaceIn | None = None
     # The order page the chat was opened from: a hint only, every tool still checks ownership.
     order_id: uuid.UUID | None = None
+    # The store selected in the partner app: a hint only, every tool still checks the store is yours.
+    store_id: uuid.UUID | None = None
 
 
 class PendingOut(BaseModel):
     """Something waiting for the person's Confirm / No thanks."""
 
     id: uuid.UUID
-    action: str  # add_to_cart, cancel_order, refund_order, reassign_trip, suspend_rider
+    action: str  # add_to_cart, cancel_order, refund_order, reassign_trip, suspend_rider, pause_orders, ...
     summary: str  # "Add 2 x Paneer Tikka from Sharma Dhaba (₹150 each) to your cart?"
     expires_at: datetime
 

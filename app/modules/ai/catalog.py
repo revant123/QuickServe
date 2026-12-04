@@ -33,6 +33,18 @@ ASSISTANTS: dict[str, AssistantSpec] = {
         "Which riders and deliveries need attention, and why",
         frozenset({Role.ADMIN}),
     ),
+    "store_manager": AssistantSpec(
+        "store_manager",
+        "Store assistant",
+        "Kitchen speed, what sells out, and quick changes to your store",
+        frozenset({Role.STORE_OWNER, Role.ADMIN}),
+    ),
+    "review_insights": AssistantSpec(
+        "review_insights",
+        "Review insights",
+        "What customers say about the food, in numbers",
+        frozenset({Role.STORE_OWNER, Role.ADMIN}),
+    ),
 }
 
 

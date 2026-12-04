@@ -36,8 +36,10 @@ export function AssistantPanel({
   starters = [],
   place,
   orderId,
+  storeId,
   buttonLabel,
   buttonClass = 'btn',
+  footnote,
 }: {
   assistant: AssistantId
   title: string
@@ -45,8 +47,10 @@ export function AssistantPanel({
   starters?: string[]
   place?: Place
   orderId?: string
+  storeId?: string
   buttonLabel: string
   buttonClass?: string
+  footnote?: string
 }) {
   const [open, setOpen] = useState(false)
   const dialog = useRef<HTMLDialogElement>(null)
@@ -70,14 +74,15 @@ export function AssistantPanel({
             ✕
           </button>
         </div>
-        <AssistantChat assistant={assistant} intro={intro} starters={starters} place={place} orderId={orderId} active={open} />
+        <AssistantChat assistant={assistant} intro={intro} starters={starters} place={place} orderId={orderId} storeId={storeId} active={open} footnote={footnote} />
       </dialog>
     </>
   )
 }
 
-/** Tools whose success changes what other admin pages show. */
+/** Tools whose success changes what other pages show. */
 const RIDER_ACTIONS = new Set(['request_trip_reassignment', 'request_rider_suspension'])
+const STORE_ACTIONS = new Set(['set_store_open', 'set_item_availability', 'request_kitchen_capacity'])
 
 /**
  * The conversation itself: the log, the confirmation cards and the message box.
@@ -90,6 +95,7 @@ export function AssistantChat({
   starters = [],
   place,
   orderId,
+  storeId,
   active = true,
   footnote = 'AI can make mistakes. Prices and order details come from QuickServe; anything that changes your cart or order asks you first.',
 }: {
@@ -98,6 +104,7 @@ export function AssistantChat({
   starters?: string[]
   place?: Place
   orderId?: string
+  storeId?: string
   active?: boolean
   footnote?: string
 }) {
@@ -125,7 +132,10 @@ export function AssistantChat({
     // The assistant may have changed the cart, an order or a rider: refresh what the app shows.
     const done = out.actions.filter((a) => a.status === 'ok').map((a) => a.tool)
     if (done.includes('add_to_cart')) queryClient.invalidateQueries({ queryKey: ['cart'] })
-    if (done.some((tool) => RIDER_ACTIONS.has(tool))) {
+    if (done.some((tool) => STORE_ACTIONS.has(tool))) {
+      queryClient.invalidateQueries({ queryKey: ['partner'] })
+      queryClient.invalidateQueries({ queryKey: ['ai', 'approvals'] })
+    } else if (done.some((tool) => RIDER_ACTIONS.has(tool))) {
       queryClient.invalidateQueries({ queryKey: ['admin'] })
       queryClient.invalidateQueries({ queryKey: ['ai', 'actions'] })
       queryClient.invalidateQueries({ queryKey: ['ai', 'insights'] })
@@ -153,7 +163,7 @@ export function AssistantChat({
     setDraft('')
     // A new message replaces any unanswered confirmation (the server expires it too).
     setTurns((t) => [...t.map((x) => (x.who === 'assistant' ? { ...x, pending: [] } : x)), { who: 'user', text }])
-    void run(() => sendMessage({ message: text, assistant, conversation_id: conversationId, place, order_id: orderId }))
+    void run(() => sendMessage({ message: text, assistant, conversation_id: conversationId, place, order_id: orderId, store_id: storeId }))
   }
 
   function answer(p: Pending, approve: boolean) {
