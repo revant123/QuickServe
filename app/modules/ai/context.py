@@ -19,12 +19,34 @@ class ToolAction:
     status: str  # ok, not_found, not_allowed, invalid_arguments, timeout, error
 
 
+@dataclass(frozen=True)
+class Place:
+    """Where the customer wants food delivered (the app's "Deliver to")."""
+
+    lat: float
+    lng: float
+    label: str
+
+
+@dataclass(frozen=True)
+class Confirmation:
+    """What a paused tool call would do, written by code for the customer to confirm."""
+
+    action: str  # cancel_order, refund_order, add_to_cart
+    entity_type: str  # order, menu_item
+    entity_id: uuid.UUID
+    summary: str
+
+
 @dataclass
 class AIContext:
     user_id: uuid.UUID
     role: Role
     conversation_id: uuid.UUID
     run_id: uuid.UUID
+    # From the app, not the model: the delivery place, and the order the chat was opened from.
+    place: Place | None = None
+    order_hint: uuid.UUID | None = None
     # Filled in during the run. `facts` is every tool result as text: the output
     # guardrail checks that each rupee amount in the answer appears in one.
     facts: list[str] = field(default_factory=list)

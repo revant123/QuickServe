@@ -99,6 +99,9 @@ def test_an_openai_compatible_provider_end_to_end(client, customer, fake_api):
         "list_my_recent_orders",
         "get_order_details",
         "diagnose_order",
+        "create_support_ticket",
+        "request_cancellation",
+        "request_refund",
     }
     assert first["body"]["temperature"] == 0.2
     # The tool's real output went back to the provider on the next turn.

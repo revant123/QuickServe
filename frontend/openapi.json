@@ -130,6 +130,98 @@
         "title": "AdminRiderReview",
         "type": "object"
       },
+      "AdminTicketOut": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/TicketCategory"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "customer_id": {
+            "format": "uuid",
+            "title": "Customer Id",
+            "type": "string"
+          },
+          "customer_name": {
+            "title": "Customer Name",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "resolution_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Note"
+          },
+          "restaurant_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Restaurant Name"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TicketStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "order_id",
+          "category",
+          "status",
+          "description",
+          "source",
+          "resolution_note",
+          "created_at",
+          "updated_at",
+          "customer_id",
+          "customer_name",
+          "restaurant_name"
+        ],
+        "title": "AdminTicketOut",
+        "type": "object"
+      },
       "AdminUserOut": {
         "description": "An account as the admin People page shows it.",
         "properties": {
@@ -401,6 +493,150 @@
         "title": "AlertUpdateIn",
         "type": "object"
       },
+      "ApprovalOut": {
+        "description": "A request support must decide, for the admin inbox.",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "entity_id": {
+            "format": "uuid",
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "entity_type": {
+            "title": "Entity Type",
+            "type": "string"
+          },
+          "executed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executed At"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "requested_by": {
+            "format": "uuid",
+            "title": "Requested By",
+            "type": "string"
+          },
+          "requester_name": {
+            "title": "Requester Name",
+            "type": "string"
+          },
+          "requesting_agent": {
+            "title": "Requesting Agent",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "status",
+          "summary",
+          "reason",
+          "requested_by",
+          "requester_name",
+          "requesting_agent",
+          "entity_type",
+          "entity_id",
+          "decided_by",
+          "decided_at",
+          "decision_note",
+          "executed_at",
+          "result",
+          "expires_at",
+          "created_at"
+        ],
+        "title": "ApprovalOut",
+        "type": "object"
+      },
       "AssignIn": {
         "properties": {
           "as_primary": {
@@ -537,7 +773,10 @@
             "type": "string"
           },
           "id": {
-            "const": "order_support",
+            "enum": [
+              "order_support",
+              "customer_ordering"
+            ],
             "title": "Id",
             "type": "string"
           },
@@ -1153,8 +1392,11 @@
       "ChatIn": {
         "properties": {
           "assistant": {
-            "const": "order_support",
             "default": "order_support",
+            "enum": [
+              "order_support",
+              "customer_ordering"
+            ],
             "title": "Assistant",
             "type": "string"
           },
@@ -1175,6 +1417,28 @@
             "minLength": 1,
             "title": "Message",
             "type": "string"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "place": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PlaceIn"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -1204,6 +1468,14 @@
           "outcome": {
             "title": "Outcome",
             "type": "string"
+          },
+          "pending": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PendingOut"
+            },
+            "title": "Pending",
+            "type": "array"
           },
           "run_id": {
             "format": "uuid",
@@ -1267,6 +1539,19 @@
           "pincode"
         ],
         "title": "CityOut",
+        "type": "object"
+      },
+      "ConfirmIn": {
+        "properties": {
+          "approve": {
+            "title": "Approve",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "approve"
+        ],
+        "title": "ConfirmIn",
         "type": "object"
       },
       "ConversationDetail": {
@@ -1674,6 +1959,31 @@
           "sold_out_at"
         ],
         "title": "CycleOut",
+        "type": "object"
+      },
+      "DecisionIn": {
+        "properties": {
+          "approve": {
+            "title": "Approve",
+            "type": "boolean"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "required": [
+          "approve"
+        ],
+        "title": "DecisionIn",
         "type": "object"
       },
       "DeliveryRow": {
@@ -4292,6 +4602,37 @@
         "title": "PaymentStatus",
         "type": "string"
       },
+      "PendingOut": {
+        "description": "Something waiting for the customer's Confirm / No thanks.",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "title": "Expires At",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "summary",
+          "expires_at"
+        ],
+        "title": "PendingOut",
+        "type": "object"
+      },
       "PerformanceReport": {
         "properties": {
           "days": {
@@ -4334,6 +4675,36 @@
           "totals"
         ],
         "title": "PerformanceReport",
+        "type": "object"
+      },
+      "PlaceIn": {
+        "description": "The app's \"Deliver to\" choice. The customer could search anywhere anyway,\nso this grants nothing; it just tells the food assistant where to look.",
+        "properties": {
+          "label": {
+            "maxLength": 120,
+            "minLength": 1,
+            "title": "Label",
+            "type": "string"
+          },
+          "lat": {
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Lat",
+            "type": "number"
+          },
+          "lng": {
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Lng",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lat",
+          "lng",
+          "label"
+        ],
+        "title": "PlaceIn",
         "type": "object"
       },
       "PlaceOut": {
@@ -7264,6 +7635,154 @@
         "title": "StoreRow",
         "type": "object"
       },
+      "TicketCategory": {
+        "enum": [
+          "ORDER_DELAY",
+          "MISSING_OR_WRONG_ITEM",
+          "FOOD_QUALITY",
+          "REFUND",
+          "CANCELLATION",
+          "PAYMENT",
+          "RIDER",
+          "OTHER"
+        ],
+        "title": "TicketCategory",
+        "type": "string"
+      },
+      "TicketCreate": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/TicketCategory"
+          },
+          "description": {
+            "maxLength": 1000,
+            "minLength": 5,
+            "title": "Description",
+            "type": "string"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          }
+        },
+        "required": [
+          "category",
+          "description"
+        ],
+        "title": "TicketCreate",
+        "type": "object"
+      },
+      "TicketOut": {
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/TicketCategory"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "description": {
+            "title": "Description",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "order_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Order Id"
+          },
+          "resolution_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolution Note"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TicketStatus"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "title": "Updated At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "order_id",
+          "category",
+          "status",
+          "description",
+          "source",
+          "resolution_note",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "TicketOut",
+        "type": "object"
+      },
+      "TicketStatus": {
+        "enum": [
+          "OPEN",
+          "IN_PROGRESS",
+          "RESOLVED",
+          "CLOSED"
+        ],
+        "title": "TicketStatus",
+        "type": "string"
+      },
+      "TicketUpdate": {
+        "properties": {
+          "note": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "status": {
+            "$ref": "#/components/schemas/TicketStatus"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "title": "TicketUpdate",
+        "type": "object"
+      },
       "TimeoutReport": {
         "properties": {
           "auto_rejected": {
@@ -10035,6 +10554,124 @@
         ]
       }
     },
+    "/api/v1/admin/support/tickets": {
+      "get": {
+        "operationId": "all_tickets_api_v1_admin_support_tickets_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/TicketStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AdminTicketOut"
+                  },
+                  "title": "Response All Tickets Api V1 Admin Support Tickets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "All Tickets",
+        "tags": [
+          "support",
+          "admin: support"
+        ]
+      }
+    },
+    "/api/v1/admin/support/tickets/{ticket_id}": {
+      "patch": {
+        "operationId": "update_ticket_api_v1_admin_support_tickets__ticket_id__patch",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "ticket_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Ticket Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketUpdate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Update Ticket",
+        "tags": [
+          "support",
+          "admin: support"
+        ]
+      }
+    },
     "/api/v1/admin/surge/rain": {
       "delete": {
         "operationId": "end_rain_api_v1_admin_surge_rain_delete",
@@ -10339,6 +10976,127 @@
         ]
       }
     },
+    "/api/v1/ai/approvals": {
+      "get": {
+        "description": "Requests the assistants passed to support (cancelling an accepted order), newest first.",
+        "operationId": "approvals_api_v1_ai_approvals_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "pattern": "^(PENDING|APPROVED|REJECTED|EXECUTED|FAILED|EXPIRED)$",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Status"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ApprovalOut"
+                  },
+                  "title": "Response Approvals Api V1 Ai Approvals Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Approvals",
+        "tags": [
+          "ai",
+          "admin: ai"
+        ]
+      }
+    },
+    "/api/v1/ai/approvals/{approval_id}/decision": {
+      "post": {
+        "description": "Approve (the order is cancelled through the orders service, as support,\nand refunded) or reject. The customer is notified either way. A request is\ndecided once: a second decision answers 409.",
+        "operationId": "decide_api_v1_ai_approvals__approval_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Approval Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Decide",
+        "tags": [
+          "ai",
+          "admin: ai"
+        ]
+      }
+    },
     "/api/v1/ai/chat": {
       "post": {
         "description": "Send a message; get the answer and the tool actions taken for it.\n\n503 when AI isn't set up or the provider is down, 429 at the hourly or\ndaily limit, 403 for an assistant this account can't use.",
@@ -10381,6 +11139,65 @@
           }
         ],
         "summary": "Chat",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/confirmations/{approval_id}": {
+      "post": {
+        "description": "The customer's answer to a confirmation card (approve or not). The paused\nassistant run resumes once with it and replies. Only the customer who was\nasked can answer, only once, and only before it expires (409 otherwise).",
+        "operationId": "confirm_api_v1_ai_confirmations__approval_id__post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "approval_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Approval Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConfirmIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChatOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Confirm",
         "tags": [
           "ai"
         ]
@@ -13943,6 +14760,81 @@
         "tags": [
           "admin: store owners",
           "partners"
+        ]
+      }
+    },
+    "/api/v1/support/tickets": {
+      "get": {
+        "operationId": "my_tickets_api_v1_support_tickets_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/TicketOut"
+                  },
+                  "title": "Response My Tickets Api V1 Support Tickets Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "My Tickets",
+        "tags": [
+          "support"
+        ]
+      },
+      "post": {
+        "description": "Open a ticket (or get the open one for the same order and topic).",
+        "operationId": "open_ticket_api_v1_support_tickets_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TicketCreate"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TicketOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Open Ticket",
+        "tags": [
+          "support"
         ]
       }
     },

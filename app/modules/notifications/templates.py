@@ -26,6 +26,8 @@ def _rupees(amount: str) -> str:
 
 def messages_for(event_type: str, p: dict) -> list[Message]:
     """Turn one outbox event into the notifications it causes (possibly none)."""
+    if event_type == "support.request_decided":
+        return _support_decision(p)
     customer, place = p["customer_id"], p["restaurant_name"]
     # The store's managers. Events written before store management carry one owner_id.
     managers = p.get("manager_ids") or ([p["owner_id"]] if p.get("owner_id") else [])
@@ -97,3 +99,25 @@ def messages_for(event_type: str, p: dict) -> list[Message]:
             ]
         return msgs
     return []  # a status nobody needs to hear about
+
+
+def _support_decision(p: dict) -> list[Message]:
+    """Support decided (or didn't, in time) a request the assistant passed on."""
+    place, what = p["restaurant_name"], "cancel and refund" if p["action"] == "refund_order" else "cancel"
+    note = f" Note from support: {p['note']}" if p.get("note") else ""
+    titles = {
+        "EXECUTED": ("Cancellation approved", f"Your order from {place} is cancelled and refunded in full.{note}"),
+        "REJECTED": ("Request declined", f"Support couldn't {what} your order from {place}.{note}"),
+        "FAILED": (
+            "Request couldn't be completed",
+            f"Support approved it, but your order from {place} had already moved on. Open a ticket if you still need help.",
+        ),
+        "EXPIRED": (
+            "Request expired",
+            f"Your request to {what} your order from {place} wasn't decided in time. Please contact support.",
+        ),
+    }
+    if p["status"] not in titles:
+        return []
+    title, body = titles[p["status"]]
+    return [Message(p["customer_id"], "support.request_decided", title, body)]
