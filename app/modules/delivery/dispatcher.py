@@ -427,37 +427,84 @@ def reject(db: Session, assignment_id: uuid.UUID, rider: User, reason: str | Non
     return assignment
 
 
+def _accepted(db: Session, rider_id: uuid.UUID) -> RiderAssignment | None:
+    return db.execute(
+        select(RiderAssignment)
+        .where(RiderAssignment.rider_id == rider_id, RiderAssignment.status == AssignmentStatus.ACCEPTED)
+        .with_for_update()
+    ).scalar_one_or_none()
+
+
+def _release(db: Session, a: RiderAssignment, reason: str, picked_up: str) -> list[Order]:
+    """Undo a hand-over, inside the caller's transaction: the batch waits for a
+    rider again and its orders lose this rider. Only before pickup: once any
+    food is on the bike, it's that rider's to deliver (`picked_up` says so).
+    The assignment becomes CANCELLED, which the dispatcher treats like a "no":
+    this rider isn't offered the batch again."""
+    orders = (
+        db.execute(
+            select(Order)
+            .join(DeliveryBatchOrder, DeliveryBatchOrder.order_id == Order.id)
+            .where(DeliveryBatchOrder.batch_id == a.batch_id, DeliveryBatchOrder.released_at.is_(None))
+            .with_for_update(of=Order)
+            .execution_options(populate_existing=True)
+        )
+        .scalars()
+        .all()
+    )
+    if any(o.status is not OrderStatus.READY for o in orders):
+        raise InvalidTransition(picked_up)
+    now = menu_repo.db_now(db)
+    a.status, a.responded_at, a.reason = AssignmentStatus.CANCELLED, now, reason[:200]
+    db.execute(update(DeliveryBatch).where(DeliveryBatch.id == a.batch_id).values(status=BatchStatus.PENDING))
+    for o in orders:
+        o.rider_id, o.rider_assigned_at, o.rider_pay = None, None, None
+    invalidate(db)
+    return orders
+
+
 def give_back(db: Session, rider: User) -> None:
-    """The rider can't do the batch they accepted (a flat tyre). Only before
-    pickup: once any food is on the bike, it's theirs to deliver."""
+    """The rider can't do the batch they accepted (a flat tyre)."""
     with transaction(db):
-        a = db.execute(
-            select(RiderAssignment)
-            .where(RiderAssignment.rider_id == rider.id, RiderAssignment.status == AssignmentStatus.ACCEPTED)
-            .with_for_update()
-        ).scalar_one_or_none()
+        a = _accepted(db, rider.id)
         if a is None:
             raise NotFound("You have no delivery to give back")
-        orders = (
-            db.execute(
-                select(Order)
-                .join(DeliveryBatchOrder, DeliveryBatchOrder.order_id == Order.id)
-                .where(DeliveryBatchOrder.batch_id == a.batch_id, DeliveryBatchOrder.released_at.is_(None))
-                .with_for_update(of=Order)
-                .execution_options(populate_existing=True)
-            )
-            .scalars()
-            .all()
-        )
-        if any(o.status is not OrderStatus.READY for o in orders):
-            raise InvalidTransition("You've picked this up; it has to be delivered")
-        now = menu_repo.db_now(db)
-        a.status, a.responded_at, a.reason = AssignmentStatus.CANCELLED, now, "Given back by the rider"
-        db.execute(update(DeliveryBatch).where(DeliveryBatch.id == a.batch_id).values(status=BatchStatus.PENDING))
-        for o in orders:
-            o.rider_id, o.rider_assigned_at, o.rider_pay = None, None, None
-        invalidate(db)
+        _release(db, a, "Given back by the rider", "You've picked this up; it has to be delivered")
     kick(db)
+
+
+@dataclass
+class TakenBack:
+    batch_id: uuid.UUID
+    restaurant: str
+    orders: int
+
+
+def take_back(db: Session, rider_id: uuid.UUID, admin: User, reason: str) -> TakenBack:
+    """An admin takes a rider's trip back so the dispatcher offers it to someone
+    else (the rider's app has gone quiet, or they're stuck). The same rule as
+    give_back: only before pickup. The admin and the reason are logged, and
+    the reason stays on the assignment. Not automatic, ever: the Rider
+    Operations assistant can only ask for this, and an admin confirms it."""
+    with transaction(db):
+        a = _accepted(db, rider_id)
+        if a is None:
+            raise Conflict("This rider has no trip in hand right now")
+        restaurant = db.execute(
+            select(Restaurant.name)
+            .join(DeliveryBatch, DeliveryBatch.restaurant_id == Restaurant.id)
+            .where(DeliveryBatch.id == a.batch_id)
+        ).scalar_one()
+        orders = _release(
+            db,
+            a,
+            f"Taken back by an admin: {reason}",
+            "The food has already been picked up, so this trip can't be moved; it has to be delivered",
+        )
+        batch_id = a.batch_id
+    log_event(log, logging.INFO, "trip taken back", batch_id=batch_id, rider_id=rider_id, by=admin.id)
+    kick(db)  # offer it to the next rider straight away
+    return TakenBack(batch_id=batch_id, restaurant=restaurant, orders=len(orders))
 
 
 def on_delivered(db: Session, order: Order) -> None:

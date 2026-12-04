@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
+import { Link } from 'react-router'
 import { ErrorBox, Loading } from '../../components/ui'
-import { useApprovals, useDecide, useTickets, useUpdateTicket, type Approval, type Ticket, type TicketStatus } from '../../ai/api'
+import { useApprovals, useAssistantActions, useDecide, useTickets, useUpdateTicket, type Approval, type AssistantAction, type Ticket, type TicketStatus } from '../../ai/api'
 import { Modal } from '../riders/dialogs'
 import { when } from '../tracking/api'
 
@@ -15,6 +16,15 @@ const APPROVAL_STATUS: Record<string, string> = {
   REJECTED: 'Declined',
   FAILED: "Couldn't be done",
   EXPIRED: 'Expired',
+}
+const ACTION_LABEL: Record<string, string> = { suspend_rider: 'Suspend rider', reassign_trip: 'Take a trip back' }
+const ACTION_STATUS: Record<string, string> = {
+  PENDING: 'Waiting for their OK',
+  APPROVED: 'Approved',
+  EXECUTED: 'Done',
+  REJECTED: 'They said no',
+  FAILED: "Couldn't be done",
+  EXPIRED: 'Not answered',
 }
 const TICKET_VIEWS: { label: string; status: TicketStatus | null }[] = [
   { label: 'Open', status: 'OPEN' },
@@ -42,22 +52,24 @@ const TICKET_WORD: Record<TicketStatus, string> = { OPEN: 'Open', IN_PROGRESS: '
 
 /**
  * What the AI assistants passed to a person: requests that need an admin's
- * decision (cancelling an order the restaurant already accepted), and support
- * tickets. The assistant never decides these; approving runs the same order
- * service an admin would use by hand, and the customer is notified.
+ * decision (cancelling an order the restaurant already accepted), rider
+ * actions admins confirmed in the operations assistant (an audit trail), and
+ * support tickets. The assistant never decides these; approving runs the same
+ * service an admin would use by hand.
  */
 export function RequestsPage() {
   const [aView, setAView] = useState(0)
   const [tView, setTView] = useState(0)
   const approvals = useApprovals(APPROVAL_VIEWS[aView]!.status)
   const tickets = useTickets(TICKET_VIEWS[tView]!.status)
+  const actions = useAssistantActions()
   return (
     <div className="stack">
       <div>
         <h1 className="page-title">Requests</h1>
         <p className="muted small">
           What the AI assistants handed to a person. They never cancel an accepted order or refund one on their own: you decide here, and approving cancels it through the normal
-          order rules (with a full refund). The customer is notified either way.
+          order rules (with a full refund). The customer is notified either way. Rider actions from the operations assistant are listed too, with who confirmed each.
         </p>
       </div>
 
@@ -82,6 +94,26 @@ export function RequestsPage() {
           <ul className="plain-list stack">
             {approvals.data.map((a) => (
               <ApprovalCard key={a.id} a={a} />
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-labelledby="actions-title" className="stack">
+        <h2 id="actions-title" className="section-title">
+          Rider actions through the assistant
+        </h2>
+        <p className="muted small">Suspensions and trips taken back that an admin asked for in the operations assistant. Each one ran only after that admin confirmed it.</p>
+        {actions.isPending ? (
+          <Loading label="Loading actions" />
+        ) : actions.isError ? (
+          <ErrorBox error={actions.error} onRetry={() => actions.refetch()} />
+        ) : actions.data.length === 0 ? (
+          <p className="notice">None yet.</p>
+        ) : (
+          <ul className="plain-list stack" aria-label="Rider actions">
+            {actions.data.map((a) => (
+              <ActionCard key={a.id} a={a} />
             ))}
           </ul>
         )}
@@ -153,6 +185,26 @@ function ApprovalCard({ a }: { a: Approval }) {
         </p>
       )}
       {deciding !== null && <DecideDialog a={a} approve={deciding} onClose={() => setDeciding(null)} />}
+    </li>
+  )
+}
+
+function ActionCard({ a }: { a: AssistantAction }) {
+  return (
+    <li className="review-card">
+      <div className="row between">
+        <div className="row">
+          <strong>{ACTION_LABEL[a.action] ?? a.action}</strong>
+          <span className={`badge req-${a.status}`}>{ACTION_STATUS[a.status] ?? a.status}</span>
+        </div>
+        <span className="muted small">{when(a.created_at)}</span>
+      </div>
+      <p>{a.summary}</p>
+      <p className="small">
+        Asked by <strong>{a.requester_name}</strong> ·{' '}
+        <Link to={`/admin/riders/${a.entity_id}`}>rider profile</Link>
+      </p>
+      {a.status === 'FAILED' && a.result && <p className="muted small">{a.result}</p>}
     </li>
   )
 }

@@ -7,6 +7,9 @@ They add to, never replace, the permission checks inside each tool.
 - Output: every rupee amount in the answer must appear in a tool result from
   this run. A model that "rounds" a ₹318.50 bill to ₹300, or invents a
   discount, is stopped and the person gets a safe reply instead.
+- Output (Rider Operations): the same for minutes ("12 min late"). Lateness
+  and silence are what an admin acts on, so the model must repeat the
+  numbers the tools computed, not work out its own.
 """
 
 import re
@@ -23,6 +26,8 @@ _MONEY = re.compile(
     re.IGNORECASE,
 )
 _NUMBER = re.compile(r"[0-9][0-9,]*(?:\.[0-9]+)?")
+# 12 min, 12 mins, 12 minutes, 12-minute
+_MINUTES = re.compile(r"\b([0-9][0-9,]*)[\s-]*(?:min|mins|minutes?)\b", re.IGNORECASE)
 
 
 def _luhn_ok(digits: str) -> bool:
@@ -51,9 +56,13 @@ def _amount(raw: str) -> float | None:
         return None
 
 
+def _known(facts: list[str]) -> set[float]:
+    return {a for fact in facts for n in _NUMBER.findall(fact) if (a := _amount(n)) is not None}
+
+
 def ungrounded_amounts(answer: str, facts: list[str]) -> list[str]:
     """Rupee amounts in the answer that no tool result contains."""
-    known = {a for fact in facts for n in _NUMBER.findall(fact) if (a := _amount(n)) is not None}
+    known = _known(facts)
     missing = []
     for m in _MONEY.finditer(answer):
         raw = m.group(1) or m.group(2)
@@ -61,6 +70,12 @@ def ungrounded_amounts(answer: str, facts: list[str]) -> list[str]:
         if value is not None and value not in known:
             missing.append(raw)
     return missing
+
+
+def ungrounded_minutes(answer: str, facts: list[str]) -> list[str]:
+    """Numbers of minutes in the answer that no tool result contains."""
+    known = _known(facts)
+    return [m.group(1) for m in _MINUTES.finditer(answer) if _amount(m.group(1)) not in known]
 
 
 @input_guardrail(run_in_parallel=False)
@@ -76,6 +91,12 @@ async def amounts_come_from_tools(ctx: RunContextWrapper[AIContext], agent: Agen
     return GuardrailFunctionOutput(output_info={"ungrounded": missing}, tripwire_triggered=bool(missing))
 
 
+@output_guardrail
+async def minutes_come_from_tools(ctx: RunContextWrapper[AIContext], agent: Agent, output) -> GuardrailFunctionOutput:
+    missing = ungrounded_minutes(str(output), ctx.context.facts)
+    return GuardrailFunctionOutput(output_info={"ungrounded_minutes": missing}, tripwire_triggered=bool(missing))
+
+
 CARD_REPLY = (
     "Please don't share card numbers here. QuickServe never needs them in chat, "
     "and I've ignored that message. How else can I help with your order?"
@@ -83,4 +104,8 @@ CARD_REPLY = (
 UNVERIFIED_REPLY = (
     "Sorry, I couldn't put together an answer I could verify against your order details. "
     "Please try asking again, or check the order page for the exact amounts."
+)
+UNVERIFIED_REPLY_ADMIN = (
+    "Sorry, I couldn't put together an answer I could verify against QuickServe's data. "
+    "Please ask again, or check the Live tracking and Alerts pages."
 )

@@ -270,6 +270,32 @@
         "title": "AdminUserOut",
         "type": "object"
       },
+      "AlertCounts": {
+        "properties": {
+          "by_kind": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "By Kind",
+            "type": "object"
+          },
+          "open": {
+            "title": "Open",
+            "type": "integer"
+          },
+          "still_happening": {
+            "title": "Still Happening",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "open",
+          "still_happening",
+          "by_kind"
+        ],
+        "title": "AlertCounts",
+        "type": "object"
+      },
       "AlertEventOut": {
         "properties": {
           "by": {
@@ -766,6 +792,109 @@
         "title": "AssignmentEvent",
         "type": "object"
       },
+      "AssistantActionOut": {
+        "description": "A rider action an admin asked for through the assistant, for the audit list.",
+        "properties": {
+          "action": {
+            "title": "Action",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "entity_id": {
+            "format": "uuid",
+            "title": "Entity Id",
+            "type": "string"
+          },
+          "executed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Executed At"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "requested_by": {
+            "format": "uuid",
+            "title": "Requested By",
+            "type": "string"
+          },
+          "requester_name": {
+            "title": "Requester Name",
+            "type": "string"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Result"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "summary": {
+            "title": "Summary",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "status",
+          "summary",
+          "reason",
+          "requested_by",
+          "requester_name",
+          "entity_id",
+          "decided_at",
+          "executed_at",
+          "result",
+          "created_at"
+        ],
+        "title": "AssistantActionOut",
+        "type": "object"
+      },
       "AssistantInfo": {
         "properties": {
           "description": {
@@ -775,7 +904,8 @@
           "id": {
             "enum": [
               "order_support",
-              "customer_ordering"
+              "customer_ordering",
+              "rider_ops"
             ],
             "title": "Id",
             "type": "string"
@@ -1395,7 +1525,8 @@
             "default": "order_support",
             "enum": [
               "order_support",
-              "customer_ordering"
+              "customer_ordering",
+              "rider_ops"
             ],
             "title": "Assistant",
             "type": "string"
@@ -3600,6 +3731,69 @@
         "title": "NearbyWaiting",
         "type": "object"
       },
+      "NotReporting": {
+        "properties": {
+          "is_demo_fleet": {
+            "title": "Is Demo Fleet",
+            "type": "boolean"
+          },
+          "minutes_since_update": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Minutes Since Update"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "picked_up": {
+            "title": "Picked Up",
+            "type": "boolean"
+          },
+          "restaurant": {
+            "title": "Restaurant",
+            "type": "string"
+          },
+          "rider_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rider Code"
+          },
+          "rider_id": {
+            "format": "uuid",
+            "title": "Rider Id",
+            "type": "string"
+          },
+          "stops_left": {
+            "title": "Stops Left",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rider_id",
+          "rider_code",
+          "name",
+          "is_demo_fleet",
+          "minutes_since_update",
+          "restaurant",
+          "picked_up",
+          "stops_left"
+        ],
+        "title": "NotReporting",
+        "type": "object"
+      },
       "NotificationOut": {
         "properties": {
           "body": {
@@ -4603,7 +4797,7 @@
         "type": "string"
       },
       "PendingOut": {
-        "description": "Something waiting for the customer's Confirm / No thanks.",
+        "description": "Something waiting for the person's Confirm / No thanks.",
         "properties": {
           "action": {
             "title": "Action",
@@ -6183,6 +6377,76 @@
         "title": "RiderOffer",
         "type": "object"
       },
+      "RiderOpsReport": {
+        "properties": {
+          "app_not_reporting": {
+            "items": {
+              "$ref": "#/components/schemas/NotReporting"
+            },
+            "title": "App Not Reporting",
+            "type": "array"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "needs_attention": {
+            "title": "Needs Attention",
+            "type": "integer"
+          },
+          "open_alerts": {
+            "$ref": "#/components/schemas/AlertCounts"
+          },
+          "riders_free": {
+            "title": "Riders Free",
+            "type": "integer"
+          },
+          "riders_on_delivery": {
+            "title": "Riders On Delivery",
+            "type": "integer"
+          },
+          "running_late": {
+            "items": {
+              "$ref": "#/components/schemas/RunningLate"
+            },
+            "title": "Running Late",
+            "type": "array"
+          },
+          "thresholds": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Thresholds",
+            "type": "object"
+          },
+          "waiting_for_rider": {
+            "items": {
+              "$ref": "#/components/schemas/WaitingOrder"
+            },
+            "title": "Waiting For Rider",
+            "type": "array"
+          },
+          "waiting_for_rider_total": {
+            "title": "Waiting For Rider Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "generated_at",
+          "riders_on_delivery",
+          "riders_free",
+          "app_not_reporting",
+          "running_late",
+          "waiting_for_rider",
+          "waiting_for_rider_total",
+          "open_alerts",
+          "needs_attention",
+          "thresholds"
+        ],
+        "title": "RiderOpsReport",
+        "type": "object"
+      },
       "RiderOrder": {
         "description": "An order in a rider's accepted batch, as its rider sees it: both addresses, no prices except their pay.",
         "properties": {
@@ -6893,6 +7157,73 @@
           "role"
         ],
         "title": "RoleChangeIn",
+        "type": "object"
+      },
+      "RunningLate": {
+        "properties": {
+          "already_late": {
+            "title": "Already Late",
+            "type": "boolean"
+          },
+          "is_demo_fleet": {
+            "title": "Is Demo Fleet",
+            "type": "boolean"
+          },
+          "late_by_minutes": {
+            "title": "Late By Minutes",
+            "type": "integer"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "picked_up": {
+            "title": "Picked Up",
+            "type": "boolean"
+          },
+          "promised_by": {
+            "format": "date-time",
+            "title": "Promised By",
+            "type": "string"
+          },
+          "restaurant": {
+            "title": "Restaurant",
+            "type": "string"
+          },
+          "rider_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rider Code"
+          },
+          "rider_id": {
+            "format": "uuid",
+            "title": "Rider Id",
+            "type": "string"
+          },
+          "stops_left": {
+            "title": "Stops Left",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "rider_id",
+          "rider_code",
+          "name",
+          "is_demo_fleet",
+          "restaurant",
+          "late_by_minutes",
+          "already_late",
+          "picked_up",
+          "stops_left",
+          "promised_by"
+        ],
+        "title": "RunningLate",
         "type": "object"
       },
       "SalesReport": {
@@ -8458,6 +8789,45 @@
         ],
         "title": "VerificationStatus",
         "type": "string"
+      },
+      "WaitingOrder": {
+        "properties": {
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "restaurant": {
+            "title": "Restaurant",
+            "type": "string"
+          },
+          "stage": {
+            "enum": [
+              "not_batched",
+              "looking_for_rider",
+              "offered"
+            ],
+            "title": "Stage",
+            "type": "string"
+          },
+          "turned_down_by": {
+            "title": "Turned Down By",
+            "type": "integer"
+          },
+          "waiting_minutes": {
+            "title": "Waiting Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "order_id",
+          "restaurant",
+          "waiting_minutes",
+          "stage",
+          "turned_down_by"
+        ],
+        "title": "WaitingOrder",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -10976,6 +11346,62 @@
         ]
       }
     },
+    "/api/v1/ai/actions": {
+      "get": {
+        "description": "Rider actions admins asked for through the assistant (taking a trip back,\nsuspending a rider), newest first: what each was asked to confirm, who, and\nwhat happened. Every admin sees all of them.",
+        "operationId": "assistant_actions_api_v1_ai_actions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 200,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/AssistantActionOut"
+                  },
+                  "title": "Response Assistant Actions Api V1 Ai Actions Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Assistant Actions",
+        "tags": [
+          "ai",
+          "admin: ai"
+        ]
+      }
+    },
     "/api/v1/ai/approvals": {
       "get": {
         "description": "Requests the assistants passed to support (cancelling an accepted order), newest first.",
@@ -11319,6 +11745,34 @@
         "summary": "Conversation",
         "tags": [
           "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/insights/riders": {
+      "get": {
+        "description": "What needs attention right now: riders whose app stopped reporting on a\ndelivery, trips running late, READY orders waiting for a rider, open alerts.\nComputed from the database (no AI involved), so it works without an AI key.",
+        "operationId": "rider_insights_api_v1_ai_insights_riders_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiderOpsReport"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Rider Insights",
+        "tags": [
+          "ai",
+          "admin: ai"
         ]
       }
     },

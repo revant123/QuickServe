@@ -48,16 +48,8 @@ export function AssistantPanel({
   buttonLabel: string
   buttonClass?: string
 }) {
-  const { user } = useAuth()
   const [open, setOpen] = useState(false)
-  const status = useAiStatus(open && !!user)
-  const [turns, setTurns] = useState<Turn[]>([])
-  const [conversationId, setConversationId] = useState<string | undefined>()
-  const [busy, setBusy] = useState(false)
-  const [draft, setDraft] = useState('')
   const dialog = useRef<HTMLDialogElement>(null)
-  const end = useRef<HTMLDivElement>(null)
-  const queryClient = useQueryClient()
 
   useEffect(() => {
     const d = dialog.current
@@ -65,6 +57,59 @@ export function AssistantPanel({
     if (open && !d.open) d.showModal?.()
     if (!open && d.open) d.close()
   }, [open])
+
+  return (
+    <>
+      <button type="button" className={buttonClass} onClick={() => setOpen(true)}>
+        {buttonLabel}
+      </button>
+      <dialog ref={dialog} className="sheet assistant" aria-labelledby={`ai-${assistant}-title`} onCancel={() => setOpen(false)} onClose={() => setOpen(false)}>
+        <div className="assistant-head">
+          <h2 id={`ai-${assistant}-title`}>{title}</h2>
+          <button type="button" className="icon-btn" aria-label="Close" onClick={() => setOpen(false)}>
+            ✕
+          </button>
+        </div>
+        <AssistantChat assistant={assistant} intro={intro} starters={starters} place={place} orderId={orderId} active={open} />
+      </dialog>
+    </>
+  )
+}
+
+/** Tools whose success changes what other admin pages show. */
+const RIDER_ACTIONS = new Set(['request_trip_reassignment', 'request_rider_suspension'])
+
+/**
+ * The conversation itself: the log, the confirmation cards and the message box.
+ * Used inside the sheet above, and on its own on the admin Assistant page.
+ * `active` delays the status check until the chat is actually shown.
+ */
+export function AssistantChat({
+  assistant,
+  intro,
+  starters = [],
+  place,
+  orderId,
+  active = true,
+  footnote = 'AI can make mistakes. Prices and order details come from QuickServe; anything that changes your cart or order asks you first.',
+}: {
+  assistant: AssistantId
+  intro: string
+  starters?: string[]
+  place?: Place
+  orderId?: string
+  active?: boolean
+  footnote?: string
+}) {
+  const { user } = useAuth()
+  const status = useAiStatus(active && !!user)
+  const [turns, setTurns] = useState<Turn[]>([])
+  const [conversationId, setConversationId] = useState<string | undefined>()
+  const [busy, setBusy] = useState(false)
+  const [draft, setDraft] = useState('')
+  const end = useRef<HTMLDivElement>(null)
+  const queryClient = useQueryClient()
+
   useEffect(() => {
     // Braces matter: Chrome's scrollIntoView now returns a Promise, and an effect
     // that returns anything but a function crashes React on the next update.
@@ -77,9 +122,14 @@ export function AssistantPanel({
   function received(out: ChatOut) {
     setConversationId(out.conversation_id)
     setTurns((t) => [...t, { who: 'assistant', text: out.answer, actions: out.actions, pending: out.pending ?? [] }])
-    // The assistant may have changed the cart or an order: refresh what the app shows.
-    if (out.actions.some((a) => a.status === 'ok' && a.tool === 'add_to_cart')) queryClient.invalidateQueries({ queryKey: ['cart'] })
-    if (out.actions.some((a) => a.status === 'ok' && a.tool.startsWith('request_'))) {
+    // The assistant may have changed the cart, an order or a rider: refresh what the app shows.
+    const done = out.actions.filter((a) => a.status === 'ok').map((a) => a.tool)
+    if (done.includes('add_to_cart')) queryClient.invalidateQueries({ queryKey: ['cart'] })
+    if (done.some((tool) => RIDER_ACTIONS.has(tool))) {
+      queryClient.invalidateQueries({ queryKey: ['admin'] })
+      queryClient.invalidateQueries({ queryKey: ['ai', 'actions'] })
+      queryClient.invalidateQueries({ queryKey: ['ai', 'insights'] })
+    } else if (done.some((tool) => tool.startsWith('request_'))) {
       queryClient.invalidateQueries({ queryKey: ['orders'] })
       queryClient.invalidateQueries({ queryKey: ['order'] })
     }
@@ -119,109 +169,92 @@ export function AssistantPanel({
     send(draft)
   }
 
+  if (!user)
+    return (
+      <p className="notice">
+        <Link to="/login">Log in</Link> to use the assistant.
+      </p>
+    )
+  if (status.isPending) return <p className="muted small">Checking the assistant…</p>
+  if (status.isError) return <p className="notice">Couldn't reach the assistant. Please try again.</p>
+  if (!status.data.configured) return <p className="notice">The AI assistant isn't set up yet. Everything else in QuickServe works as usual.</p>
+  if (!available) return <p className="notice">This assistant isn't available for your account.</p>
   return (
     <>
-      <button type="button" className={buttonClass} onClick={() => setOpen(true)}>
-        {buttonLabel}
-      </button>
-      <dialog ref={dialog} className="sheet assistant" aria-labelledby={`ai-${assistant}-title`} onCancel={() => setOpen(false)} onClose={() => setOpen(false)}>
-        <div className="assistant-head">
-          <h2 id={`ai-${assistant}-title`}>{title}</h2>
-          <button type="button" className="icon-btn" aria-label="Close" onClick={() => setOpen(false)}>
-            ✕
-          </button>
-        </div>
-        {!user ? (
-          <p className="notice">
-            <Link to="/login">Log in</Link> to use the assistant.
-          </p>
-        ) : status.isPending ? (
-          <p className="muted small">Checking the assistant…</p>
-        ) : status.isError ? (
-          <p className="notice">Couldn't reach the assistant. Please try again.</p>
-        ) : !status.data.configured ? (
-          <p className="notice">The AI assistant isn't set up yet. Everything else in QuickServe works as usual.</p>
-        ) : !available ? (
-          <p className="notice">This assistant isn't available for your account.</p>
-        ) : (
-          <>
-            <div className="assistant-log" aria-live="polite">
-              {turns.length === 0 && (
-                <div className="assistant-intro">
-                  <p className="muted small">{intro}</p>
-                  {starters.length > 0 && (
-                    <div className="chips" role="group" aria-label="Try asking">
-                      {starters.map((s) => (
-                        <button key={s} type="button" className="chip" onClick={() => send(s)}>
-                          {s}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              )}
-              {turns.map((t, i) =>
-                t.who === 'user' ? (
-                  <p key={i} className="bubble me">
-                    {t.text}
-                  </p>
-                ) : t.who === 'error' ? (
-                  <p key={i} className="bubble error" role="alert">
-                    {t.text}
-                  </p>
-                ) : (
-                  <div key={i} className="bubble them">
-                    {t.actions.length > 0 && (
-                      <ul className="ai-actions" aria-label="What the assistant did">
-                        {t.actions.map((a, j) => (
-                          <li key={j} className={`ai-action ${a.status === 'ok' ? 'ok' : 'warn'}`}>
-                            {a.label}: {STATUS_WORD[a.status] ?? a.status}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {t.pending.length === 0 && <p>{t.text}</p>}
-                    {t.pending.map((p) => (
-                      <div key={p.id} className="confirm-card" role="group" aria-label="Needs your confirmation">
-                        <p className="eyebrow">Needs your OK</p>
-                        <p>{p.summary}</p>
-                        <div className="row">
-                          <button type="button" className="btn small-btn" disabled={busy} onClick={() => answer(p, true)}>
-                            Yes, go ahead
-                          </button>
-                          <button type="button" className="btn ghost small-btn" disabled={busy} onClick={() => answer(p, false)}>
-                            No thanks
-                          </button>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ),
-              )}
-              {busy && <p className="muted small">Thinking…</p>}
-              <div ref={end} />
-            </div>
-            <form className="assistant-form" onSubmit={onSubmit}>
-              <label htmlFor={`ai-${assistant}-input`} className="visually-hidden">
-                Message
-              </label>
-              <input
-                id={`ai-${assistant}-input`}
-                value={draft}
-                onChange={(e) => setDraft(e.target.value)}
-                maxLength={1000}
-                placeholder="Type a message"
-                autoComplete="off"
-                disabled={!ready || busy}
-              />
-              <button type="submit" className="btn small-btn" disabled={!ready || busy || !draft.trim()}>
-                Send
-              </button>
-            </form>
-            <p className="muted tiny">AI can make mistakes. Prices and order details come from QuickServe; anything that changes your cart or order asks you first.</p>
-          </>
+      <div className="assistant-log" aria-live="polite">
+        {turns.length === 0 && (
+          <div className="assistant-intro">
+            <p className="muted small">{intro}</p>
+            {starters.length > 0 && (
+              <div className="chips" role="group" aria-label="Try asking">
+                {starters.map((s) => (
+                  <button key={s} type="button" className="chip" onClick={() => send(s)}>
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         )}
-      </dialog>
+        {turns.map((t, i) =>
+          t.who === 'user' ? (
+            <p key={i} className="bubble me">
+              {t.text}
+            </p>
+          ) : t.who === 'error' ? (
+            <p key={i} className="bubble error" role="alert">
+              {t.text}
+            </p>
+          ) : (
+            <div key={i} className="bubble them">
+              {t.actions.length > 0 && (
+                <ul className="ai-actions" aria-label="What the assistant did">
+                  {t.actions.map((a, j) => (
+                    <li key={j} className={`ai-action ${a.status === 'ok' ? 'ok' : 'warn'}`}>
+                      {a.label}: {STATUS_WORD[a.status] ?? a.status}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {t.pending.length === 0 && <p>{t.text}</p>}
+              {t.pending.map((p) => (
+                <div key={p.id} className="confirm-card" role="group" aria-label="Needs your confirmation">
+                  <p className="eyebrow">Needs your OK</p>
+                  <p>{p.summary}</p>
+                  <div className="row">
+                    <button type="button" className="btn small-btn" disabled={busy} onClick={() => answer(p, true)}>
+                      Yes, go ahead
+                    </button>
+                    <button type="button" className="btn ghost small-btn" disabled={busy} onClick={() => answer(p, false)}>
+                      No thanks
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ),
+        )}
+        {busy && <p className="muted small">Thinking…</p>}
+        <div ref={end} />
+      </div>
+      <form className="assistant-form" onSubmit={onSubmit}>
+        <label htmlFor={`ai-${assistant}-input`} className="visually-hidden">
+          Message
+        </label>
+        <input
+          id={`ai-${assistant}-input`}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          maxLength={1000}
+          placeholder="Type a message"
+          autoComplete="off"
+          disabled={!ready || busy}
+        />
+        <button type="submit" className="btn small-btn" disabled={!ready || busy || !draft.trim()}>
+          Send
+        </button>
+      </form>
+      <p className="muted tiny">{footnote}</p>
     </>
   )
 }
