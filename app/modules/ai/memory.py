@@ -35,11 +35,7 @@ class ConversationMemory(SessionABC):
                 .limit(n)
             ).scalars()
             items = list(rows)[::-1]
-        # Never start the history halfway through a tool exchange: a tool output
-        # without the call that asked for it confuses the model (and some APIs refuse it).
-        while items and items[0].get("type") == "function_call_output":
-            items.pop(0)
-        return items
+        return complete_exchanges(items)
 
     def _add(self, items: list[dict]) -> None:
         with SessionLocal() as db, transaction(db):
@@ -83,3 +79,17 @@ def _plain(item) -> dict:
     if hasattr(item, "model_dump"):
         return item.model_dump(mode="json", exclude_none=True)
     return dict(item)
+
+
+def complete_exchanges(items: list[dict]) -> list[dict]:
+    """Drop half tool exchanges from the history: a tool output whose call was cut
+    off by the history limit, or a call with no output (a confirmation the
+    customer never answered). Chat Completions APIs refuse either."""
+    calls = {i.get("call_id") for i in items if i.get("type") == "function_call"}
+    outputs = {i.get("call_id") for i in items if i.get("type") == "function_call_output"}
+    return [
+        i
+        for i in items
+        if not (i.get("type") == "function_call" and i.get("call_id") not in outputs)
+        and not (i.get("type") == "function_call_output" and i.get("call_id") not in calls)
+    ]

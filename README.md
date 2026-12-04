@@ -4138,6 +4138,100 @@ All store and owner names are invented; any resemblance to a real business is un
 2. The home page lists the stores that deliver there. Open one: the menu is grouped by category, with jump links at the top.
 3. As the demo owner in the partner app, pick any store from the switcher, look at **Menu** (grouped by category), and **Add a dish**.
 
+### Agentic AI, phase 2: support requests, the food assistant, and human approval
+
+Phase 2 lets the assistants **do** things, not just look them up, under rules that stop them doing anything on their own say-so:
+- **Order Support** can open a support ticket, cancel an order, or ask for a refund.
+- **The food assistant** (Customer Ordering) finds food nearby, plans a meal for a group and a budget with the real bill, and adds dishes to the cart.
+- **Admins** get a Requests page: cancellations waiting for a decision, and support tickets.
+
+```mermaid
+flowchart LR
+    A[Customer asks] --> B{Tool needs a yes?}
+    B -- no --> C[Tool runs, answer]
+    B -- yes --> D[Run pauses, saved on the server]
+    D --> E[Card in the chat: Yes, go ahead / No thanks]
+    E -- yes --> F[Run resumes once, tool runs]
+    E -- no --> G[Model told: customer declined]
+    F --> H{Restaurant already cooking?}
+    H -- no --> I[Cancelled now, full refund]
+    H -- yes --> J[Request for an admin]
+    J --> K[Admin approves / declines on the Requests page]
+    K --> L[Orders service cancels as support, refund, customer notified]
+```
+
+### Q: Which actions need a "yes", and from whom?
+
+| Action | Who says yes | What then runs |
+|---|---|---|
+| Add a dish to the cart | the customer, in the chat | `cart.add_item` (stock and price checks unchanged) |
+| Cancel before the restaurant accepts | the customer | `orders.cancel` as the customer, with a full refund if paid |
+| Cancel or refund after it accepts | the customer, then **an admin** | `orders.cancel` as support, with a full refund |
+| Refund after pickup or delivery | nobody: it's a support ticket | a person reviews it |
+| Open a support ticket | nobody | `support.open_ticket` |
+
+The table comes from one function, `requests.plan_for`. The order state machine already decides who may cancel when: the customer before acceptance, support after it, nobody once the food is **READY**. QuickServe has no partial refunds, so a refund before pickup *is* a cancellation, and anything later is a person's call. The assistant never promises an amount or a time.
+
+### Q: How does a run "pause"?
+
+The Agents SDK lets a tool declare `needs_approval`. When the model calls it, the run stops before the tool executes and returns **interruptions**. The run's state can be serialised, kept, and resumed later with `state.approve(...)` or `state.reject(...)` [218]. The SDK's own advice is to keep that snapshot on the server, check who is deciding, and consume each pending decision once [218]. QuickServe does exactly that:
+1. The paused run is stored in `ai_approvals.run_state`, never sent to the browser. The card shows a sentence **written by code from real data** ("Add 2 × Dal Tadka from Sharma Dhaba (₹110.00 each) to your cart?"), not by the model.
+2. `POST /ai/confirmations/{id}` locks the row. Only the customer who was asked, only while it's `PENDING`, only before it expires (15 minutes). The decision and `run_state = NULL` are saved in one transaction **before** the run resumes, so a double click answers 409 and the tool runs once.
+3. The run is reloaded with a **fresh context built on the server** (`context_override`). Nothing inside the saved state decides who is acting.
+4. Declining resumes the run too: the model is told "The customer chose not to go ahead, so nothing was done" and answers accordingly. The tool never runs.
+
+`needs_approval` can also be a function. Cancellations ask for a yes only when the rules say something would actually happen. "Cancel" on a READY order goes straight to "not possible", without a pointless confirmation first.
+
+### Q: Why doesn't an admin approval resume the AI run too?
+
+Because there's nothing for the model to do. An admin may decide hours later; the customer may have closed the chat; and executing the decision is deterministic. So an admin request is a plain row (`kind = 'admin'`). `POST /ai/approvals/{id}/decision` runs `orders.cancel` as support, exactly as if the admin had done it by hand, and then records `EXECUTED` or `FAILED` and notifies the customer through the outbox.
+
+It's decided in three steps: lock and mark decided, run the action, record the result. If the process died in between, the row is `APPROVED`, never `PENDING` again, so nobody can execute it twice. If the order moved on in the meantime (the food became READY), the state machine refuses, and the request ends `FAILED` with the reason shown on the Requests page. One pending request per order (a partial unique index) means asking again returns the same one.
+
+### Q: What happens to a confirmation the customer ignores?
+
+It expires (the worker marks it, and deletes the saved run), or a new message in the same chat replaces it. Either way it leaves something awkward in the history: the model's tool call with **no result**. Chat Completions APIs refuse that. When a model returns tool calls, the next messages must contain exactly one tool result per call, with matching ids [219]. OpenAI's error reads "An assistant message with 'tool_calls' must be followed by tool messages responding to each 'tool_call_id'" [220].
+
+So the history loader (`memory.complete_exchanges`) drops half exchanges: a call without its result, or a result whose call was cut off by the history limit. `test_a_new_message_replaces_an_unanswered_confirmation` checks that the orphaned call never reaches the model.
+
+### Q: How does "veg for two under ₹250" stay accurate?
+
+Two layers, both code:
+1. **`combos.find`** chooses: one "meal" dish per person (Main Course, Thalis, Rice & Biryani, and so on), plus a side if it still fits. It searches the cheapest few meals of each nearby restaurant, so it runs in milliseconds, with exact `Decimal` totals.
+2. **The real quote.** For the best three, the tool calls `orders.quote`, the same function checkout uses, to get the full bill: delivery, packaging, platform fee, GST.
+
+The budget applies to the food, because the fees depend on distance and time. The assistant is told to give both numbers ("food ₹245.00, ₹320.73 with fees"), and the output guardrail checks that each one appears in a tool result.
+
+### Q: Where is the customer's location from?
+
+The app's "Deliver to" choice, sent with each chat message. It grants nothing: anyone can search anywhere. Search, menus and combos then show only restaurants that deliver there, through the same discovery code the app uses. With no location, the tools say "choose one with Deliver to", rather than guessing a city.
+
+### Q: Support tickets?
+
+There's a new small module (`app/modules/support`): a ticket has a category, a status (OPEN, IN_PROGRESS, RESOLVED, CLOSED) and a history. There is **one open ticket per customer, order and category**, enforced by a partial unique index. The service returns the open one instead of failing, so a repeated tool call or a double tap can't fill the queue with duplicates. Customers open tickets through the assistant (or `POST /support/tickets`); admins work through them on the Requests page.
+
+### Q: What did testing find?
+
+- **The browser found a crash the unit tests couldn't.** The chat's auto-scroll was `useEffect(() => el.scrollIntoView())`. An arrow function without braces returns its value, and current Chrome's `scrollIntoView` returns a Promise. React treats an effect's return value as its clean-up function, so the panel crashed on the next update. The error boundary caught it, but the chat vanished. jsdom has no `scrollIntoView`, so the tests never saw it. **Fix:** braces. **Test:** the panel tests now give jsdom a Chrome-like `scrollIntoView` that returns a Promise, and fail without the fix.
+- **A missing delivery location wasn't logged.** The check ran before the tool runner, so the SDK sent the model plain text and no `ai_tool_calls` row was written. **Fix:** every check now runs inside `run_tool`.
+- **READY orders.** I first treated READY like "being prepared", so support could cancel it. The state machine allows only pickup from READY, so it's now "not possible" for a cancellation and a ticket for a refund. `test_what_each_status_allows` pins the table.
+
+### Q: How do I try it?
+
+1. Switch the assistant on (phase 1, "How do I switch it on?").
+2. As a customer: on the home page, **Ask the food assistant** → "Veg food for two under ₹250" → "add the first one". Confirm the card; the dish is in your cart.
+3. As a customer with an order the restaurant has accepted: open the order, **Help with this order** → "cancel it, it's taking too long". Confirm.
+4. As an admin: **Requests** → approve it. The order is cancelled and refunded, and the customer gets a notification.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `POST /ai/chat` | customer, admin | now also `place` (Deliver to) and `order_id` (the page it was opened from); the answer may carry `pending` confirmations |
+| `POST /ai/confirmations/{id}` | the customer who was asked | `{"approve": true}` or `false`; resumes the run once |
+| `GET /ai/approvals` | admin | requests the assistants passed to support |
+| `POST /ai/approvals/{id}/decision` | admin | approve or decline, with an optional note for the customer |
+| `POST /support/tickets`, `GET /support/tickets` | customer | open (or get the open one), list your own |
+| `GET /admin/support/tickets`, `PATCH /admin/support/tickets/{id}` | admin | the queue, and moving a ticket along |
+
 ### Agentic AI, phase 1: the foundation and the Order Support assistant
 
 QuickServe now has an AI layer: assistants that understand a request, decide which QuickServe data to look at, look it up through the same service functions the app uses, and explain what they found. Phase 1 builds the foundation every assistant shares, plus the first one, **Order Support**: "Why hasn't my order arrived?"
@@ -5344,6 +5438,8 @@ Because the checks failed on `main`, Render didn't deploy the feature at all. Th
 
 **17. A 60 MB import in a process that didn't need it.** The AI work added the Agents SDK. The worker imported the AI service only to delete old conversations, and the notifier imports the worker's health check, so all three processes grew by about 60 MB. CI's Kubernetes cluster OOM-killed the notifier at its 128 MiB limit, and on Render's 512 MB instance the three processes would have reached about 490 MB. **Fix:** the purge moved to a module that imports only SQLAlchemy, and the API loads the SDK on the first AI request. A test starts each process and fails if the SDK is loaded at startup. The lesson: **a dependency costs memory in every process that imports it, directly or not. Measure each process, and keep heavy imports at the edges.**
 
+**18. An effect that returned a Promise.** The assistant's chat auto-scrolled with `useEffect(() => end.current?.scrollIntoView?.())`. Without braces, an arrow function returns its value, and current Chrome's `scrollIntoView` returns a Promise. React treats an effect's return value as its clean-up function, so on the next update it called the Promise and the panel crashed ("destroy is not a function"). The error boundary from bug 16 caught it, but the chat disappeared. Every unit test passed, because jsdom has no `scrollIntoView`. A real browser walk-through found it. **Fix:** braces, so the effect returns nothing. **Test:** the panel tests give jsdom a Chrome-like `scrollIntoView` that returns a Promise, and fail without the fix. The lesson: **an effect must return a clean-up function or nothing, and a test environment that lacks an API can hide how the real one behaves. Check new UI in a real browser.**
+
 ---
 
 ## 12. Project structure and API
@@ -5387,9 +5483,11 @@ quickserve/
 │       ├── payments/             model, service, refunds (public interface), schema, router
 │       ├── outbox/               OutboxEvent model; record(), claim_batch(), retry backoff, retention
 │       ├── notifications/        model, templates (who is told what), service, schema, router
-│       └── ai/                   agentic AI: provider (one place for the LLM), context, tools/ (runner + order tools),
-│                                 diagnosis (pure), guardrails, memory (SDK session on our tables), agents/, router;
-│                                 catalog, conversations, retention: no SDK import (it costs ~60 MB)
+│       ├── support/              support tickets: one open per customer, order and topic; admin queue
+│       └── ai/                   agentic AI: provider (one place for the LLM), context, tools/ (runner; order, support
+│                                 and ordering tools), agents/ (order support, customer ordering), diagnosis and combos
+│                                 (pure), requests (cancel/refund rules, admin decisions), guardrails, memory, router;
+│                                 catalog, conversations, retention, requests: no SDK import (it costs ~60 MB)
 ├── migrations/                   Alembic env + versions
 ├── scripts/
 │   ├── seed.py                   demo data
@@ -5400,7 +5498,7 @@ quickserve/
 │   ├── live_deploy.sh            deploy (or roll back) the live AWS server through SSM (Phase 16)
 │   ├── live_check.py             smoke test of the live site after each deploy (Phase 16)
 │   └── create_test_db.sql        runs on first Postgres container start
-├── tests/                        496 tests, real PostgreSQL and Redis (AI tests use a scripted model)
+├── tests/                        531 tests, real PostgreSQL and Redis (AI tests use a scripted model)
 ├── frontend/                     the apps (Phases 13-14): React + TypeScript (Vite)
 │   ├── src/api/                  openapi-fetch client, generated schema.d.ts, TanStack Query hooks
 │   ├── src/pages/                customer: home, search, menu, cart, checkout, order, my orders, login
@@ -5865,3 +5963,6 @@ Business and tax figures change often; the dates show when each was reported.
 215. Google, *Gemini API Additional Terms of Service*, version effective 7 October 2025 (unpaid services: human reviewers may read, annotate and process API input and output; don't submit sensitive, confidential or personal information). Read the current terms before any real launch. https://ai.google.dev/gemini-api/terms-archive/terms_10_07_25
 216. Groq Community, *Is there a free tier and what are its limits?* (free tier with no credit card, capped by per-minute and per-day rate limits); Groq documentation, *Rate limits*. https://community.groq.com/t/is-there-a-free-tier-and-what-are-its-limits/790
 217. OpenAI Agents SDK documentation, *Tools* (function tools from Python functions, run context, error handling, timeouts on async handlers, agents as tools). https://openai.github.io/openai-agents-python/tools/
+218. OpenAI Agents SDK documentation, *Human-in-the-loop* (needs_approval; runs pause with interruptions; RunState serialised and resumed with approve or reject; keep snapshots server-side, authorise the reviewer, consume each decision once, use idempotency keys). https://github.com/openai/openai-agents-python/blob/main/docs/human_in_the_loop.md
+219. LangChain documentation, *INVALID_TOOL_RESULTS* (after a model returns tool calls, exactly one tool result per call must follow, with matching ids; orphaned tool messages are also refused). https://docs.langchain.com/oss/python/langchain/errors/INVALID_TOOL_RESULTS
+220. OpenAI Developer Community, *Has anyone managed to get a tool_call working when stream=True?* (the API's invalid_request_error: an assistant message with tool_calls must be followed by tool messages responding to each tool_call_id). https://community.openai.com/t/has-anyone-managed-to-get-a-tool-call-working-when-stream-true/498867?page=2

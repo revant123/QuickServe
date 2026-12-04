@@ -3128,3 +3128,142 @@ img.avatar {
   gap: 14px;
   align-items: center;
 }
+
+/* ---------- AI assistant (a sheet over the page) ---------- */
+.sheet.assistant {
+  width: min(520px, calc(100vw - 24px));
+  max-height: min(720px, calc(100vh - 32px));
+  padding: 16px;
+}
+.assistant-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.assistant-log {
+  flex: 1;
+  min-height: 200px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 2px;
+}
+.assistant-intro {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.bubble {
+  margin: 0;
+  padding: 9px 12px;
+  border-radius: 12px;
+  max-width: 88%;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+.bubble.me {
+  align-self: flex-end;
+  background: var(--maroon);
+  color: var(--ivory);
+}
+.bubble.them {
+  align-self: flex-start;
+  background: #fff;
+  border: 1px solid var(--line, #e6d6bd);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bubble.them p {
+  margin: 0;
+}
+.bubble.error {
+  align-self: stretch;
+  background: #fbeaea;
+  color: #7a1324;
+  max-width: none;
+}
+.ai-actions {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.ai-action {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #eef5ec;
+  color: #2f6b3a;
+}
+.ai-action.warn {
+  background: #fdf1e1;
+  color: #8a5300;
+}
+.confirm-card {
+  border: 2px solid var(--gold);
+  border-radius: 10px;
+  padding: 10px 12px;
+  background: var(--ivory);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.confirm-card .row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.assistant-form {
+  display: flex;
+  gap: 8px;
+}
+.assistant-form input {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line, #e6d6bd);
+  font: inherit;
+}
+.tiny {
+  font-size: 11.5px;
+}
+.assistant-cta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* Requests page: AI approval and ticket statuses */
+.req-PENDING,
+.tk-OPEN {
+  background: #fbecc9;
+  color: #7a5212;
+}
+.req-EXECUTED,
+.req-APPROVED,
+.tk-RESOLVED {
+  background: #dcefe1;
+  color: var(--green);
+}
+.req-REJECTED,
+.req-EXPIRED,
+.tk-CLOSED {
+  background: #eee5d3;
+  color: var(--muted);
+}
+.req-FAILED {
+  background: #fbe3e3;
+  color: #7a1324;
+}
+.tk-IN_PROGRESS {
+  background: #dde8f4;
+  color: #1f4a75;
+}

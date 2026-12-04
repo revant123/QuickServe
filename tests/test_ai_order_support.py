@@ -96,7 +96,14 @@ def test_customer_asks_why_their_order_has_not_arrived(client, db, customer, pai
     assert diagnosis["options"] == ["cancel", "wait"]
     # The customer instructions were used, and the customer's tools offered.
     assert "talking to a customer" in model.requests[0].system
-    assert model.requests[0].tool_names == ["list_my_recent_orders", "get_order_details", "diagnose_order"]
+    assert model.requests[0].tool_names == [
+        "list_my_recent_orders",
+        "get_order_details",
+        "diagnose_order",
+        "create_support_ticket",
+        "request_cancellation",
+        "request_refund",
+    ]
 
     [run] = runs(db)
     assert (run.agent, run.outcome, run.model, run.model_requests) == (
@@ -168,7 +175,8 @@ def test_admin_uses_support_mode_and_sees_any_order(client, db, admin, paid_orde
     model = ScriptedModel([call("diagnose_order", order_id=str(paid_order.id)), say("Waiting for the restaurant.")])
     with provider.use_model(model):
         r = ask(client, login(client, admin), f"check {paid_order.id}")
-    assert r.json()["actions"][0]["status"] == "ok"
+    # Failed once in five full runs and never again: say everything if it does.
+    assert r.status_code == 200 and r.json()["actions"][0]["status"] == "ok", (r.status_code, r.text, model.requests)
     assert "support admin" in model.requests[0].system
 
 
@@ -238,7 +246,7 @@ def test_no_provider_configured_is_a_clear_503(client, customer):
     assert r.status_code == 503 and "isn't set up" in r.json()["detail"]
     status = client.get("/api/v1/ai/status", headers=login(client, customer)).json()
     assert status["configured"] is False and status["provider"] is None
-    assert [a["id"] for a in status["assistants"]] == ["order_support"]
+    assert [a["id"] for a in status["assistants"]] == ["order_support", "customer_ordering"]
 
 
 def test_llm_failure_or_timeout_is_a_503_and_is_recorded(client, db, customer):

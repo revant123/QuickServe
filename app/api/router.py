@@ -18,6 +18,7 @@ from app.modules.pricing.router import router as pricing_router
 from app.modules.restaurants.router import router as restaurants_router
 from app.modules.reviews.router import router as reviews_router
 from app.modules.stores.router import router as stores_router
+from app.modules.support.router import router as support_router
 from app.modules.users.router import router as users_router
 
 api_router = APIRouter(prefix="/api/v1")
@@ -43,5 +44,6 @@ for r in (
     coupons_router,
     reviews_router,
     ai_router,
+    support_router,
 ):
     api_router.include_router(r)
