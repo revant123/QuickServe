@@ -29,6 +29,7 @@ const FILTERS: { label: string; role: Role | null }[] = [
 ]
 
 const SECTIONS: { to: string; label: string; badge?: 'reports' | 'alerts' }[] = [
+  { to: '/admin/assistant', label: 'Operations assistant' },
   { to: '/admin/riders', label: 'Rider Management' },
   { to: '/admin/store-owners', label: 'Store Manager Management' },
   { to: '/admin/tracking', label: 'Live tracking' },

@@ -133,7 +133,7 @@ def test_declining_does_nothing(client, db, customer, paid_order):
         r = confirm(client, h, pending["id"], approve=False)
     assert r.json()["answer"] == "Okay, I've left your order as it is."
     # The model was told the customer declined; the tool never ran.
-    assert model.requests[0].items[-1]["output"] == "The customer chose not to go ahead, so nothing was done."
+    assert model.requests[0].items[-1]["output"] == "They chose not to go ahead, so nothing was done."
     assert fresh(db, paid_order).status is S.PAID
     assert approvals(db)[0].status == "REJECTED"
 
