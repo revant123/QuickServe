@@ -11,6 +11,7 @@ from agents import Agent, ModelSettings, RunContextWrapper
 from app.modules.ai.context import AIContext
 from app.modules.ai.guardrails import amounts_come_from_tools, no_card_numbers
 from app.modules.ai.tools.order_tools import ORDER_SUPPORT_TOOLS
+from app.modules.ai.tools.support_tools import SUPPORT_TOOLS
 from app.modules.users.model import Role
 
 NAME = "order_support"
@@ -34,27 +35,39 @@ You are talking to a customer about their own orders.
   against the promised time, and the likely reason.
 - Offer only the options the tool returns: "cancel" means they can cancel it themselves now in the order page;
   "contact_support" means our support team can help; "wait" means it's still progressing.
-- You can't cancel, refund or change orders yourself yet, and you can't see the rider's location. Say so if asked.
+- Cancelling or refunding: call request_cancellation or request_refund with a short reason (ask for one if they
+  didn't give it). The app asks the customer to confirm when needed; don't ask "are you sure?" yourself. Then say
+  exactly what the tool reports: cancelled (refunded or not), sent to support, a ticket, or not possible and why.
+  Never promise a refund, an amount or a time the tool didn't give. There are no partial refunds.
+- If something is wrong that you can't fix (a missing item, food quality, a long delay), offer to open a support
+  ticket with create_support_ticket, using the customer's own words.
+- You can't see the rider's location, and you can't change an order's address or items.
 """
 
 ADMIN = """\
 You are helping a QuickServe support admin look into a customer's order (support mode).
 - Ask for the order id if they didn't give one. Use diagnose_order for status and delay reasons.
 - A rider's stale location is never proof of misconduct: say what the data shows and the innocent explanations.
-- You can't change orders from here yet; suggest the next manual step in the admin tools.
+- You can't change orders from here; suggest the next manual step in the admin tools.
 """
 
 
 def _instructions(ctx: RunContextWrapper[AIContext], agent: Agent) -> str:
-    return COMMON + "\n" + (ADMIN if ctx.context.role is Role.ADMIN else CUSTOMER)
+    text = COMMON + "\n" + (ADMIN if ctx.context.role is Role.ADMIN else CUSTOMER)
+    if ctx.context.order_hint:
+        text += (
+            f"\nThe chat was opened from the page of order {ctx.context.order_hint}; assume that's the one they mean.\n"
+        )
+    return text
 
 
 order_support = Agent[AIContext](
     name=NAME,
     instructions=_instructions,
-    tools=ORDER_SUPPORT_TOOLS,
+    tools=ORDER_SUPPORT_TOOLS + SUPPORT_TOOLS,
     input_guardrails=[no_card_numbers],
     output_guardrails=[amounts_come_from_tools],
-    # Low temperature: support answers should be consistent, not creative.
-    model_settings=ModelSettings(temperature=0.2),
+    # Low temperature: support answers should be consistent, not creative. One tool
+    # call per turn, so a run can pause for at most one confirmation at a time.
+    model_settings=ModelSettings(temperature=0.2, parallel_tool_calls=False),
 )

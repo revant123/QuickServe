@@ -4,7 +4,16 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Assistant = Literal["order_support"]
+Assistant = Literal["order_support", "customer_ordering"]
+
+
+class PlaceIn(BaseModel):
+    """The app's "Deliver to" choice. The customer could search anywhere anyway,
+    so this grants nothing; it just tells the food assistant where to look."""
+
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+    label: str = Field(min_length=1, max_length=120)
 
 
 class ChatIn(BaseModel):
@@ -12,6 +21,22 @@ class ChatIn(BaseModel):
     # Leave out to start a new conversation; send it back to continue one.
     conversation_id: uuid.UUID | None = None
     assistant: Assistant = "order_support"
+    place: PlaceIn | None = None
+    # The order page the chat was opened from: a hint only, every tool still checks ownership.
+    order_id: uuid.UUID | None = None
+
+
+class PendingOut(BaseModel):
+    """Something waiting for the customer's Confirm / No thanks."""
+
+    id: uuid.UUID
+    action: str  # add_to_cart, cancel_order, refund_order
+    summary: str  # "Add 2 x Paneer Tikka from Sharma Dhaba (₹150 each) to your cart?"
+    expires_at: datetime
+
+
+class ConfirmIn(BaseModel):
+    approve: bool
 
 
 class ActionOut(BaseModel):
@@ -24,9 +49,10 @@ class ChatOut(BaseModel):
     conversation_id: uuid.UUID
     run_id: uuid.UUID
     answer: str
-    # answered, input_blocked, output_blocked, max_turns
+    # answered, needs_confirmation, input_blocked, output_blocked, max_turns
     outcome: str
     actions: list[ActionOut]
+    pending: list[PendingOut] = []
 
 
 class AssistantInfo(BaseModel):
@@ -57,3 +83,30 @@ class MessageOut(BaseModel):
 
 class ConversationDetail(ConversationOut):
     messages: list[MessageOut]
+
+
+class ApprovalOut(BaseModel):
+    """A request support must decide, for the admin inbox."""
+
+    id: uuid.UUID
+    action: str
+    status: str
+    summary: str
+    reason: str | None
+    requested_by: uuid.UUID
+    requester_name: str
+    requesting_agent: str
+    entity_type: str
+    entity_id: uuid.UUID
+    decided_by: uuid.UUID | None
+    decided_at: datetime | None
+    decision_note: str | None
+    executed_at: datetime | None
+    result: str | None
+    expires_at: datetime
+    created_at: datetime
+
+
+class DecisionIn(BaseModel):
+    approve: bool
+    note: str | None = Field(default=None, max_length=300)

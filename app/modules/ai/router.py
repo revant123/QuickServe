@@ -8,25 +8,31 @@ model never holds a connection from the (small) pool; tools open their own.
 
 import uuid
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.database.session import get_db
 from app.modules.ai import catalog, conversations, provider
+from app.modules.ai import requests as ai_requests
+from app.modules.ai.context import Place
 from app.modules.ai.schema import (
+    ApprovalOut,
     AssistantInfo,
     ChatIn,
     ChatOut,
+    ConfirmIn,
     ConversationDetail,
     ConversationOut,
+    DecisionIn,
     MessageOut,
     StatusOut,
 )
-from app.modules.auth.dependencies import get_current_user
-from app.modules.users.model import User
+from app.modules.auth.dependencies import get_current_user, require_roles
+from app.modules.users.model import Role, User
 
 router = APIRouter(prefix="/ai", tags=["ai"])
+admin_only = require_roles(Role.ADMIN)
 
 
 @router.get("/status", response_model=StatusOut)
@@ -56,7 +62,47 @@ async def chat(body: ChatIn, db: Session = Depends(get_db), user: User = Depends
 
     user_id, role = user.id, user.role
     db.close()  # give the connection back before waiting on the model
-    return await service.chat(user_id, role, body.message, body.conversation_id, body.assistant)
+    place = Place(body.place.lat, body.place.lng, body.place.label) if body.place else None
+    return await service.chat(user_id, role, body.message, body.conversation_id, body.assistant, place, body.order_id)
+
+
+@router.post("/confirmations/{approval_id}", response_model=ChatOut)
+async def confirm(
+    approval_id: uuid.UUID, body: ConfirmIn, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    """The customer's answer to a confirmation card (approve or not). The paused
+    assistant run resumes once with it and replies. Only the customer who was
+    asked can answer, only once, and only before it expires (409 otherwise)."""
+    from app.modules.ai import service
+
+    user_id, role = user.id, user.role
+    db.close()
+    return await service.confirm(user_id, role, approval_id, body.approve)
+
+
+@router.get("/approvals", response_model=list[ApprovalOut], tags=["admin: ai"])
+def approvals(
+    status: str | None = Query(None, pattern="^(PENDING|APPROVED|REJECTED|EXECUTED|FAILED|EXPIRED)$"),
+    db: Session = Depends(get_db),
+    _: User = Depends(admin_only),
+):
+    """Requests the assistants passed to support (cancelling an accepted order), newest first."""
+    return [_approval_out(a, name) for a, name in ai_requests.admin_requests(db, status)]
+
+
+@router.post("/approvals/{approval_id}/decision", response_model=ApprovalOut, tags=["admin: ai"])
+def decide(approval_id: uuid.UUID, body: DecisionIn, db: Session = Depends(get_db), admin: User = Depends(admin_only)):
+    """Approve (the order is cancelled through the orders service, as support,
+    and refunded) or reject. The customer is notified either way. A request is
+    decided once: a second decision answers 409."""
+    approval = ai_requests.decide(db, approval_id, admin, body.approve, body.note)
+    return _approval_out(approval, db.get(User, approval.requested_by).name)
+
+
+def _approval_out(a, name: str) -> ApprovalOut:
+    return ApprovalOut.model_validate(
+        {**{c: getattr(a, c) for c in ApprovalOut.model_fields if c != "requester_name"}, "requester_name": name}
+    )
 
 
 @router.get("/conversations", response_model=list[ConversationOut])

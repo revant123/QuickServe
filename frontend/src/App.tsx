@@ -39,6 +39,7 @@ const AlertsPage = lazy(() => import('./admin/tracking/AlertsPage').then((m) => 
 const StoreOwnersPage = lazy(() => import('./admin/stores/StoreOwnersPage').then((m) => ({ default: m.StoreOwnersPage })))
 const StoreOwnerProfilePage = lazy(() => import('./admin/stores/StoreOwnerProfilePage').then((m) => ({ default: m.StoreOwnerProfilePage })))
 const StoreAssignmentPage = lazy(() => import('./admin/stores/StoreAssignmentPage').then((m) => ({ default: m.StoreAssignmentPage })))
+const RequestsPage = lazy(() => import('./admin/requests/RequestsPage').then((m) => ({ default: m.RequestsPage })))
 const RiderProfilePage = lazy(() => import('./admin/riders/RiderProfilePage').then((m) => ({ default: m.RiderProfilePage })))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })))
 
@@ -96,6 +97,7 @@ export function App() {
         <Route path="tracking" element={<LiveTrackingPage />} />
         <Route path="alerts" element={<AlertsPage />} />
         <Route path="reports" element={<ReportsPage />} />
+        <Route path="requests" element={<RequestsPage />} />
         <Route path="people" element={<PeoplePage />} />
       </Route>
       <Route
