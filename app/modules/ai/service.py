@@ -5,10 +5,12 @@ Flow (see README "Agentic AI"):
   -> Runner.run(agent, context=AIContext, session=history, model from provider)
   -> guardrails / tools -> record ai_runs + ai_tool_calls -> answer + actions
 
-When a tool needs the customer's confirmation (add to cart, cancel), the SDK
-pauses the run and returns an "interruption". The paused run is saved in
-ai_approvals, on the server only; the customer sees a Confirm / No thanks
-card; confirm() loads the run, records the answer, and resumes it once.
+When a tool needs the person's confirmation (a customer adding to the cart
+or cancelling; an admin suspending a rider), the SDK pauses the run and
+returns an "interruption". The paused run is saved in ai_approvals, on the
+server only; the person sees a Confirm / No thanks card; confirm() loads the
+run, records the answer, and resumes it once. The resumed run also carries
+what was approved (AIContext.approved), from the server's record.
 """
 
 import asyncio
@@ -40,29 +42,34 @@ from app.database.session import SessionLocal, transaction
 from app.modules.ai import catalog, limits, provider
 from app.modules.ai.agents.customer_ordering import customer_ordering
 from app.modules.ai.agents.order_support import order_support
-from app.modules.ai.context import AIContext, Place
-from app.modules.ai.guardrails import CARD_REPLY, UNVERIFIED_REPLY
+from app.modules.ai.agents.rider_ops import rider_ops
+from app.modules.ai.context import AIContext, Approved, Place
+from app.modules.ai.guardrails import CARD_REPLY, UNVERIFIED_REPLY, UNVERIFIED_REPLY_ADMIN
 from app.modules.ai.memory import ConversationMemory
 from app.modules.ai.model import AIApproval, AIConversation, AIRun, AIToolCall
 from app.modules.ai.requests import CONFIRMATION_MINUTES
 from app.modules.ai.schema import ActionOut, ChatOut, PendingOut
-from app.modules.ai.tools import customer_tools, support_tools
+from app.modules.ai.tools import customer_tools, rider_tools, support_tools
 from app.modules.menu.repository import db_now
 from app.modules.users.model import Role, User
 
 log = logging.getLogger("quickserve.ai")
 
 # The agent behind each assistant in catalog.ASSISTANTS.
-AGENTS: dict[str, Agent] = {"order_support": order_support, "customer_ordering": customer_ordering}
-# Tools that pause for the customer, and how to describe each paused call.
-CONFIRMABLE = {**support_tools.CONFIRMABLE, **customer_tools.CONFIRMABLE}
+AGENTS: dict[str, Agent] = {
+    "order_support": order_support,
+    "customer_ordering": customer_ordering,
+    "rider_ops": rider_ops,
+}
+# Tools that pause for the person's confirmation, and how to describe each paused call.
+CONFIRMABLE = {**support_tools.CONFIRMABLE, **customer_tools.CONFIRMABLE, **rider_tools.CONFIRMABLE}
 STATE_VERSION = 1  # bump if a saved run's format changes (the SDK recommends a marker)
 
 # Importing this module loads the SDK; set its tracing switch now.
 provider.configure_sdk()
 
 MAX_TURNS_REPLY = "That needed more steps than I'm allowed. Could you ask about one thing at a time?"
-DECLINED = "The customer chose not to go ahead, so nothing was done."
+DECLINED = "They chose not to go ahead, so nothing was done."
 
 
 def _conversation(
@@ -159,7 +166,9 @@ def _save_confirmation(ctx: AIContext, assistant: str, agent_name: str, item, st
             conversation_id=ctx.conversation_id,
             entity_type=conf.entity_type,
             entity_id=conf.entity_id,
-            arguments={k: v for k, v in args.items() if k in ("order_id", "menu_item_id", "quantity")},
+            arguments=conf.arguments
+            if conf.arguments is not None
+            else {k: v for k, v in args.items() if k in ("order_id", "menu_item_id", "quantity")},
             reason=(str(args.get("reason") or "")[:300] or None),
             call_id=item.call_id,
             run_state=json.dumps(saved),
@@ -205,7 +214,8 @@ async def _run(assistant: str, agent: Agent, run_input, ctx: AIContext, memory: 
         answer, outcome = CARD_REPLY, "input_blocked"
     except OutputGuardrailTripwireTriggered as exc:
         usage = exc.run_data.context_wrapper.usage if getattr(exc, "run_data", None) else None
-        answer, outcome = UNVERIFIED_REPLY, "output_blocked"
+        answer = UNVERIFIED_REPLY_ADMIN if ctx.role is Role.ADMIN else UNVERIFIED_REPLY
+        outcome = "output_blocked"
     except MaxTurnsExceeded:
         answer, outcome = MAX_TURNS_REPLY, "max_turns"
     except (TimeoutError, openai.APIError, ModelBehaviorError) as exc:
@@ -268,8 +278,8 @@ async def chat(
     return await _run(assistant, agent, message, ctx, memory, model)
 
 
-def _consume(user_id: uuid.UUID, approval_id: uuid.UUID, approve: bool) -> tuple[dict, uuid.UUID, str]:
-    """Take the paused run out of the row, atomically: only the customer who was
+def _consume(user_id: uuid.UUID, approval_id: uuid.UUID, approve: bool) -> tuple[dict, uuid.UUID, str, Approved]:
+    """Take the paused run out of the row, atomically: only the person who was
     asked, only once, only before it expires."""
     with SessionLocal() as db:
         with transaction(db):
@@ -291,11 +301,12 @@ def _consume(user_id: uuid.UUID, approval_id: uuid.UUID, approve: bool) -> tuple
                 row.status = "APPROVED" if approve else "REJECTED"
                 row.decided_by, row.decided_at, row.run_state = user_id, func.now(), None
             conversation_id, call_id = row.conversation_id, row.call_id
+            approved = Approved(action=row.action, entity_id=row.entity_id)
         if expired:
             raise Conflict("This took too long to confirm. Ask the assistant again.")
         if conversation_id is None:
             raise Conflict("That conversation was deleted.")
-        return saved, conversation_id, call_id
+        return saved, conversation_id, call_id, approved
 
 
 def _finish(approval_id: uuid.UUID, ctx: AIContext, approved: bool) -> None:
@@ -314,14 +325,20 @@ def _finish(approval_id: uuid.UUID, ctx: AIContext, approved: bool) -> None:
 
 
 async def confirm(user_id: uuid.UUID, role: Role, approval_id: uuid.UUID, approve: bool) -> ChatOut:
-    saved, conversation_id, call_id = await asyncio.to_thread(_consume, user_id, approval_id, approve)
+    saved, conversation_id, call_id, approved = await asyncio.to_thread(_consume, user_id, approval_id, approve)
     assistant = saved["assistant"]
     agent, model = _ready(assistant, role)
     place = Place(**saved["place"]) if saved.get("place") else None
     hint = uuid.UUID(saved["order_hint"]) if saved.get("order_hint") else None
     # A fresh context from the server's records: nothing in the saved run decides who this is.
     ctx = AIContext(
-        user_id=user_id, role=role, conversation_id=conversation_id, run_id=uuid.uuid4(), place=place, order_hint=hint
+        user_id=user_id,
+        role=role,
+        conversation_id=conversation_id,
+        run_id=uuid.uuid4(),
+        place=place,
+        order_hint=hint,
+        approved=approved if approve else None,
     )
     state = await RunState.from_string(agent, saved["state"], context_override=ctx)
     item = next((i for i in state.get_interruptions() if i.call_id == call_id), None)
