@@ -4236,6 +4236,8 @@ Not at first, and the logs couldn't say why. With your permission I made one tes
 
 Render's logs showed only `POST .../chat/completions "400 Bad Request"`. The provider's explanation was saved in the database row for each run (`ai_runs.error`), which an operator can't easily read. So the first fix is to log it: every provider failure now writes an `ai provider error` line at WARNING level. The line holds the error type, the HTTP status, and the provider's own message (`test_the_providers_error_is_logged_for_the_operator`). The message is the provider's response body, so it holds no key and no prompt.
 
+The first version of that line still said only `Error code: 400`. Gemini sends its errors as a JSON *list* (`[{"error": {...}}]`), but the OpenAI client only reads an object (`{"error": {...}}`). So the client's message drops the reason, and the details sit in the exception's `body`. `provider_message()` now reads both shapes, for the log line and for `ai_runs.error`, and the test uses Gemini's list shape.
+
 A 400 on the very first call, before any tool runs, has three likely causes:
 - an API key the provider doesn't accept;
 - a model name it doesn't know;
