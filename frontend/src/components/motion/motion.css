@@ -675,3 +675,159 @@ html {
     transform: none;
   }
 }
+
+/* ---------- Restaurant page: a refined regional header ---------- */
+/* The regional pattern: smaller tiles (75%), lighter (0.9 -> 0.55 strength),
+   clearing behind the dish. */
+.restaurant .menu-hero .wash {
+  width: 133.34%;
+  height: 133.34%;
+  transform: scale(0.75);
+  transform-origin: 0 0;
+  -webkit-mask-image:
+    radial-gradient(ellipse 45% 60% at 50% 42%, transparent 0 40%, #000 100%),
+    linear-gradient(to bottom, #000 35%, transparent 95%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(ellipse 45% 60% at 50% 42%, transparent 0 40%, #000 100%),
+    linear-gradient(to bottom, #000 35%, transparent 95%);
+  mask-composite: intersect;
+}
+
+.restaurant .menu-hero .wash rect:last-child {
+  opacity: 0.68;
+}
+
+.restaurant .menu-hero {
+  background: radial-gradient(ellipse 60% 70% at 50% 40%, #fffaf0 0%, var(--ivory) 55%, var(--beige) 100%);
+}
+
+/* The dish in a decorative gold frame: a fine dotted ring and a warm glow. */
+.restaurant .hero-dish::before,
+.restaurant .hero-dish::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.restaurant .hero-dish::before {
+  inset: -12px;
+  border: 1.5px dashed rgba(214, 166, 60, 0.85);
+}
+
+.restaurant .hero-dish::after {
+  inset: -26px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(232, 198, 106, 0.45), rgba(232, 198, 106, 0) 100%);
+}
+
+/* Name: stronger, with a small gold divider (line, diamond, line) under it. */
+.restaurant .cartouche h1 {
+  color: var(--ink);
+  letter-spacing: 0.01em;
+}
+
+.cartouche-rule {
+  margin-top: 4px;
+  color: var(--gold);
+}
+
+/* ---------- Menu: cleaner sections and dish rows ---------- */
+.menu-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom-color: rgba(214, 166, 60, 0.45);
+}
+
+.menu-section-title::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  rotate: 45deg;
+  background: var(--gold);
+  flex-shrink: 0;
+}
+
+/* Dish pictures: the same light halo as the restaurant cards. */
+.dish-picture .wash {
+  -webkit-mask-image: radial-gradient(closest-side, transparent 0 55%, rgba(0, 0, 0, 0.7) 100%);
+  mask-image: radial-gradient(closest-side, transparent 0 55%, rgba(0, 0, 0, 0.7) 100%);
+}
+
+.dish-picture .wash rect:last-child {
+  opacity: 0.8;
+}
+
+.dish-picture {
+  background: var(--ivory);
+  border-color: rgba(214, 166, 60, 0.55);
+  transition: transform 400ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .dish:hover .dish-picture {
+    transform: scale(1.03);
+  }
+}
+
+/* ---------- Add to cart: clear feedback ---------- */
+.stepper.add {
+  transition:
+    background-color 180ms var(--ease-out),
+    transform 160ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
+}
+
+.stepper.add:hover:not(:disabled) {
+  background: #fff7e6;
+  box-shadow: 0 6px 14px -6px rgba(104, 20, 38, 0.45);
+}
+
+.stepper.add:active:not(:disabled),
+.stepper.on button:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+/* ADD turns into the quantity stepper with a small pop... */
+.stepper.on {
+  animation: qs-pop-in 260ms var(--ease-out);
+}
+
+/* ...and every quantity change pops the number. */
+.stepper-qty {
+  display: inline-block;
+  animation: qs-pop 260ms var(--ease-out);
+}
+
+@keyframes qs-pop-in {
+  from {
+    transform: scale(0.85);
+    opacity: 0.6;
+  }
+}
+
+@keyframes qs-pop {
+  40% {
+    transform: scale(1.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dish-picture,
+  .stepper.add {
+    transition: none;
+  }
+
+  .dish:hover .dish-picture,
+  .stepper.add:active,
+  .stepper.on button:active {
+    transform: none;
+  }
+
+  .stepper.on,
+  .stepper-qty {
+    animation: none;
+  }
+}
