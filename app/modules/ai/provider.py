@@ -41,11 +41,20 @@ def _model(api_key: str, base_url: str | None, model: str, timeout: float) -> "M
     return OpenAIChatCompletionsModel(model=model, openai_client=client)
 
 
+@lru_cache
+def _offline() -> "Model":
+    from app.modules.ai.offline import OfflineModel
+
+    return OfflineModel()
+
+
 def get_model(settings: Settings | None = None) -> "Model | None":
     """The model to run agents with, or None when AI isn't set up."""
     if _override is not None:
         return _override
     settings = settings or get_settings()
+    if settings.ai_offline:
+        return _offline()
     if not settings.ai_configured:
         return None
     return _model(
@@ -58,7 +67,8 @@ def get_model(settings: Settings | None = None) -> "Model | None":
 
 def is_available(settings: Settings | None = None) -> bool:
     """Without building the client (or importing the SDK)."""
-    return _override is not None or (settings or get_settings()).ai_configured
+    settings = settings or get_settings()
+    return _override is not None or settings.ai_configured or settings.ai_offline
 
 
 def provider_host(settings: Settings | None = None) -> str | None:

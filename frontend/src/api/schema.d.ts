@@ -5464,6 +5464,11 @@ export interface components {
             configured: boolean;
             /** Model */
             model: string | null;
+            /**
+             * Offline
+             * @default false
+             */
+            offline: boolean;
             /** Provider */
             provider: string | null;
         };

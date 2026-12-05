@@ -4138,6 +4138,108 @@ All store and owner names are invented; any resemblance to a real business is un
 2. The home page lists the stores that deliver there. Open one: the menu is grouped by category, with jump links at the top.
 3. As the demo owner in the partner app, pick any store from the switcher, look at **Menu** (grouped by category), and **Add a dish**.
 
+### Agentic AI, phase 7: testing, deployment and the demo
+
+The last phase of the AI plan. Its "done when": CI green, and the demo works on the live site (with a key) or in an offline mode. It adds:
+- **A fix for a test that failed at random** and had stopped the live site from updating. The cause was a real bug in the number check.
+- **An offline demo mode** (`AI_OFFLINE_DEMO=true`): the assistants run without a language model, clearly labelled.
+- **Deployment settings**: Docker Compose passes the AI settings through, plus notes in `.env.example` and `render.yaml`. The Docker image was built and checked with the AI.
+- **A demo script for every assistant**: [docs/ai-demo.md](docs/ai-demo.md), a runner (`scripts/ai_demo.py`), and a test that runs the script in CI.
+
+### Q: Why was the live site still on Phase 4?
+
+Render deploys a commit only after CI passes on `main` (`autoDeployTrigger: checksPass` [177]). After the Phase 5 merge, one test failed on `main`, though it had passed on the pull request: `test_minutes_the_tools_never_said_are_blocked`. So Render never deployed Phase 5.
+
+**The cause** was the minutes check, the guardrail that blocks any minute count the tools didn't give. It collected *every* number in the tool results, including digits inside order ids. A random id such as `3f25a7c0-…-4d25-…` contains "25", so the test's invented "25 minutes" sometimes looked grounded. Run 25 times before the fix, the test failed once; after the fix it passed 25 times out of 25.
+
+Randomness is one of the ten root causes of flaky tests in Luo et al.'s study of 201 fixes [230]. Here the flaky test wasn't the problem; it was the symptom. On the live site, a model's invented number could have slipped through whenever it appeared inside an id, a date or a clock time.
+
+**The fix:** before collecting numbers, the check now removes ids, short order references (`#3f25a7c0`), dates, timestamps, clock times (`12:40 PM`) and day-month dates (`05 Dec`). `test_digits_in_ids_dates_and_times_dont_ground_a_number` pins this down for minutes, rupees and percentages. All 146 AI tests still pass, so no honest answer depended on those digits.
+
+Phase 6's merge passed CI, so Phases 5 and 6 are both live now.
+
+### Q: What is the offline demo, and why build it?
+
+A demo shouldn't depend on a free tier's daily quota, an internet connection, or a provider being up. And anyone who clones the repository should be able to see the assistants without signing up for an AI provider.
+
+In testing vocabulary, it's a **fake**: an object with a working implementation that takes a shortcut, which makes it unsuitable for production [231]. `app/modules/ai/offline.py` implements the SDK's `Model` interface, the same slot the real model fills (and the tests' `ScriptedModel`). So everything around it is real: the agents and handoffs, the tools and their permission checks, the guardrails, the confirmation cards, and the run log.
+
+It decides each step with three rules:
+
+| What just happened | What it does | Example |
+|---|---|---|
+| A tool returned | Chain one follow-up if the question asks for it; otherwise answer from the result | after `list_my_recent_orders`, "cancel" leads to `request_cancellation` (a card); anything else leads to `diagnose_order` |
+| An entry agent, no handoff yet | Hand off by keywords, most specific first | "Which orders can go together?" goes to batching, not order help |
+| A specialist | Call the tool whose keywords match, or the specialist's main read tool | "How fast is my kitchen?" calls `prep_times` |
+
+The answer lists the tool's data as short lines, with every number copied exactly.
+
+**It never pretends to be the real assistant.** Every answer starts with "Offline demo (no AI model)". `/ai/status` says `"offline": true`, the chat shows a banner, and `ai_runs.model` is `offline-demo`. It's off by default, and a real key always wins (`test_a_real_key_always_wins`).
+
+**The guardrails apply to it too.** The first help text gave an example, "something for two under ₹400", and the amounts guardrail blocked it, because ₹400 came from no tool. The guardrail doesn't know the stand-in means well, which is the point.
+
+**Its limits:** it understands only plain questions like those in the demo script. It can't choose a dish to add to the cart, and its answers read like lists, not conversation. Showing judgement is the real model's job.
+
+### Q: Where does each place get its AI settings?
+
+| Where | How | Why |
+|---|---|---|
+| Render | `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` in the dashboard | Not in `render.yaml`: values in the file are re-applied on every Blueprint sync, so a key typed in the dashboard would be overwritten [177]. Check with `GET /api/v1/ai/status`. |
+| Docker Compose | `AI_API_KEY: ${AI_API_KEY:-}` and the same for the others, in the shared app block | Compose fills `${VAR:-default}` from your shell or from the `.env` file next to the Compose file [232], so the key never goes in `docker-compose.yml`. `docker compose --profile app config` shows all five app services getting the values. |
+| Your laptop | `.env`, copied from `.env.example` | `.env.example` now documents `AI_OFFLINE_DEMO`. |
+| Kubernetes | Not wired up | The manifests read settings from a ConfigMap and a Secret (`envFrom`); add the AI values to the Secret if you deploy there. |
+
+### Q: Does the AI fit in Render's free 512 MB?
+
+Yes, with room to spare. The free instance has 512 MB [176].
+- **On Render:** Render's memory metrics show the live service (API, worker and notifier in one container) idling at about 245–256 MB.
+- **In Docker on my machine:** the API alone used 95 MB idle and 155 MB after running the whole demo. The Agents SDK is loaded only on the first AI request (phase 1), so that request adds about 60 MB.
+- **Together:** about 310–320 MB once the AI has been used. That's an estimate from adding the two measurements.
+
+The worker's review labelling calls the model over plain HTTP and never loads the SDK.
+
+The first answer after a quiet spell is slow: free services spin down after 15 minutes without traffic [173], and the first AI request also loads the SDK.
+
+### Q: Are the migrations and the Docker image tested?
+
+**Migrations:** in CI, the test job runs `alembic upgrade head` and `alembic check` (do the models and migrations agree?). Then the test session downgrades to `base` and upgrades to `head` again. So every migration's downgrade runs on every pull request. Phase 7 adds no migration.
+
+**Docker:** I built the image from the Dockerfile and ran it with the offline demo. Inside it, the Agents SDK reports 0.26.0, and the demo script passed every step against the container. CI's `docker` job builds and smoke-tests the same Dockerfile on every pull request.
+
+### Q: How does the demo script work?
+
+[docs/ai-demo.md](docs/ai-demo.md) walks through every assistant. For each step it gives who to log in as, where to click, what to type, what you should see, and what the step shows about the design, plus a table of common problems.
+
+`python -m scripts.ai_demo` asks the same questions through the API and prints what the assistant did:
+- **It declines every confirmation card**, so running it never cancels an order, pauses a store or suspends a rider. That matters most on the live site.
+- **Accounts:** locally it uses the seed accounts. For any other server it reads them from environment variables and never prints them.
+- **Strictness:** with the offline demo, each step must use exactly the listed tools. A real model may reasonably choose differently, so for it a difference is printed as a note, not a failure.
+
+`test_every_step_of_the_demo_script_passes_offline` runs the script's steps in CI, so the demo can't quietly stop working.
+
+### Q: What did testing find?
+
+- **The guardrail bug** (above): found by a test failing at random on `main`.
+- **`my_stores` returns `{"stores": [...]}`, not a list**, so the first offline "pause orders" (with no store selected in the app) stopped after the lookup. Found by `test_owner_pause_without_a_selected_store_looks_it_up_first`.
+- **The help text blocked by the amounts guardrail** (above).
+- **"Who is on a delivery?" went to order help**, because "delivery" matched before any rider word did. "on a delivery" is now a rider phrase (`test_routing_words_pick_the_most_specific_specialist`).
+- **The browser walk-through in offline mode** found no page errors:
+  - the banner showed on the owner's and the admin's chats;
+  - "How fast is my kitchen this week?" was passed to the store assistant;
+  - "Pause orders for now" showed the card, and "No thanks" gave "OK, nothing was changed", with the store still open;
+  - the admin's "What needs attention right now?" was passed to rider operations.
+- **Totals:** 20 offline tests; all 635 backend tests and 131 frontend tests pass.
+
+### Q: How do I try it?
+
+- **Offline, on your laptop:** put `AI_OFFLINE_DEMO=true` in `.env`, start the API and the app, and follow [docs/ai-demo.md](docs/ai-demo.md). Or run `python -m scripts.ai_demo`.
+- **With a key:** set `AI_API_KEY`, `AI_BASE_URL` and `AI_MODEL` instead. On Render, set them in the dashboard.
+
+| Endpoint or command | What |
+|---|---|
+| `GET /api/v1/ai/status` | `configured`, `offline`, the model's name, and the assistants this account may use |
+| `python -m scripts.ai_demo [--role customer\|owner\|admin] [--base-url URL]` | runs the demo script and declines every card |
+
 ### Agentic AI, phase 6: one assistant per role (the orchestrator)
 
 Until now every specialist had its own button: "Help with this order", "Ask the food assistant", "Ask the store assistant", "Ask about reviews", "Ask about batching", and so on. To use them, you had to know which helper owned your question. Phase 6 adds one chat per role, called **Ask QuickServe** (`"assistant": "general"`). It passes each question to the right specialist:
@@ -6344,3 +6446,6 @@ Business and tax figures change often; the dates show when each was reported.
 227. OpenAI Agents SDK documentation, *Agent orchestration* (agents as tools: a manager stays in charge, best for one owner of the final answer or shared guardrails in one place; handoffs: the specialist becomes the active agent and replies directly; orchestrating via LLM vs via code). https://raw.githubusercontent.com/openai/openai-agents-python/main/docs/multi_agent.md
 228. Erik Schluntz and Barry Zhang, Anthropic, *Building effective agents*, 19 December 2024 (the routing workflow classifies an input and directs it to a specialised follow-up task; suits distinct categories better handled separately; separation of concerns and more specialised prompts). https://www.anthropic.com/research/building-effective-agents
 229. openai/openai-agents-python pull request #808, *function_tool(is_enabled=...)*, merged 3 June 2025 (the callable is called when the agent runs, to enable or disable a tool based on the context). https://github.com/openai/openai-agents-python/pull/808
+230. Qingzhou Luo, Farah Hariri, Lamyaa Eloussi and Darko Marinov, *An Empirical Analysis of Flaky Tests*, FSE 2014, pp. 643-653 (201 commits that fixed flaky tests in 51 Apache projects; ten root-cause categories, including async wait, concurrency, test order dependency, time and randomness). https://doi.org/10.1145/2635868.2635920
+231. Martin Fowler, *TestDouble*, 17 January 2006 (Gerard Meszaros's test doubles; fake objects have working implementations but take a shortcut that makes them unsuitable for production). https://martinfowler.com/bliki/TestDouble.html
+232. Docker documentation, *Set, use, and manage variables in a Compose file with interpolation* (`${VAR:-default}` uses the default when VAR is unset or empty; the `.env` file next to the Compose file is the default source for interpolation; check the result with `docker compose config`). https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/
