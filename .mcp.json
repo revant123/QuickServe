@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "shadcn": {
+      "command": "sh",
+      "args": ["-c", "cd frontend && exec npx shadcn@4.24.1 mcp"]
+    }
+  }
+}
