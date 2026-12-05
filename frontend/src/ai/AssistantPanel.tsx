@@ -195,6 +195,11 @@ export function AssistantChat({
   if (!available) return <p className="notice">This assistant isn't available for your account.</p>
   return (
     <>
+      {status.data.offline && (
+        <p className="notice small" role="note">
+          <strong>Offline demo.</strong> No AI model is connected: simple rules pick the tools and answer from QuickServe's real data, so only plain questions like the suggestions work. Confirmations and permission checks are real.
+        </p>
+      )}
       <div className="assistant-log" aria-live="polite">
         {turns.length === 0 && (
           <div className="assistant-intro">
