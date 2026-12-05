@@ -267,3 +267,24 @@ def test_a_failure_after_a_handoff_is_logged_against_the_specialist(client, db, 
 def test_riders_have_no_general_assistant(client, make_user, role):
     with provider.use_model(ScriptedModel([])):
         assert general(client, login(client, make_user(role)), "hi").status_code == 403
+
+
+# ---------- What the providers receive ----------
+
+
+def test_every_tool_schema_is_one_groq_accepts():
+    """Found on the live site with Groq: a no-argument tool's schema had "required": []
+    with empty "properties", and Groq refused every request that carried a handoff."""
+    from agents.models.chatcmpl_converter import Converter
+
+    from app.modules.ai.service import AGENTS
+
+    sent = []
+    for agent in [*AGENTS.values(), *ENTRY.values()]:
+        sent += [Converter.tool_to_openai(t)["function"] for t in agent.tools]
+        sent += [Converter.convert_handoff_tool(h)["function"] for h in agent.handoffs]
+    assert {"transfer_to_order_support", "rider_exceptions", "batching_preview"} <= {f["name"] for f in sent}
+    for f in sent:
+        schema = f["parameters"]
+        assert schema.get("properties") or "required" not in schema, f["name"]
+        assert schema["type"] == "object" and schema.get("additionalProperties") is False, f["name"]
