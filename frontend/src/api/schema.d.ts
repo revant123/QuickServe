@@ -972,6 +972,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/insights/store/{store_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Store Insights Page
+         * @description A store's preparation times, sold-out dishes and what reviews complain
+         *     about, computed from the database (no AI involved). The store's own managers
+         *     or an admin; 403 for anyone else.
+         */
+        get: operations["store_insights_page_api_v1_ai_insights_store__store_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/status": {
         parameters: {
             query?: never;
@@ -2680,7 +2702,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "order_support" | "customer_ordering" | "rider_ops";
+            id: "order_support" | "customer_ordering" | "rider_ops" | "store_manager" | "review_insights";
             /** Title */
             title: string;
         };
@@ -2955,6 +2977,25 @@ export interface components {
              */
             acknowledge_prices: boolean;
         };
+        /** CategoryCount */
+        CategoryCount: {
+            /** Category */
+            category: string;
+            /** Label */
+            label: string;
+            /** Mentions */
+            mentions: number;
+            /** Negative */
+            negative: number;
+            /** Negative Percent */
+            negative_percent: number | null;
+            /** Negative Previous */
+            negative_previous: number;
+            /** Positive */
+            positive: number;
+            /** Quotes */
+            quotes: string[];
+        };
         /** ChatIn */
         ChatIn: {
             /**
@@ -2962,7 +3003,7 @@ export interface components {
              * @default order_support
              * @enum {string}
              */
-            assistant: "order_support" | "customer_ordering" | "rider_ops";
+            assistant: "order_support" | "customer_ordering" | "rider_ops" | "store_manager" | "review_insights";
             /** Conversation Id */
             conversation_id?: string | null;
             /** Message */
@@ -2970,6 +3011,8 @@ export interface components {
             /** Order Id */
             order_id?: string | null;
             place?: components["schemas"]["PlaceIn"] | null;
+            /** Store Id */
+            store_id?: string | null;
         };
         /** ChatOut */
         ChatOut: {
@@ -3236,6 +3279,15 @@ export interface components {
             price: string;
             restaurant: components["schemas"]["RestaurantCard"];
         };
+        /** DishPrep */
+        DishPrep: {
+            /** Median Minutes */
+            median_minutes: number;
+            /** Name */
+            name: string;
+            /** Orders */
+            orders: number;
+        };
         /**
          * DispatchConfigIn
          * @description Send only what changes. Ranges mirror the database CHECKs.
@@ -3389,6 +3441,15 @@ export interface components {
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** HourRow */
+        HourRow: {
+            /** Hour */
+            hour: number;
+            /** Median Minutes */
+            median_minutes: number;
+            /** Orders */
+            orders: number;
         };
         /** KitchenCapacityIn */
         KitchenCapacityIn: {
@@ -4239,6 +4300,25 @@ export interface components {
             /** State */
             state: string;
         };
+        /** PrepReport */
+        PrepReport: {
+            /** By Hour */
+            by_hour: components["schemas"]["HourRow"][];
+            /** Median Minutes */
+            median_minutes: number | null;
+            /** Orders Measured */
+            orders_measured: number;
+            /** Over Promise */
+            over_promise: number;
+            /** Over Promise Percent */
+            over_promise_percent: number | null;
+            /** P90 Minutes */
+            p90_minutes: number | null;
+            /** Promised Minutes */
+            promised_minutes: number;
+            /** Slowest Dishes */
+            slowest_dishes: components["schemas"]["DishPrep"][];
+        };
         /**
          * PricingInfo
          * @description What the app shows on a "why am I paying this?" screen.
@@ -4648,6 +4728,27 @@ export interface components {
             restaurant_id: string;
             /** Reviewer */
             reviewer: string;
+        };
+        /** ReviewSummary */
+        ReviewSummary: {
+            /** Average Rating */
+            average_rating: number | null;
+            /** Categories */
+            categories: components["schemas"]["CategoryCount"][];
+            /** Days */
+            days: number;
+            /** Labelled With Comment */
+            labelled_with_comment: number;
+            /** Reviews */
+            reviews: number;
+            /** Sentiment */
+            sentiment: {
+                [key: string]: number;
+            };
+            /** Waiting For Label */
+            waiting_for_label: number;
+            /** With Comment */
+            with_comment: number;
         };
         /**
          * RiderAccountStatus
@@ -5171,6 +5272,36 @@ export interface components {
              */
             slot_start: string;
         };
+        /** SoldOutItem */
+        SoldOutItem: {
+            /**
+             * Last Sold Out At
+             * Format: date-time
+             */
+            last_sold_out_at: string;
+            /** Median Minutes To Sell Out */
+            median_minutes_to_sell_out: number | null;
+            /**
+             * Menu Item Id
+             * Format: uuid
+             */
+            menu_item_id: string;
+            /** Name */
+            name: string;
+            /** Restocks */
+            restocks: number;
+            /** Sold Out Now */
+            sold_out_now: boolean;
+            /** Times Sold Out */
+            times_sold_out: number;
+        };
+        /** SoldOutReport */
+        SoldOutReport: {
+            /** Items */
+            items: components["schemas"]["SoldOutItem"][];
+            /** Sold Out Now */
+            sold_out_now: number;
+        };
         /**
          * SortBy
          * @enum {string}
@@ -5261,6 +5392,31 @@ export interface components {
             /** Sequence */
             sequence: number;
             status: components["schemas"]["OrderStatus"];
+        };
+        /** StoreInsights */
+        StoreInsights: {
+            /** Days */
+            days: number;
+            prep: components["schemas"]["PrepReport"];
+            reviews: components["schemas"]["ReviewSummary"];
+            /**
+             * Since
+             * Format: date-time
+             */
+            since: string;
+            sold_out: components["schemas"]["SoldOutReport"];
+            /** Store */
+            store: string;
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
+            /**
+             * Until
+             * Format: date-time
+             */
+            until: string;
         };
         /** StoreManager */
         StoreManager: {
@@ -7232,6 +7388,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RiderOpsReport"];
+                };
+            };
+        };
+    };
+    store_insights_page_api_v1_ai_insights_store__store_id__get: {
+        parameters: {
+            query?: {
+                /** @description 7, 14 or 30 */
+                days?: number;
+            };
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoreInsights"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

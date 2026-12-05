@@ -7,9 +7,10 @@ They add to, never replace, the permission checks inside each tool.
 - Output: every rupee amount in the answer must appear in a tool result from
   this run. A model that "rounds" a ₹318.50 bill to ₹300, or invents a
   discount, is stopped and the person gets a safe reply instead.
-- Output (Rider Operations): the same for minutes ("12 min late"). Lateness
-  and silence are what an admin acts on, so the model must repeat the
-  numbers the tools computed, not work out its own.
+- Output (Rider Operations, store assistants): the same for minutes ("12 min
+  late") and percentages ("33.3% mention cold food"). These are what people
+  act on, so the model must repeat the numbers the tools computed (rounding
+  to a whole number is allowed), not work out its own.
 """
 
 import re
@@ -26,8 +27,11 @@ _MONEY = re.compile(
     re.IGNORECASE,
 )
 _NUMBER = re.compile(r"[0-9][0-9,]*(?:\.[0-9]+)?")
+# 33.3%, 33 %, 33 percent
+_PERCENT = re.compile(r"(?<![\d.,])([0-9][0-9,]*(?:\.[0-9]+)?)\s*(?:%|per ?cent\b)", re.IGNORECASE)
 # 12 min, 12 mins, 12 minutes, 12-minute
-_MINUTES = re.compile(r"\b([0-9][0-9,]*)[\s-]*(?:min|mins|minutes?)\b", re.IGNORECASE)
+# (a whole number with its decimals: "25.0 min" is 25.0, never "0 min")
+_MINUTES = re.compile(r"(?<![\d.,])([0-9][0-9,]*(?:\.[0-9]+)?)[\s-]*(?:min|mins|minutes?)\b", re.IGNORECASE)
 
 
 def _luhn_ok(digits: str) -> bool:
@@ -72,10 +76,23 @@ def ungrounded_amounts(answer: str, facts: list[str]) -> list[str]:
     return missing
 
 
+def _known_or_rounded(facts: list[str]) -> set[float]:
+    """Tool numbers, plus each one rounded to a whole number ("18.5 min" may be
+    said as "about 19 minutes"). Rounding isn't inventing; anything else is."""
+    known = _known(facts)
+    return known | {float(round(k)) for k in known}
+
+
 def ungrounded_minutes(answer: str, facts: list[str]) -> list[str]:
     """Numbers of minutes in the answer that no tool result contains."""
-    known = _known(facts)
+    known = _known_or_rounded(facts)
     return [m.group(1) for m in _MINUTES.finditer(answer) if _amount(m.group(1)) not in known]
+
+
+def ungrounded_percents(answer: str, facts: list[str]) -> list[str]:
+    """Percentages in the answer that no tool result contains."""
+    known = _known_or_rounded(facts)
+    return [m.group(1) for m in _PERCENT.finditer(answer) if _amount(m.group(1)) not in known]
 
 
 @input_guardrail(run_in_parallel=False)
@@ -95,6 +112,12 @@ async def amounts_come_from_tools(ctx: RunContextWrapper[AIContext], agent: Agen
 async def minutes_come_from_tools(ctx: RunContextWrapper[AIContext], agent: Agent, output) -> GuardrailFunctionOutput:
     missing = ungrounded_minutes(str(output), ctx.context.facts)
     return GuardrailFunctionOutput(output_info={"ungrounded_minutes": missing}, tripwire_triggered=bool(missing))
+
+
+@output_guardrail
+async def percents_come_from_tools(ctx: RunContextWrapper[AIContext], agent: Agent, output) -> GuardrailFunctionOutput:
+    missing = ungrounded_percents(str(output), ctx.context.facts)
+    return GuardrailFunctionOutput(output_info={"ungrounded_percents": missing}, tripwire_triggered=bool(missing))
 
 
 CARD_REPLY = (

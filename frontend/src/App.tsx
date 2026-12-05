@@ -26,6 +26,7 @@ const OrdersBoard = lazy(() => import('./partner/OrdersBoard').then((m) => ({ de
 const MenuManager = lazy(() => import('./partner/MenuManager').then((m) => ({ default: m.MenuManager })))
 const SalesPage = lazy(() => import('./partner/SalesPage').then((m) => ({ default: m.SalesPage })))
 const OffersPage = lazy(() => import('./partner/OffersPage').then((m) => ({ default: m.OffersPage })))
+const InsightsPage = lazy(() => import('./partner/InsightsPage').then((m) => ({ default: m.InsightsPage })))
 const RiderApp = lazy(() => import('./rider/RiderApp').then((m) => ({ default: m.RiderApp })))
 const RiderHome = lazy(() => import('./rider/RiderApp').then((m) => ({ default: m.RiderHome })))
 const EarningsPage = lazy(() => import('./rider/RiderApp').then((m) => ({ default: m.EarningsPage })))
@@ -80,6 +81,7 @@ export function App() {
         <Route path="menu" element={<MenuManager />} />
         <Route path="sales" element={<SalesPage />} />
         <Route path="offers" element={<OffersPage />} />
+        <Route path="insights" element={<InsightsPage />} />
       </Route>
       <Route
         path="admin"

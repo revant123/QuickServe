@@ -28,6 +28,20 @@ def messages_for(event_type: str, p: dict) -> list[Message]:
     """Turn one outbox event into the notifications it causes (possibly none)."""
     if event_type == "support.request_decided":
         return _support_decision(p)
+    if event_type == "store.request_decided":
+        return _store_decision(p)
+    if event_type == "reviews.recurring_issue":  # agentic AI phase 4
+        n, label, place = p["reviews"], p["label"], p["restaurant_name"]
+        return [
+            Message(
+                manager,
+                "reviews.recurring_issue",
+                f"{n} recent reviews mention {label}",
+                f"In the last {p['days']} days, {n} reviews of {place} complained about {label}. "
+                "Insights has the details and what customers said.",
+            )
+            for manager in p["manager_ids"]
+        ]
     customer, place = p["customer_id"], p["restaurant_name"]
     # The store's managers. Events written before store management carry one owner_id.
     managers = p.get("manager_ids") or ([p["owner_id"]] if p.get("owner_id") else [])
@@ -121,3 +135,22 @@ def _support_decision(p: dict) -> list[Message]:
         return []
     title, body = titles[p["status"]]
     return [Message(p["customer_id"], "support.request_decided", title, body)]
+
+
+def _store_decision(p: dict) -> list[Message]:
+    """An admin decided (or nobody did, in time) a store owner's request from the assistant."""
+    place, what = p["restaurant_name"], p.get("what", "your request")
+    note = f" Note from QuickServe: {p['note']}" if p.get("note") else ""
+    titles = {
+        "EXECUTED": ("Request approved", f"{what[:1].upper()}{what[1:]} for {place}: done.{note}"),
+        "REJECTED": ("Request declined", f"QuickServe declined {what} for {place}.{note}"),
+        "FAILED": (
+            "Request couldn't be completed",
+            f"It was approved, but {what} for {place} couldn't be applied.{note}",
+        ),
+        "EXPIRED": ("Request expired", f"Nobody decided {what} for {place} in time. Ask again if you still need it."),
+    }
+    if p["status"] not in titles:
+        return []
+    title, body = titles[p["status"]]
+    return [Message(p["requested_by"], "store.request_decided", title, body)]

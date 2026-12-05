@@ -4138,6 +4138,101 @@ All store and owner names are invented; any resemblance to a real business is un
 2. The home page lists the stores that deliver there. Open one: the menu is grouped by category, with jump links at the top.
 3. As the demo owner in the partner app, pick any store from the switcher, look at **Menu** (grouped by category), and **Add a dish**.
 
+### Agentic AI, phase 4: store operations and review insights
+
+Phase 4 is for restaurants. In the partner app, a new **Insights** tab shows three things, all computed by code from the database (it works with no AI key):
+- **Kitchen speed**
+- **Dishes that sell out**
+- **What reviews complain about**
+
+Two assistants sit on the same page:
+- **Store assistant** (Store Manager): explains the numbers, and makes quick changes to the store after a confirmation.
+- **Review insights** (Review Intelligence): turns reviews into counts and percentages.
+
+In the background, the worker sorts each new review into topics once. When one complaint keeps coming up, it tells the store's managers.
+
+```mermaid
+flowchart LR
+    R[New review] --> W[Worker: label once]
+    W -->|AI set up, budget left| M[Model: topics + sentiment, 20 per request]
+    W -->|no AI / over budget / bad answer| K[Keyword labeller]
+    M --> L[(review_labels)]
+    K --> L
+    L --> S[SQL: counts and percentages]
+    S --> I[Insights page]
+    S --> A[Assistants' tools]
+    L --> N{3 complaints in 7 days?}
+    N -- yes, not told this week --> O[Notification to the store's managers]
+```
+
+### Q: Where do the kitchen numbers come from?
+
+From each order's status history (`stores/insights.py`). **Preparation time** is the time from ACCEPTED to READY, the same measure the Sales page uses.
+
+The page reports the **median** and the **90th percentile** (`percentile_cont` in PostgreSQL, which interpolates between values [225]), not the average. Preparation times are skewed: most orders take 15 to 20 minutes, and a few get forgotten on the counter. With a skewed distribution, the mean is pulled towards the long tail [224], so one 60-minute order would make a 15-minute kitchen look like a 25-minute one. The 90th percentile shows that tail separately.
+
+Each order is compared with the store's own **preparation-time setting**, which the delivery estimate shown to customers is built on. The page also breaks times down by hour of the day (in India time).
+
+It lists the dishes in the slowest orders too, with one honest caveat: a dish in slow orders looks slow even when another dish in those orders caused the wait. So it's labelled as a hint about where to look, it needs at least 3 orders, and the assistant is told to say so.
+
+**Sold out** comes from the stock cycles. A cycle runs from one restock to the next, and `sold_out_at` is when its stock hit zero. "Ran out 3 times in 3 restocks, usually 240 min after restocking" means: make more.
+
+### Q: How are reviews turned into numbers?
+
+In two steps, and the model only does the first:
+1. **Labelling, once per review.** The model sorts each review into eight fixed topics (taste, cold food, portion, packaging, wrong item, late, value, hygiene) and gives a sentiment. Its answer must be JSON using only those topics, for the reviews it was given. Anything else is thrown away, and those reviews get a keyword label instead.
+2. **Counting, always in SQL.** "2 complaints (50% of reviewed comments)" is a `count(*)` over the labels. The percentage is of the reviews with a comment that have been labelled. Unlabelled reviews are shown as "still being read", not silently counted as "not about cold food". A new output guardrail checks that every percentage the assistant says came from a tool. Rounding to a whole number is allowed; inventing a number isn't.
+
+Two constraints shaped this:
+- **Cost.** A free tier allows only a few requests a day [214]. So reviews go 20 to a request, at most 6 requests a day, at most one every 30 minutes (all settings). Without AI, or past the day's budget, a keyword labeller fills in at once, so the page never waits. When the budget allows, the model re-labels keyword-labelled reviews later.
+- **Untrusted text.** A review is text from a stranger. OWASP lists **indirect prompt injection** as the top LLM risk: instructions hidden in content the model reads, such as a document or a web page [223]. One of OWASP's mitigations is to define the output format and check it with deterministic code [223], and that's what step 1 does. The prompt also says the reviews are data. The worst a review written to fool the model can do is mislabel itself.
+
+What leaves QuickServe: each comment and its stars, numbered 1 to 20. No ids and no names. Quotes shown to owners are shortened, with phone numbers and emails masked.
+
+The labelling call is a plain HTTP request, not the Agents SDK. The worker shares Render's 512 MB container with the API, and the SDK costs about 60 MB per process (bug 17). A test checks that the worker never loads it.
+
+### Q: Who says yes to a change in the store?
+
+The rule is: **the assistant never gives anyone more power than they have by hand.**
+
+| Change | Who can do it by hand | Through the assistant |
+|---|---|---|
+| Pause or resume new orders | the store's owner (the "Accepting orders" switch) | the owner confirms in the chat |
+| Switch a dish off or on | the store's owner (the menu switch) | the owner confirms |
+| Kitchen limit (orders per slot) | admins only | an owner's confirmed request goes to the **Requests** page; an admin approves or declines, and the owner is notified. An admin confirms and it changes. |
+
+Each change runs through the same function the app uses (`restaurants.set_open`, `menu.set_availability`, `delivery.set_restaurant_capacity`). It acts only on the exact approval the server recorded, the same safeguard as phase 3.
+
+The Phase 0 plan said **every** store change would need an admin. I changed that for the first two rows. Making an owner wait for an admin to do something they can do in one tap adds friction and no safety: the confirmation card already stops a model, or a review written to trick it, from pausing a store on its own. Changes only admins can make still go to an admin.
+
+### Q: How are stores kept apart?
+
+Every store tool finds the store through `ensure_can_manage`, the same check the partner app's own API uses: an owner's assigned stores, and only while their account is ACTIVE. Another owner's store looks exactly like a missing one, so a tool can't even confirm it exists.
+
+`test_another_owners_store_looks_missing_to_every_tool` asks about Sharma Dhaba as Pind Balluchi's owner, by id, by name, and through a change. All three come back `not_found`, and nothing changes. A suspended owner is told why (`test_a_suspended_owner_is_told_why`). The Insights endpoint answers 403 to anyone but the store's managers and admins.
+
+### Q: When does a store hear about a recurring complaint?
+
+When 3 negative reviews in 7 days share a topic (both numbers are settings), the worker sends the store's managers a notification such as "3 recent reviews mention food arriving cold". It sends at most one per store and topic per 7 days. A `review_issue_notices` row remembers each one, so it isn't sent again on every pass.
+
+### Q: What did testing find?
+
+- **A guardrail that read "25.0 min" as "0 min".** The minutes check's pattern had no decimals, so in "25.0 min" it matched the "0" after the dot. "0" wasn't in the tool result, so a correct answer was blocked. A test that asked "how fast is my kitchen?" caught it (bug 19).
+- **Negative preparation times.** In the browser walk-through, the Insights page showed "-4.5 min" for one hour. My own phase 3 test data had moved some READY events before ACCEPTED. Real orders can't do that, but data fixes and clock problems can, so the report now leaves out an order whose events are out of order instead of showing a negative time. It has a test.
+- **"?days=14" refused.** A `Literal[7, 14, 30]` query parameter didn't accept the string "14", so it's now an int with a check.
+
+### Q: How do I try it?
+
+1. As a store owner: **Insights** (the last tab). The numbers work without AI.
+2. With the assistant switched on: **Ask the store assistant** → "How fast is my kitchen this week?", or "pause orders, we're swamped" (confirm the card). **Ask about reviews** → "What do customers complain about most?"
+3. As an admin: **Operations assistant** → **Ask about reviews** compares stores and rider reviews; **Look into a store** opens the store assistant for any store. Kitchen-limit requests from owners appear on **Requests**.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /ai/insights/store/{id}?days=7` | the store's managers, admins | preparation times, sold-out dishes, review topics (no AI) |
+| `POST /ai/chat` with `"assistant": "store_manager"` or `"review_insights"` | store owners, admins | the store assistants; `store_id` says which store the app has selected |
+| `POST /ai/approvals/{id}/decision` | admins | now also approves a store's kitchen-limit request |
+
 ### Agentic AI, phase 3: rider operations for admins
 
 Phase 3 gives admins an **Operations assistant** page (`/admin/assistant`) with two halves:
@@ -5543,6 +5638,8 @@ Because the checks failed on `main`, Render didn't deploy the feature at all. Th
 
 **18. An effect that returned a Promise.** The assistant's chat auto-scrolled with `useEffect(() => end.current?.scrollIntoView?.())`. Without braces, an arrow function returns its value, and current Chrome's `scrollIntoView` returns a Promise. React treats an effect's return value as its clean-up function, so on the next update it called the Promise and the panel crashed ("destroy is not a function"). The error boundary from bug 16 caught it, but the chat disappeared. Every unit test passed, because jsdom has no `scrollIntoView`. A real browser walk-through found it. **Fix:** braces, so the effect returns nothing. **Test:** the panel tests give jsdom a Chrome-like `scrollIntoView` that returns a Promise, and fail without the fix. The lesson: **an effect must return a clean-up function or nothing, and a test environment that lacks an API can hide how the real one behaves. Check new UI in a real browser.**
 
+**19. A guardrail that read "25.0 min" as "0 min".** The output guardrail checks that every number of minutes the assistant says came from a tool. Its pattern was a run of digits followed by "min", with no decimals. In "Median 25.0 min", the digits "25" are followed by ".", not "min", so the regex engine kept looking and matched the "0" right after the dot: "0 min". "0" wasn't in the tool result, so a correct answer was blocked and the store owner got "I couldn't verify that". A test that asked "how fast is my kitchen?" caught it. **Fix:** the number part takes decimals, and a lookbehind makes sure a match never starts in the middle of a number (`(?<![\d.,])`). The percentage check got the same treatment. **Test:** `test_owner_asks_how_fast_the_kitchen_is` and the guardrail unit tests. The lesson: **a pattern that finds a number inside text needs to know where a number starts. Test it with the formats your own code prints ("25.0").**
+
 ---
 
 ## 12. Project structure and API
@@ -6071,3 +6168,6 @@ Business and tax figures change often; the dates show when each was reported.
 220. OpenAI Developer Community, *Has anyone managed to get a tool_call working when stream=True?* (the API's invalid_request_error: an assistant message with tool_calls must be followed by tool messages responding to each tool_call_id). https://community.openai.com/t/has-anyone-managed-to-get-a-tool-call-working-when-stream-true/498867?page=2
 221. OWASP GenAI Security Project, *LLM06:2025 Excessive Agency* (damaging actions in response to unexpected, ambiguous or manipulated LLM output; root causes: excessive functionality, permissions and autonomy; mitigations include minimum extensions and permissions, actions in the user's own security context, human approval of high-impact actions, and complete mediation). https://genai.owasp.org/llmrisk/llm062025-excessive-agency/
 222. Raja Parasuraman and Dietrich H. Manzey, *Complacency and Bias in Human Use of Automation: An Attentional Integration*, Human Factors 52(3):381-410, June 2010 (automation bias leads to errors of omission and commission when decision aids are imperfect; complacency is found in experts too and isn't overcome by simple practice). https://doi.org/10.1177/0018720810376055
+223. OWASP GenAI Security Project, *LLM01:2025 Prompt Injection* (indirect prompt injections come from external content the model reads, such as websites or files; mitigations include defining and validating expected output formats with deterministic code, separating untrusted content, and human approval for high-risk actions). https://genai.owasp.org/llmrisk/llm01-prompt-injection/
+224. NIST/SEMATECH, *e-Handbook of Statistical Methods*, section 1.3.5.1 *Measures of Location* (for skewed distributions the mean is pulled in the direction of the skew; mean, median and mode differ). https://itl.nist.gov/div898/handbook/eda/section3/eda351.htm
+225. Timescale, *Understanding percentile_cont() and percentile_disc()* (PostgreSQL ordered-set aggregates with WITHIN GROUP; percentile_cont interpolates between values, percentile_disc returns a value from the set). https://timescale.com/learn/understanding-percentile_cont-and-percentile_disc

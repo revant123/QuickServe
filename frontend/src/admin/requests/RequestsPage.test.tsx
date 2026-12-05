@@ -131,4 +131,39 @@ describe('admin Requests page', () => {
     expect(within(list).getByText(/Reason recorded: "No-shows"/)).toBeInTheDocument()
     expect(within(list).getByRole('link', { name: 'rider profile' })).toHaveAttribute('href', '/admin/riders/r1')
   })
+
+  it("shows a store owner's kitchen-limit request and approves it", async () => {
+    let decided = false
+    const request = approval({
+      id: 'ap2',
+      action: 'kitchen_capacity',
+      summary: "Change Sharma Dhaba's kitchen limit from 10 to 12 orders per slot, at the store owner's request",
+      reason: 'Two new cooks start Monday',
+      requester_name: 'Demo Owner',
+      requesting_agent: 'store_manager',
+      entity_type: 'restaurant',
+    })
+    const api = fakeApi((url, req) => {
+      if (url.pathname === '/api/v1/users/me') return { body: ADMIN }
+      if (url.pathname === '/api/v1/ai/approvals') return { body: decided ? [] : [request] }
+      if (url.pathname === '/api/v1/ai/approvals/ap2/decision' && req.method === 'POST') {
+        decided = true
+        return { body: { ...request, status: 'EXECUTED', result: 'Kitchen limit set to 12 orders per slot.' } }
+      }
+      if (url.pathname === '/api/v1/admin/support/tickets') return { body: [] }
+      if (url.pathname === '/api/v1/ai/actions') return { body: [] }
+      return undefined
+    })
+    renderAt('/admin/requests', [{ path: '/admin/requests', element: <RequestsPage /> }])
+    const card = (await screen.findByText(/kitchen limit from 10 to 12/)).closest('li')!
+    expect(within(card).getByText('Kitchen limit')).toBeInTheDocument()
+    expect(within(card).getByText(/Store owner:/)).toHaveTextContent('Store owner: Demo Owner · via the store assistant')
+    await userEvent.click(within(card).getByRole('button', { name: 'Approve' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Approve the new kitchen limit?' })
+    expect(within(dialog).getByLabelText('Note for the store owner (optional)')).toBeInTheDocument()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
+    expect(await screen.findByText('Nothing waiting for a decision.')).toBeInTheDocument()
+    expect(api.calls.find((c) => c.path === '/api/v1/ai/approvals/ap2/decision')!.body).toEqual({ approve: true, note: null })
+  })
 })
+

@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, Query, Response
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
+from app.core.exceptions import Unprocessable
 from app.database.session import get_db
 from app.modules.ai import catalog, conversations, provider, rider_actions
 from app.modules.ai import requests as ai_requests
@@ -32,6 +33,8 @@ from app.modules.ai.schema import (
 from app.modules.auth.dependencies import get_current_user, require_roles
 from app.modules.delivery import ops_report
 from app.modules.delivery.ops_report import RiderOpsReport
+from app.modules.stores import insights as store_insights
+from app.modules.stores.insights import StoreInsights
 from app.modules.users.model import Role, User
 
 router = APIRouter(prefix="/ai", tags=["ai"])
@@ -66,7 +69,9 @@ async def chat(body: ChatIn, db: Session = Depends(get_db), user: User = Depends
     user_id, role = user.id, user.role
     db.close()  # give the connection back before waiting on the model
     place = Place(body.place.lat, body.place.lng, body.place.label) if body.place else None
-    return await service.chat(user_id, role, body.message, body.conversation_id, body.assistant, place, body.order_id)
+    return await service.chat(
+        user_id, role, body.message, body.conversation_id, body.assistant, place, body.order_id, body.store_id
+    )
 
 
 @router.post("/confirmations/{approval_id}", response_model=ChatOut)
@@ -126,6 +131,21 @@ def rider_insights(db: Session = Depends(get_db), _: User = Depends(admin_only))
     delivery, trips running late, READY orders waiting for a rider, open alerts.
     Computed from the database (no AI involved), so it works without an AI key."""
     return ops_report.build(db)
+
+
+@router.get("/insights/store/{store_id}", response_model=StoreInsights, tags=["partners"])
+def store_insights_page(
+    store_id: uuid.UUID,
+    days: int = Query(7, description="7, 14 or 30"),
+    db: Session = Depends(get_db),
+    user: User = Depends(get_current_user),
+):
+    """A store's preparation times, sold-out dishes and what reviews complain
+    about, computed from the database (no AI involved). The store's own managers
+    or an admin; 403 for anyone else."""
+    if days not in (7, 14, 30):
+        raise Unprocessable("days must be 7, 14 or 30")
+    return store_insights.build(db, store_id, user, days)
 
 
 def _approval_out(a, name: str) -> ApprovalOut:

@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { AssistantChat } from '../../ai/AssistantPanel'
+import { AssistantChat, AssistantPanel } from '../../ai/AssistantPanel'
 import { useRiderInsights, type RiderOpsReport } from '../../ai/api'
 import { ErrorBox, Loading } from '../../components/ui'
 import { ALERT_LABEL } from '../tracking/api'
@@ -28,6 +28,26 @@ export function AssistantPage() {
           What needs attention right now, and an assistant to look into it. Late trips and silent apps are signals, not proof: check before acting. The assistant never suspends a
           rider or moves a trip on its own; it asks you first, and every action is listed on the Requests page.
         </p>
+        <div className="row">
+          <AssistantPanel
+            assistant="review_insights"
+            title="Review insights"
+            buttonLabel="Ask about reviews"
+            buttonClass="btn ghost small-btn"
+            intro="Ask which stores get the most complaints about something, or what customers report about riders."
+            starters={['Which stores get the most complaints about cold food?', 'What do customers report about riders?']}
+            footnote="AI can make mistakes. Counts and percentages come from QuickServe's labelled reviews."
+          />
+          <AssistantPanel
+            assistant="store_manager"
+            title="Store assistant"
+            buttonLabel="Look into a store"
+            buttonClass="btn ghost small-btn"
+            intro="Ask about any store's kitchen speed, sold-out dishes or numbers. Changes ask you first."
+            starters={['How is Sharma Dhaba doing this week?']}
+            footnote="AI can make mistakes. Numbers come from QuickServe; any change asks you first."
+          />
+        </div>
       </div>
       <div className="ops-layout">
         <Attention />

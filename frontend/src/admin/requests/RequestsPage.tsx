@@ -69,7 +69,7 @@ export function RequestsPage() {
         <h1 className="page-title">Requests</h1>
         <p className="muted small">
           What the AI assistants handed to a person. They never cancel an accepted order or refund one on their own: you decide here, and approving cancels it through the normal
-          order rules (with a full refund). The customer is notified either way. Rider actions from the operations assistant are listed too, with who confirmed each.
+          order rules (with a full refund). The customer is notified either way. Store owners' kitchen-limit requests wait here too. Rider actions from the operations assistant are listed, with who confirmed each.
         </p>
       </div>
 
@@ -154,16 +154,22 @@ function ApprovalCard({ a }: { a: Approval }) {
     <li className="review-card">
       <div className="row between">
         <div className="row">
-          <strong>{a.action === 'refund_order' ? 'Cancel and refund' : 'Cancel order'}</strong>
+          <strong>{a.action === 'refund_order' ? 'Cancel and refund' : a.action === 'kitchen_capacity' ? 'Kitchen limit' : 'Cancel order'}</strong>
           <span className={`badge req-${a.status}`}>{APPROVAL_STATUS[a.status] ?? a.status}</span>
         </div>
         <span className="muted small">{when(a.created_at)}</span>
       </div>
       <p>{a.summary}</p>
-      <p className="small">
-        Customer: <strong>{a.requester_name}</strong> · order <span className="mono">#{a.entity_id.slice(0, 8)}</span> · via the {a.requesting_agent.replace('_', ' ')}{' '}
-        assistant
-      </p>
+      {a.entity_type === 'restaurant' ? (
+        <p className="small">
+          Store owner: <strong>{a.requester_name}</strong> · via the store assistant
+        </p>
+      ) : (
+        <p className="small">
+          Customer: <strong>{a.requester_name}</strong> · order <span className="mono">#{a.entity_id.slice(0, 8)}</span> · via the {a.requesting_agent.replace('_', ' ')}{' '}
+          assistant
+        </p>
+      )}
       {a.reason && <p className="small">Their reason: “{a.reason}”</p>}
       {a.status === 'PENDING' ? (
         <>
@@ -212,26 +218,31 @@ function ActionCard({ a }: { a: AssistantAction }) {
 function DecideDialog({ a, approve, onClose }: { a: Approval; approve: boolean; onClose: () => void }) {
   const [note, setNote] = useState('')
   const decide = useDecide()
+  const store = a.entity_type === 'restaurant'
   function onSubmit(e: FormEvent) {
     e.preventDefault()
     decide.mutate({ id: a.id, approve, note }, { onSuccess: onClose })
   }
   return (
-    <Modal title={approve ? 'Approve the cancellation?' : 'Decline the request?'} onClose={onClose}>
+    <Modal title={approve ? (store ? 'Approve the new kitchen limit?' : 'Approve the cancellation?') : 'Decline the request?'} onClose={onClose}>
       <form onSubmit={onSubmit} className="stack">
         <p className="small">
-          {approve
-            ? 'The order is cancelled through the normal order rules and refunded in full. If it has moved on (the food is ready or out for delivery), nothing changes and you will see why.'
-            : 'The order stays as it is. The customer is told it was declined.'}
+          {store
+            ? approve
+              ? "The store's kitchen limit changes through the normal delivery settings. Bookings already made are kept. The store owner is notified."
+              : 'Nothing changes. The store owner is told it was declined.'
+            : approve
+              ? 'The order is cancelled through the normal order rules and refunded in full. If it has moved on (the food is ready or out for delivery), nothing changes and you will see why.'
+              : 'The order stays as it is. The customer is told it was declined.'}
         </p>
         <label htmlFor="decision-note" className="strong">
-          Note for the customer (optional)
+          {store ? 'Note for the store owner (optional)' : 'Note for the customer (optional)'}
         </label>
         <input id="decision-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} />
         {decide.isError && <ErrorBox error={decide.error} />}
         <div className="row">
           <button type="submit" className="btn small-btn" disabled={decide.isPending}>
-            {approve ? 'Approve and cancel' : 'Decline'}
+            {approve ? (store ? 'Approve' : 'Approve and cancel') : 'Decline'}
           </button>
           <button type="button" className="btn ghost small-btn" onClick={onClose}>
             Back

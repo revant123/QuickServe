@@ -220,6 +220,17 @@ class Settings(BaseSettings):
     # The SDK's own tracing exports to OpenAI and needs an OpenAI key; off by
     # default. QuickServe records every run and tool call itself (ai_runs).
     ai_sdk_tracing: bool = False
+    # Review labelling (phase 4): the worker sends new reviews to the model in
+    # batches, at most this many batches a day, at most one every few minutes.
+    # A free tier allows few requests a day; reviews wait for the next batch,
+    # and without AI (or past the budget) a keyword labeller fills in.
+    ai_label_batch_size: int = 20
+    ai_label_batches_per_day: int = 6
+    ai_label_interval_minutes: int = 30
+    # Tell a store's managers when one complaint recurs: this many negative
+    # reviews in this many days, at most once per window per complaint.
+    review_issue_threshold: int = 3
+    review_issue_window_days: int = 7
 
     @property
     def ai_configured(self) -> bool:

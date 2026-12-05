@@ -60,6 +60,7 @@ class AIContext:
     # From the app, not the model: the delivery place, and the order the chat was opened from.
     place: Place | None = None
     order_hint: uuid.UUID | None = None
+    store_hint: uuid.UUID | None = None  # the store selected in the partner app
     # Filled in during the run. `facts` is every tool result as text: the output
     # guardrail checks that each rupee amount in the answer appears in one.
     facts: list[str] = field(default_factory=list)
