@@ -238,3 +238,171 @@ html {
   width: 100%;
   min-width: 0;
 }
+
+/* ---------- Home header: "QuickServe शाही रसोई" ----------
+   CSS only. Once on load: the arch draws itself, the name rises in and a gold
+   shine sweeps across it, the Hindi line follows. Then, quietly: a gold glow
+   breathes behind the name, the faint thali turns, a few gold motes drift up. */
+.home .royal-header .brand,
+.home .royal-header .deliver-to {
+  z-index: 1;
+}
+
+/* Soft gold glow behind the name. */
+.home .royal-header::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 6px;
+  width: 340px;
+  height: 150px;
+  translate: -50% 0;
+  background: radial-gradient(closest-side, rgba(232, 198, 106, 0.32), rgba(232, 198, 106, 0) 100%);
+  pointer-events: none;
+  animation: qs-glow 7s ease-in-out infinite alternate;
+}
+
+@keyframes qs-glow {
+  from {
+    opacity: 0.45;
+    scale: 0.92;
+  }
+  to {
+    opacity: 1;
+    scale: 1.06;
+  }
+}
+
+/* A few gold motes drifting up: one 3px dot, the rest are its shadows. */
+.home .royal-header::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 150px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(232, 198, 106, 0.7);
+  box-shadow:
+    -150px 10px 0 0 rgba(232, 198, 106, 0.5),
+    -95px -18px 0 -1px rgba(232, 198, 106, 0.6),
+    -40px 22px 0 0 rgba(232, 198, 106, 0.4),
+    55px -6px 0 -1px rgba(232, 198, 106, 0.6),
+    110px 16px 0 0 rgba(232, 198, 106, 0.45),
+    160px -14px 0 -1px rgba(232, 198, 106, 0.55);
+  pointer-events: none;
+  animation: qs-motes 11s linear infinite;
+}
+
+@keyframes qs-motes {
+  0% {
+    opacity: 0;
+    translate: 0 0;
+  }
+  15%,
+  70% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    translate: 0 -120px;
+  }
+}
+
+/* The faint thali turns very slowly (rotate, so desktop's scale is kept). */
+.home .royal-header > .drawing {
+  animation: qs-turn 90s linear infinite;
+}
+
+@keyframes qs-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+
+/* The arch draws itself once; its dotted inner line fades in after. */
+.home .arch .arch-line {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: qs-draw 1.4s cubic-bezier(0.65, 0, 0.35, 1) 0.1s forwards;
+}
+
+@keyframes qs-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.home .arch .arch-dots {
+  animation: qs-fade-in 0.8s ease-out 1.1s both;
+}
+
+/* The name rises in, then a gold shine sweeps across it once. */
+.home .brand-name {
+  background: linear-gradient(110deg, var(--ivory) 42%, var(--gold-light) 50%, var(--ivory) 58%) 100% 0 / 250% 100% no-repeat;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation:
+    qs-rise-in 0.7s cubic-bezier(0.23, 1, 0.32, 1) 0.2s both,
+    qs-sweep 1.6s ease-in-out 1.2s both;
+}
+
+@keyframes qs-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@keyframes qs-sweep {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+
+.home .brand-sub {
+  animation: qs-sub-in 0.9s ease-out 0.7s both;
+}
+
+/* Fade and rise only: letter-spacing would pull Devanagari letters and matras apart. */
+@keyframes qs-sub-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@keyframes qs-fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home .royal-header::before,
+  .home .royal-header::after,
+  .home .royal-header > .drawing,
+  .home .arch .arch-dots,
+  .home .brand-name,
+  .home .brand-sub {
+    animation: none;
+  }
+
+  .home .royal-header::after {
+    display: none;
+  }
+
+  .home .arch .arch-line {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+
+  .home .brand-name {
+    background: none;
+    color: var(--ivory);
+  }
+}

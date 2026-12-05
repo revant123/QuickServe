@@ -51,12 +51,15 @@ export function Arch() {
   return (
     <svg aria-hidden="true" viewBox="0 0 350 118" className="arch" preserveAspectRatio="xMidYMax meet">
       <path
+        className="arch-line"
+        pathLength={1}
         d="M8,118 L8,66 C8,44 40,34 74,30 C112,26 150,16 175,2 C200,16 238,26 276,30 C310,34 342,44 342,66 L342,118"
         fill="none"
         stroke="#C9A03C"
         strokeWidth="1.6"
       />
       <path
+        className="arch-dots"
         d="M18,118 L18,68 C18,50 46,42 78,38 C114,34 150,25 175,12 C200,25 236,34 272,38 C304,42 332,50 332,68 L332,118"
         fill="none"
         stroke="#C9A03C"
