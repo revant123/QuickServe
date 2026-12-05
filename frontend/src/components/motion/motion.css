@@ -406,3 +406,153 @@ html {
     color: var(--ivory);
   }
 }
+
+/* ---------- Home hero: "Royal thalis from five regions" ----------
+   Depth (maroon to burgundy, a fine gold edge), warm golden light behind the
+   thali, a mandala turning slowly behind it, a few gold particles. CSS/SVG
+   only. Text and buttons sit above every decorative layer. */
+.home .hero {
+  background: radial-gradient(130% 150% at 82% 35%, #7c1d32 0%, var(--maroon) 46%, var(--maroon-dark) 100%);
+  border-color: var(--gold);
+  box-shadow:
+    0 16px 34px -20px rgba(53, 37, 29, 0.6),
+    inset 0 0 0 1px rgba(214, 166, 60, 0.22);
+}
+
+/* The block-print pattern recedes to a whisper so the depth and light show. */
+.home .hero .wash {
+  opacity: 0.1;
+}
+
+.home .hero-text {
+  z-index: 2;
+}
+
+.home .hero-plate {
+  z-index: 1;
+}
+
+/* Warm golden light around the thali. */
+.home .hero::before {
+  content: '';
+  position: absolute;
+  right: -40px;
+  top: 50%;
+  width: 260px;
+  height: 260px;
+  translate: 0 -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(232, 198, 106, 0.34), rgba(214, 166, 60, 0.12) 55%, rgba(214, 166, 60, 0) 100%);
+  pointer-events: none;
+  animation: qs-glow 8s ease-in-out infinite alternate;
+}
+
+/* A few gold particles over the right half (one dot plus its shadows). */
+.home .hero::after {
+  content: '';
+  position: absolute;
+  right: 120px;
+  bottom: 18px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(232, 198, 106, 0.75);
+  box-shadow:
+    40px -20px 0 -0.5px rgba(232, 198, 106, 0.55),
+    85px 6px 0 0 rgba(232, 198, 106, 0.45),
+    -30px -46px 0 -1px rgba(232, 198, 106, 0.5),
+    120px -60px 0 -0.5px rgba(232, 198, 106, 0.6),
+    10px -90px 0 -1px rgba(232, 198, 106, 0.4);
+  pointer-events: none;
+  animation: qs-motes 13s linear infinite 1.5s;
+}
+
+/* The mandala: thin gold lines at ~14%, turning once every 80 s and gently breathing. */
+.hero-mandala {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 300px;
+  height: 300px;
+  translate: -50% -50%;
+  color: var(--gold-light);
+  opacity: 0.16;
+  pointer-events: none;
+  animation:
+    qs-turn 80s linear infinite,
+    qs-breathe-soft 9s ease-in-out infinite alternate;
+}
+
+@keyframes qs-breathe-soft {
+  from {
+    scale: 0.96;
+    opacity: 0.12;
+  }
+  to {
+    scale: 1.04;
+    opacity: 0.18;
+  }
+}
+
+.hero-plate .tilted-card {
+  position: relative;
+}
+
+/* "Explore thalis": a gentle gold glow and lift on hover, clear press and focus. */
+.hero-cta {
+  transition:
+    box-shadow 220ms var(--ease-out),
+    transform 220ms var(--ease-out),
+    background-color 220ms var(--ease-out);
+}
+
+.hero-cta:hover {
+  box-shadow: var(--glow-gold);
+  transform: translateY(-1px) scale(1.02);
+}
+
+.hero-cta:active {
+  transform: scale(0.98);
+  box-shadow: none;
+}
+
+.hero-cta:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.qs-magnet {
+  align-self: flex-start;
+}
+
+@media (min-width: 1024px) {
+  .home .hero::before {
+    right: 0;
+    width: 380px;
+    height: 380px;
+  }
+
+  .home .hero::after {
+    right: 200px;
+    bottom: 30px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home .hero::before,
+  .home .hero::after,
+  .hero-mandala {
+    animation: none;
+  }
+
+  .home .hero::after {
+    display: none;
+  }
+
+  .hero-cta,
+  .hero-cta:hover,
+  .hero-cta:active {
+    transition: none;
+    transform: none;
+  }
+}
