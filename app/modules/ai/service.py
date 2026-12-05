@@ -155,6 +155,7 @@ def _record(ctx: AIContext, agent: str, model: str, outcome: str, started: float
         tools=len(ctx.tool_calls),
         input_tokens=tokens_in,
         output_tokens=tokens_out,
+        error=error,
     )
 
 
@@ -239,6 +240,18 @@ async def _run(assistant: str, agent: Agent, run_input, ctx: AIContext, memory: 
         # The provider is down, slow, rate-limited, or sent something unusable.
         outcome = "timeout" if isinstance(exc, TimeoutError) else "llm_error"
         error = f"{type(exc).__name__}: {str(exc)[:150]}"
+        # The provider's own words ("API key not valid", "Unknown name ...") are what
+        # an operator needs, and they live only in this exception. Its message is the
+        # provider's response body: no key or prompt in it.
+        log_event(
+            log,
+            logging.WARNING,
+            "ai provider error",
+            agent=ctx.handled_by or agent_name,
+            error_type=type(exc).__name__,
+            status=getattr(exc, "status_code", None),
+            detail=str(exc)[:500],
+        )
         await asyncio.to_thread(_record, ctx, ctx.handled_by or agent_name, model_name, outcome, started, usage, error)
         raise ServiceUnavailable("The AI assistant didn't respond. Please try again in a moment.") from None
     except Exception as exc:
