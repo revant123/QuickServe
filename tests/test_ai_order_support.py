@@ -278,6 +278,10 @@ def test_the_providers_error_is_logged_for_the_operator(client, db, customer, ca
     assert record.levelname == "WARNING"
     assert record.fields["status"] == 400 and record.fields["error_type"] == "BadRequestError"
     assert record.fields["agent"] == "order_support"
+    # Gemini sends a JSON list, so the client's own text is just "Error code: 400".
+    # The reason must still reach the log and the run record.
+    assert "API key not valid" in record.fields["detail"]
+    assert "API key not valid" in runs(db)[0].error
 
 
 def test_a_runaway_tool_loop_stops_at_max_turns(client, db, customer, monkeypatch):
