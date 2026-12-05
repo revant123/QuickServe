@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { api, unwrap, type Schemas } from '../api/client'
 import { useBoard } from '../api/partner'
 import type { OrderStatus } from '../api/types'
+import { AttentionBorder } from '../components/motion/AttentionBorder'
+import { HoldToConfirm } from '../components/motion/HoldToConfirm'
 import { ErrorBox, Loading } from '../components/ui'
 import { rupees } from '../lib/money'
 import { STATUS_LABEL } from '../lib/status'
@@ -169,7 +171,7 @@ function TicketCard({ ticket: o, now, onReject }: { ticket: Ticket; now: number;
   const next = NEXT[o.status]
   const left = o.accept_by ? secondsLeft(o.accept_by, now) : null
 
-  return (
+  const card = (
     <article className={`ticket ${o.status === 'PAID' ? 'ticket-new' : ''}`} aria-labelledby={`t-${o.id}`}>
       <header className="ticket-head">
         <h2 id={`t-${o.id}`} className="ticket-id">
@@ -210,9 +212,8 @@ function TicketCard({ ticket: o, now, onReject }: { ticket: Ticket; now: number;
 
       {o.status === 'PAID' && (
         <div className="row">
-          <button type="button" className="btn ghost danger" onClick={onReject} disabled={change.isPending}>
-            Reject
-          </button>
+          {/* Hold to OPEN the reject dialog; rejecting still needs "Reject order" there. */}
+          <HoldToConfirm label="Hold to reject" onHold={onReject} disabled={change.isPending} />
           <button type="button" className="btn grow" onClick={() => change.mutate({ id: o.id, status: 'ACCEPTED' })} disabled={change.isPending || (left !== null && left <= 0)}>
             {change.isPending ? 'Accepting…' : 'Accept'}
           </button>
@@ -225,6 +226,8 @@ function TicketCard({ ticket: o, now, onReject }: { ticket: Ticket; now: number;
       )}
     </article>
   )
+  // A new order waiting to be accepted gets a travelling star round its edge.
+  return o.status === 'PAID' ? <AttentionBorder>{card}</AttentionBorder> : card
 }
 
 function RejectDialog({ ticket, onClose }: { ticket: Ticket | null; onClose: () => void }) {

@@ -1,5 +1,6 @@
 /// <reference types="vitest/config" />
 import react from '@vitejs/plugin-react'
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vite'
 
 // The API runs separately (Docker Compose publishes it on localhost:8001).
@@ -10,6 +11,9 @@ const api = process.env.QUICKSERVE_API ?? 'http://localhost:8001'
 
 export default defineConfig({
   plugins: [react()],
+  // Same "@/" alias as tsconfig: the shadcn CLI writes React Bits components to
+  // src/components/reactbits/ and resolves imports through it.
+  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   server: {
     port: 5180, // QuickKart uses 8080; 5173 is left alone in case another Vite app is running
     strictPort: true,

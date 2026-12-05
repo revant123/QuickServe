@@ -4,7 +4,8 @@ import { AssistantPanel } from '../ai/AssistantPanel'
 import { useNearby } from '../api/queries'
 import type { RestaurantCard, SortBy } from '../api/types'
 import { LocationPicker } from '../components/LocationPicker'
-import { CartBar, ErrorBox, Loading, RatingBadge } from '../components/ui'
+import { CardSkeletons, HeroTilt, InteractiveCard, Shimmer } from '../components/motion'
+import { CartBar, ErrorBox, RatingBadge } from '../components/ui'
 import { useLocationPlace } from '../location/location'
 import { rupees } from '../lib/money'
 import { Arch, Drawing, RegionStrip, RegionWash } from '../theme/Art'
@@ -79,14 +80,18 @@ export function HomePage() {
         <section className="hero" aria-labelledby="hero-title">
           <RegionWash region="north" strength={0.22} />
           <div className="hero-text">
-            <span className="eyebrow">Shahi Thali Utsav</span>
+            <span className="eyebrow">
+              <Shimmer text="Shahi Thali Utsav" />
+            </span>
             <h2 id="hero-title">Royal thalis from five regions</h2>
             <Link to="/search?q=thali" className="btn light">
               Explore thalis
             </Link>
           </div>
           <div className="hero-plate">
-            <HeroDish name="Punjabi Thali" />
+            <HeroTilt size={150}>
+              <HeroDish name="Punjabi Thali" />
+            </HeroTilt>
           </div>
         </section>
 
@@ -128,7 +133,7 @@ export function HomePage() {
           </label>
         </div>
 
-        {near.isPending && <Loading label="Finding restaurants near you" />}
+        {near.isPending && <CardSkeletons label="Finding restaurants near you" />}
         {near.isError && <ErrorBox error={near.error} onRetry={() => near.refetch()} />}
         {near.isSuccess && cards.length === 0 && (
           <p className="empty">
@@ -140,7 +145,9 @@ export function HomePage() {
         <ul className="cards" aria-busy={near.isFetching}>
           {cards.map((r) => (
             <li key={r.id}>
-              <RestaurantCardView card={r} region={r.region} dish={SIGNATURE[r.region]} />
+              <InteractiveCard>
+                <RestaurantCardView card={r} region={r.region} dish={SIGNATURE[r.region]} />
+              </InteractiveCard>
             </li>
           ))}
         </ul>

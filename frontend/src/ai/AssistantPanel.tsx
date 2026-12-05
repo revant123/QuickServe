@@ -1,9 +1,13 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link } from 'react-router'
 import { useQueryClient } from '@tanstack/react-query'
 import { ApiError } from '../api/client'
+import { PALETTE } from '../components/motion/palette'
 import { useAuth } from '../auth/AuthProvider'
 import { answerConfirmation, sendMessage, useAiStatus, type Action, type AssistantId, type ChatOut, type Pending, type Place } from './api'
+
+// Loaded only when the assistant is first busy, so it costs the home page nothing.
+const ThinkingLoader = lazy(() => import('../components/motion/ThinkingLoader').then((m) => ({ default: m.ThinkingLoader })))
 
 type Turn =
   | { who: 'user'; text: string }
@@ -253,7 +257,11 @@ export function AssistantChat({
             </div>
           ),
         )}
-        {busy && <p className="muted small">Thinking…</p>}
+        {busy && (
+          <Suspense fallback={<p className="muted small">Thinking…</p>}>
+            <ThinkingLoader label="Thinking" colors={{ work: PALETTE.maroon, done: PALETTE.green, error: PALETTE.danger }} />
+          </Suspense>
+        )}
         <div ref={end} />
       </div>
       <form className="assistant-form" onSubmit={onSubmit}>
