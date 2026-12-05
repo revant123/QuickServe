@@ -113,6 +113,24 @@ def _conversation(
         return conv.id
 
 
+def provider_message(exc: BaseException) -> str:
+    """What the provider said. Gemini sends its error as a JSON list
+    ([{"error": {...}}]); the OpenAI client only reads {"error": {...}}, so for
+    Gemini the exception text is just "Error code: 400" and the reason is in .body."""
+    body = getattr(exc, "body", None)
+    errors = body if isinstance(body, list) else [body]
+    messages = [
+        f"{e['error'].get('status', '')} {e['error'].get('message', '')}".strip()
+        for e in errors
+        if isinstance(e, dict) and isinstance(e.get("error"), dict)
+    ]
+    if messages:
+        return f"{exc}: " + "; ".join(messages)
+    if body and not isinstance(body, dict | list):
+        return f"{exc}: {str(body)[:300]}"
+    return str(exc)
+
+
 def _record(ctx: AIContext, agent: str, model: str, outcome: str, started: float, usage, error: str | None) -> None:
     s = get_settings()
     latency = time.monotonic() - started
@@ -239,9 +257,10 @@ async def _run(assistant: str, agent: Agent, run_input, ctx: AIContext, memory: 
     except (TimeoutError, openai.APIError, ModelBehaviorError) as exc:
         # The provider is down, slow, rate-limited, or sent something unusable.
         outcome = "timeout" if isinstance(exc, TimeoutError) else "llm_error"
-        error = f"{type(exc).__name__}: {str(exc)[:150]}"
+        detail = provider_message(exc)
+        error = f"{type(exc).__name__}: {detail[:150]}"
         # The provider's own words ("API key not valid", "Unknown name ...") are what
-        # an operator needs, and they live only in this exception. Its message is the
+        # an operator needs, and they live only in this exception. They come from the
         # provider's response body: no key or prompt in it.
         log_event(
             log,
@@ -250,7 +269,7 @@ async def _run(assistant: str, agent: Agent, run_input, ctx: AIContext, memory: 
             agent=ctx.handled_by or agent_name,
             error_type=type(exc).__name__,
             status=getattr(exc, "status_code", None),
-            detail=str(exc)[:500],
+            detail=detail[:500],
         )
         await asyncio.to_thread(_record, ctx, ctx.handled_by or agent_name, model_name, outcome, started, usage, error)
         raise ServiceUnavailable("The AI assistant didn't respond. Please try again in a moment.") from None
