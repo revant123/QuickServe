@@ -907,7 +907,8 @@
               "customer_ordering",
               "rider_ops",
               "store_manager",
-              "review_insights"
+              "review_insights",
+              "batching"
             ],
             "title": "Id",
             "type": "string"
@@ -961,6 +962,104 @@
           "is_available"
         ],
         "title": "AvailabilityUpdate",
+        "type": "object"
+      },
+      "BatchingPreview": {
+        "properties": {
+          "free_by_bag": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Free By Bag",
+            "type": "object"
+          },
+          "generated_at": {
+            "format": "date-time",
+            "title": "Generated At",
+            "type": "string"
+          },
+          "pending_batches": {
+            "items": {
+              "$ref": "#/components/schemas/PendingBatch"
+            },
+            "title": "Pending Batches",
+            "type": "array"
+          },
+          "riders_free": {
+            "title": "Riders Free",
+            "type": "integer"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/BatchingSettings"
+          },
+          "waiting_orders": {
+            "items": {
+              "$ref": "#/components/schemas/app__modules__delivery__batch_plan__WaitingOrder"
+            },
+            "title": "Waiting Orders",
+            "type": "array"
+          },
+          "would_form": {
+            "items": {
+              "$ref": "#/components/schemas/PlannedBatch"
+            },
+            "title": "Would Form",
+            "type": "array"
+          }
+        },
+        "required": [
+          "generated_at",
+          "settings",
+          "riders_free",
+          "free_by_bag",
+          "waiting_orders",
+          "would_form",
+          "pending_batches"
+        ],
+        "title": "BatchingPreview",
+        "type": "object"
+      },
+      "BatchingSettings": {
+        "properties": {
+          "batch_radius_km": {
+            "title": "Batch Radius Km",
+            "type": "number"
+          },
+          "batching_window_seconds": {
+            "title": "Batching Window Seconds",
+            "type": "integer"
+          },
+          "enforce_rider_capacity": {
+            "title": "Enforce Rider Capacity",
+            "type": "boolean"
+          },
+          "max_batch_orders": {
+            "title": "Max Batch Orders",
+            "type": "integer"
+          },
+          "max_batch_orders_now": {
+            "title": "Max Batch Orders Now",
+            "type": "integer"
+          },
+          "max_extra_minutes": {
+            "title": "Max Extra Minutes",
+            "type": "number"
+          },
+          "max_route_minutes": {
+            "title": "Max Route Minutes",
+            "type": "number"
+          }
+        },
+        "required": [
+          "max_batch_orders",
+          "max_batch_orders_now",
+          "batch_radius_km",
+          "max_extra_minutes",
+          "max_route_minutes",
+          "batching_window_seconds",
+          "enforce_rider_capacity"
+        ],
+        "title": "BatchingSettings",
         "type": "object"
       },
       "BestSellerRow": {
@@ -1588,7 +1687,8 @@
               "customer_ordering",
               "rider_ops",
               "store_manager",
-              "review_insights"
+              "review_insights",
+              "batching"
             ],
             "title": "Assistant",
             "type": "string"
@@ -4916,6 +5016,45 @@
         "title": "PaymentStatus",
         "type": "string"
       },
+      "PendingBatch": {
+        "properties": {
+          "batch_id": {
+            "format": "uuid",
+            "title": "Batch Id",
+            "type": "string"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          },
+          "restaurant": {
+            "title": "Restaurant",
+            "type": "string"
+          },
+          "stage": {
+            "title": "Stage",
+            "type": "string"
+          },
+          "turned_down_by": {
+            "title": "Turned Down By",
+            "type": "integer"
+          },
+          "waiting_minutes": {
+            "title": "Waiting Minutes",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "batch_id",
+          "restaurant",
+          "orders",
+          "waiting_minutes",
+          "stage",
+          "turned_down_by"
+        ],
+        "title": "PendingBatch",
+        "type": "object"
+      },
       "PendingOut": {
         "description": "Something waiting for the person's Confirm / No thanks.",
         "properties": {
@@ -5069,6 +5208,56 @@
           "label"
         ],
         "title": "PlaceOut",
+        "type": "object"
+      },
+      "PlannedBatch": {
+        "properties": {
+          "extra_minutes": {
+            "title": "Extra Minutes",
+            "type": "number"
+          },
+          "goes_now": {
+            "title": "Goes Now",
+            "type": "boolean"
+          },
+          "order_ids": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "title": "Order Ids",
+            "type": "array"
+          },
+          "refs": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Refs",
+            "type": "array"
+          },
+          "restaurant": {
+            "title": "Restaurant",
+            "type": "string"
+          },
+          "route_minutes": {
+            "title": "Route Minutes",
+            "type": "number"
+          },
+          "why": {
+            "title": "Why",
+            "type": "string"
+          }
+        },
+        "required": [
+          "restaurant",
+          "refs",
+          "order_ids",
+          "route_minutes",
+          "extra_minutes",
+          "goes_now",
+          "why"
+        ],
+        "title": "PlannedBatch",
         "type": "object"
       },
       "PrepReport": {
@@ -6678,7 +6867,7 @@
           },
           "waiting_for_rider": {
             "items": {
-              "$ref": "#/components/schemas/WaitingOrder"
+              "$ref": "#/components/schemas/app__modules__delivery__ops_report__WaitingOrder"
             },
             "title": "Waiting For Rider",
             "type": "array"
@@ -9167,7 +9356,41 @@
         "title": "VerificationStatus",
         "type": "string"
       },
-      "WaitingOrder": {
+      "app__modules__delivery__batch_plan__WaitingOrder": {
+        "properties": {
+          "due_in_minutes": {
+            "title": "Due In Minutes",
+            "type": "integer"
+          },
+          "order_id": {
+            "format": "uuid",
+            "title": "Order Id",
+            "type": "string"
+          },
+          "ready_minutes": {
+            "title": "Ready Minutes",
+            "type": "integer"
+          },
+          "ref": {
+            "title": "Ref",
+            "type": "string"
+          },
+          "restaurant": {
+            "title": "Restaurant",
+            "type": "string"
+          }
+        },
+        "required": [
+          "order_id",
+          "ref",
+          "restaurant",
+          "ready_minutes",
+          "due_in_minutes"
+        ],
+        "title": "WaitingOrder",
+        "type": "object"
+      },
+      "app__modules__delivery__ops_report__WaitingOrder": {
         "properties": {
           "order_id": {
             "format": "uuid",
@@ -12122,6 +12345,34 @@
         "summary": "Conversation",
         "tags": [
           "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/insights/batching": {
+      "get": {
+        "description": "What's waiting to go out: READY orders with no batch, the trips the planner\nwould group them into now (and whether dispatch sends each now or waits for a\npartner), batches waiting for a rider, free riders by bag size, and the\nbatching settings. The real planner, run without writing (no AI involved).",
+        "operationId": "batching_insights_api_v1_ai_insights_batching_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BatchingPreview"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Batching Insights",
+        "tags": [
+          "ai",
+          "admin: ai"
         ]
       }
     },

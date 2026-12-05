@@ -25,6 +25,23 @@ const EMPTY = {
   needs_attention: 0,
   thresholds: { app_not_reporting_after_minutes: 5, waiting_for_rider_after_minutes: 5, delayed_alert_after_minutes: 10 },
 }
+const NO_BATCHING = {
+  generated_at: '2026-12-05T10:00:00Z',
+  settings: {
+    max_batch_orders: 2,
+    max_batch_orders_now: 2,
+    batch_radius_km: 1.5,
+    max_extra_minutes: 8,
+    max_route_minutes: 45,
+    batching_window_seconds: 75,
+    enforce_rider_capacity: false,
+  },
+  riders_free: 0,
+  free_by_bag: {},
+  waiting_orders: [],
+  would_form: [],
+  pending_batches: [],
+}
 const rider = { rider_id: 'r1', rider_code: 'QSR-1004', name: 'Ravi Kumar', is_demo_fleet: false }
 const BUSY = {
   ...EMPTY,
@@ -50,6 +67,7 @@ describe('admin Operations assistant page', () => {
     fakeApi((url) => {
       if (url.pathname === '/api/v1/users/me') return { body: ADMIN }
       if (url.pathname === '/api/v1/ai/insights/riders') return { body: BUSY }
+      if (url.pathname === '/api/v1/ai/insights/batching') return { body: NO_BATCHING }
       if (url.pathname === '/api/v1/ai/status') return { body: STATUS(false) }
       return undefined
     })
@@ -70,6 +88,7 @@ describe('admin Operations assistant page', () => {
     const api = fakeApi((url) => {
       if (url.pathname === '/api/v1/users/me') return { body: ADMIN }
       if (url.pathname === '/api/v1/ai/insights/riders') return { body: EMPTY }
+      if (url.pathname === '/api/v1/ai/insights/batching') return { body: NO_BATCHING }
       if (url.pathname === '/api/v1/ai/status') return { body: STATUS(true) }
       if (url.pathname === '/api/v1/ai/chat')
         return {
@@ -96,6 +115,7 @@ describe('admin Operations assistant page', () => {
     const api = fakeApi((url, request) => {
       if (url.pathname === '/api/v1/users/me') return { body: ADMIN }
       if (url.pathname === '/api/v1/ai/insights/riders') return { body: EMPTY }
+      if (url.pathname === '/api/v1/ai/insights/batching') return { body: NO_BATCHING }
       if (url.pathname === '/api/v1/ai/status') return { body: STATUS(true) }
       if (url.pathname === '/api/v1/ai/chat')
         return {
@@ -131,4 +151,47 @@ describe('admin Operations assistant page', () => {
     expect(screen.getByText('Asked to suspend the rider: done')).toBeInTheDocument()
     expect(api.calls.find((c) => c.path === '/api/v1/ai/confirmations/p1')!.body).toEqual({ approve: true })
   })
+
+  it('shows what dispatch would do with waiting orders', async () => {
+    fakeApi((url) => {
+      if (url.pathname === '/api/v1/users/me') return { body: ADMIN }
+      if (url.pathname === '/api/v1/ai/insights/riders') return { body: EMPTY }
+      if (url.pathname === '/api/v1/ai/status') return { body: STATUS(false) }
+      if (url.pathname === '/api/v1/ai/insights/batching')
+        return {
+          body: {
+            ...NO_BATCHING,
+            riders_free: 2,
+            free_by_bag: { '2': 1, '3': 1 },
+            waiting_orders: [
+              { order_id: 'o1', ref: '#aaaa1111', restaurant: 'Sharma Dhaba', ready_minutes: 1, due_in_minutes: 30 },
+              { order_id: 'o2', ref: '#bbbb2222', restaurant: 'Sharma Dhaba', ready_minutes: 0, due_in_minutes: 32 },
+            ],
+            would_form: [
+              {
+                restaurant: 'Sharma Dhaba',
+                refs: ['#aaaa1111', '#bbbb2222'],
+                order_ids: ['o1', 'o2'],
+                route_minutes: 6.4,
+                extra_minutes: 2.1,
+                goes_now: false,
+                why: 'waiting up to 40 s more for a partner',
+              },
+            ],
+            pending_batches: [{ batch_id: 'b1', restaurant: 'Pind Balluchi', orders: 2, waiting_minutes: 4, stage: 'looking_for_rider', turned_down_by: 1 }],
+          },
+        }
+      return undefined
+    })
+    renderAt('/admin/assistant', [{ path: '/admin/assistant', element: <AssistantPage /> }])
+    const trips = await screen.findByRole('group', { name: 'Trips the planner would make' })
+    expect(within(trips).getByText('#aaaa1111 + #bbbb2222')).toBeInTheDocument()
+    expect(within(trips).getByText('not yet: waiting up to 40 s more for a partner · 6.4 min route')).toBeInTheDocument()
+    const pending = screen.getByRole('group', { name: 'Trips waiting for a rider' })
+    expect(within(pending).getByText('looking for a rider · 4 min · turned down by 1')).toBeInTheDocument()
+    const summary = screen.getByText((_, el) => el?.tagName === 'P' && !!el.textContent?.startsWith('2 ready orders not batched yet'))
+    expect(summary).toHaveTextContent('2 ready orders not batched yet · 1 trip waiting for a rider · 2 riders free (bags: 1×2, 1×3)')
+    expect(screen.getByText(/Rider capacity is not checked when orders are placed/)).toBeInTheDocument()
+  })
 })
+

@@ -17,6 +17,7 @@ export type Place = { lat: number; lng: number; label: string }
 export type RiderOpsReport = components['schemas']['RiderOpsReport']
 export type AssistantAction = components['schemas']['AssistantActionOut']
 export type StoreInsights = components['schemas']['StoreInsights']
+export type BatchingPreview = components['schemas']['BatchingPreview']
 
 /** Is the assistant set up, and which assistants may this account use? */
 export function useAiStatus(enabled: boolean) {
@@ -61,6 +62,15 @@ export function useStoreInsights(storeId: string, days: 7 | 14 | 30) {
     queryFn: async ({ signal }) =>
       unwrap(await api.GET('/api/v1/ai/insights/store/{store_id}', { params: { path: { store_id: storeId }, query: { days } }, signal })),
     staleTime: 60_000,
+  })
+}
+
+/** What's waiting to go out and what the planner would do: the real planner, no writes, no AI. */
+export function useBatchingPreview() {
+  return useQuery({
+    queryKey: ['ai', 'insights', 'batching'],
+    queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/ai/insights/batching', { signal })),
+    refetchInterval: 20_000,
   })
 }
 

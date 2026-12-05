@@ -31,7 +31,8 @@ from app.modules.ai.schema import (
     StatusOut,
 )
 from app.modules.auth.dependencies import get_current_user, require_roles
-from app.modules.delivery import ops_report
+from app.modules.delivery import batch_plan, ops_report
+from app.modules.delivery.batch_plan import BatchingPreview
 from app.modules.delivery.ops_report import RiderOpsReport
 from app.modules.stores import insights as store_insights
 from app.modules.stores.insights import StoreInsights
@@ -131,6 +132,15 @@ def rider_insights(db: Session = Depends(get_db), _: User = Depends(admin_only))
     delivery, trips running late, READY orders waiting for a rider, open alerts.
     Computed from the database (no AI involved), so it works without an AI key."""
     return ops_report.build(db)
+
+
+@router.get("/insights/batching", response_model=BatchingPreview, tags=["admin: ai"])
+def batching_insights(db: Session = Depends(get_db), _: User = Depends(admin_only)):
+    """What's waiting to go out: READY orders with no batch, the trips the planner
+    would group them into now (and whether dispatch sends each now or waits for a
+    partner), batches waiting for a rider, free riders by bag size, and the
+    batching settings. The real planner, run without writing (no AI involved)."""
+    return batch_plan.preview(db)
 
 
 @router.get("/insights/store/{store_id}", response_model=StoreInsights, tags=["partners"])

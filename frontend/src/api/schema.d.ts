@@ -950,6 +950,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai/insights/batching": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Batching Insights
+         * @description What's waiting to go out: READY orders with no batch, the trips the planner
+         *     would group them into now (and whether dispatch sends each now or waits for a
+         *     partner), batches waiting for a rider, free riders by bag size, and the
+         *     batching settings. The real planner, run without writing (no AI involved).
+         */
+        get: operations["batching_insights_api_v1_ai_insights_batching_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/ai/insights/riders": {
         parameters: {
             query?: never;
@@ -2702,7 +2725,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "order_support" | "customer_ordering" | "rider_ops" | "store_manager" | "review_insights";
+            id: "order_support" | "customer_ordering" | "rider_ops" | "store_manager" | "review_insights" | "batching";
             /** Title */
             title: string;
         };
@@ -2719,6 +2742,44 @@ export interface components {
             is_available: boolean;
             /** Unavailable Until */
             unavailable_until?: string | null;
+        };
+        /** BatchingPreview */
+        BatchingPreview: {
+            /** Free By Bag */
+            free_by_bag: {
+                [key: string]: number;
+            };
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Pending Batches */
+            pending_batches: components["schemas"]["PendingBatch"][];
+            /** Riders Free */
+            riders_free: number;
+            settings: components["schemas"]["BatchingSettings"];
+            /** Waiting Orders */
+            waiting_orders: components["schemas"]["app__modules__delivery__batch_plan__WaitingOrder"][];
+            /** Would Form */
+            would_form: components["schemas"]["PlannedBatch"][];
+        };
+        /** BatchingSettings */
+        BatchingSettings: {
+            /** Batch Radius Km */
+            batch_radius_km: number;
+            /** Batching Window Seconds */
+            batching_window_seconds: number;
+            /** Enforce Rider Capacity */
+            enforce_rider_capacity: boolean;
+            /** Max Batch Orders */
+            max_batch_orders: number;
+            /** Max Batch Orders Now */
+            max_batch_orders_now: number;
+            /** Max Extra Minutes */
+            max_extra_minutes: number;
+            /** Max Route Minutes */
+            max_route_minutes: number;
         };
         /** BestSellerRow */
         BestSellerRow: {
@@ -3003,7 +3064,7 @@ export interface components {
              * @default order_support
              * @enum {string}
              */
-            assistant: "order_support" | "customer_ordering" | "rider_ops" | "store_manager" | "review_insights";
+            assistant: "order_support" | "customer_ordering" | "rider_ops" | "store_manager" | "review_insights" | "batching";
             /** Conversation Id */
             conversation_id?: string | null;
             /** Message */
@@ -4230,6 +4291,24 @@ export interface components {
          * @enum {string}
          */
         PaymentStatus: "SUCCESS" | "FAILED" | "REFUNDED";
+        /** PendingBatch */
+        PendingBatch: {
+            /**
+             * Batch Id
+             * Format: uuid
+             */
+            batch_id: string;
+            /** Orders */
+            orders: number;
+            /** Restaurant */
+            restaurant: string;
+            /** Stage */
+            stage: string;
+            /** Turned Down By */
+            turned_down_by: number;
+            /** Waiting Minutes */
+            waiting_minutes: number;
+        };
         /**
          * PendingOut
          * @description Something waiting for the person's Confirm / No thanks.
@@ -4299,6 +4378,23 @@ export interface components {
             pincode: string;
             /** State */
             state: string;
+        };
+        /** PlannedBatch */
+        PlannedBatch: {
+            /** Extra Minutes */
+            extra_minutes: number;
+            /** Goes Now */
+            goes_now: boolean;
+            /** Order Ids */
+            order_ids: string[];
+            /** Refs */
+            refs: string[];
+            /** Restaurant */
+            restaurant: string;
+            /** Route Minutes */
+            route_minutes: number;
+            /** Why */
+            why: string;
         };
         /** PrepReport */
         PrepReport: {
@@ -4902,7 +4998,7 @@ export interface components {
                 [key: string]: number;
             };
             /** Waiting For Rider */
-            waiting_for_rider: components["schemas"]["WaitingOrder"][];
+            waiting_for_rider: components["schemas"]["app__modules__delivery__ops_report__WaitingOrder"][];
             /** Waiting For Rider Total */
             waiting_for_rider_total: number;
         };
@@ -5762,7 +5858,23 @@ export interface components {
          */
         VerificationStatus: "NOT_SUBMITTED" | "PENDING" | "VERIFIED" | "REJECTED";
         /** WaitingOrder */
-        WaitingOrder: {
+        app__modules__delivery__batch_plan__WaitingOrder: {
+            /** Due In Minutes */
+            due_in_minutes: number;
+            /**
+             * Order Id
+             * Format: uuid
+             */
+            order_id: string;
+            /** Ready Minutes */
+            ready_minutes: number;
+            /** Ref */
+            ref: string;
+            /** Restaurant */
+            restaurant: string;
+        };
+        /** WaitingOrder */
+        app__modules__delivery__ops_report__WaitingOrder: {
             /**
              * Order Id
              * Format: uuid
@@ -7368,6 +7480,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    batching_insights_api_v1_ai_insights_batching_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BatchingPreview"];
                 };
             };
         };
