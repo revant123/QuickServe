@@ -70,7 +70,10 @@ export function Stepper({
       <button type="button" onClick={onRemove} aria-label={`Remove one ${name}`} data-no-spark>
         −
       </button>
-      <span aria-live="polite">{qty}</span>
+      {/* Keyed by qty, so each change replays a small "pop" (CSS). */}
+      <span aria-live="polite" key={qty} className="stepper-qty">
+        {qty}
+      </span>
       <button type="button" onClick={onAdd} disabled={disabled} aria-label={`Add one more ${name}`}>
         +
       </button>
