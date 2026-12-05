@@ -264,6 +264,22 @@ def test_llm_failure_or_timeout_is_a_503_and_is_recorded(client, db, customer):
     ]
 
 
+def test_the_providers_error_is_logged_for_the_operator(client, db, customer, caplog):
+    """Found on the live site: every reply was "didn't respond" and the logs said only
+    "400 Bad Request". The provider's message is what tells you why."""
+    import httpx2
+    from openai import BadRequestError
+
+    body = {"error": {"code": 400, "message": "API key not valid. Please pass a valid API key."}}
+    response = httpx2.Response(400, json=[body], request=httpx2.Request("POST", "https://llm.example"))
+    with provider.use_model(ScriptedModel([BadRequestError("Error code: 400", response=response, body=[body])])):
+        assert ask(client, login(client, customer), "hello").status_code == 503
+    [record] = [r for r in caplog.records if r.getMessage() == "ai provider error"]
+    assert record.levelname == "WARNING"
+    assert record.fields["status"] == 400 and record.fields["error_type"] == "BadRequestError"
+    assert record.fields["agent"] == "order_support"
+
+
 def test_a_runaway_tool_loop_stops_at_max_turns(client, db, customer, monkeypatch):
     monkeypatch.setattr(get_settings(), "ai_max_turns", 2)
     with provider.use_model(ScriptedModel([call("list_my_recent_orders")] * 3)):
