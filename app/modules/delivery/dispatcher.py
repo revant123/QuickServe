@@ -56,7 +56,7 @@ from app.modules.delivery.model import (
     RiderAssignment,
     RiderProfile,
 )
-from app.modules.delivery.planning import Batch, Job, build_batches
+from app.modules.delivery.planning import Batch, Job, build_batches, check_group
 from app.modules.delivery.supply import LIVE, earliest_arrival, point
 from app.modules.menu import repository as menu_repo
 from app.modules.orders.dispatch import ACTIVE, publish_assigned, rider_pay_for
@@ -118,16 +118,68 @@ def _expire_offers(db: Session, now: datetime) -> int:
     )
 
 
-def _decide(batch: Batch, waited_seconds: float, cfg, rule_size: int, assumed: float, no_wait: bool) -> bool:
-    """Finalize this batch now, or let its orders wait for a partner?"""
-    if no_wait or len(batch.jobs) >= rule_size:
-        return True  # full: nothing to wait for
+def decision(
+    batch: Batch, waited_seconds: float, cfg, rule_size: int, assumed: float, no_wait: bool
+) -> tuple[bool, str]:
+    """Finalize this batch now, or let its orders wait for a partner? With the
+    reason, for the admin's batching preview."""
+    if no_wait:
+        return True, "dispatching now"
+    if len(batch.jobs) >= rule_size:
+        return True, "full"  # nothing to wait for
     if waited_seconds >= cfg.batching_window_seconds:
-        return True  # waited long enough: never hold food indefinitely
+        return True, "waited the batching window"  # never hold food indefinitely
     # Slack: how late the food could leave and still make every promise, after
     # a rider rides over. If waiting out the window would eat it, go now.
     slack = min((job.deadline - eta).total_seconds() for job, eta in zip(batch.jobs, batch.etas, strict=True))
-    return slack - assumed * 60 <= cfg.batching_window_seconds
+    if slack - assumed * 60 <= cfg.batching_window_seconds:
+        return True, "a promise is too close to wait"
+    return False, f"waiting up to {round(cfg.batching_window_seconds - waited_seconds)} s more for a partner"
+
+
+def _decide(batch: Batch, waited_seconds: float, cfg, rule_size: int, assumed: float, no_wait: bool) -> bool:
+    return decision(batch, waited_seconds, cfg, rule_size, assumed, no_wait)[0]
+
+
+def job_for(order: Order, restaurant: Restaurant, now: datetime) -> Job:
+    """A READY order as the planner sees it (dispatch, the batching preview and
+    make_batch all build it here, so they agree)."""
+    return Job(
+        order_id=order.id,
+        restaurant_id=restaurant.id,
+        pickup=point(restaurant.latitude, restaurant.longitude),
+        drop=point(order.delivery_latitude, order.delivery_longitude),
+        ready_at=now,  # it's READY
+        window_start=earliest_arrival(order),
+        deadline=order.slot_end or order.created_at + timedelta(minutes=60),
+    )
+
+
+def online_capacity(db: Session, now: datetime, cfg) -> int | None:
+    """The biggest bag among riders who could take work now (None: nobody online)."""
+    return db.execute(
+        select(func.max(RiderProfile.max_orders)).where(
+            RiderProfile.account_status == RiderAccountStatus.ACTIVE,
+            RiderProfile.is_online,
+            RiderProfile.last_seen_at >= now - timedelta(minutes=cfg.rider_stale_minutes),
+        )
+    ).scalar_one_or_none()
+
+
+def _save(db: Session, restaurant_id: uuid.UUID, batch: Batch) -> DeliveryBatch:
+    row = DeliveryBatch(
+        restaurant_id=restaurant_id,
+        status=BatchStatus.PENDING,
+        route_minutes=Decimal(str(round(batch.route_minutes, 1))),
+        extra_minutes=Decimal(str(round(batch.extra_minutes, 1))),
+        deliver_by=batch.deliver_by,
+    )
+    db.add(row)
+    db.flush()
+    for seq, (job, eta) in enumerate(zip(batch.jobs, batch.etas, strict=True), start=1):
+        db.add(DeliveryBatchOrder(batch_id=row.id, order_id=job.order_id, sequence=seq, eta_at=eta))
+    db.flush()
+    return row
 
 
 def _form_batches(
@@ -159,17 +211,7 @@ def _form_batches(
     for order, restaurant, at in rows:
         if restaurant.latitude is None or order.delivery_latitude is None:
             continue
-        by_restaurant.setdefault(restaurant.id, []).append(
-            Job(
-                order_id=order.id,
-                restaurant_id=restaurant.id,
-                pickup=point(restaurant.latitude, restaurant.longitude),
-                drop=point(order.delivery_latitude, order.delivery_longitude),
-                ready_at=now,  # it's READY
-                window_start=earliest_arrival(order),
-                deadline=order.slot_end or order.created_at + timedelta(minutes=60),
-            )
-        )
+        by_restaurant.setdefault(restaurant.id, []).append(job_for(order, restaurant, now))
         since[order.id] = at or order.created_at
     created = 0
     for restaurant_id, jobs in by_restaurant.items():
@@ -179,18 +221,7 @@ def _form_batches(
                 continue
             try:
                 with db.begin_nested():  # a savepoint: one bad batch doesn't undo the pass
-                    row = DeliveryBatch(
-                        restaurant_id=restaurant_id,
-                        status=BatchStatus.PENDING,
-                        route_minutes=Decimal(str(round(batch.route_minutes, 1))),
-                        extra_minutes=Decimal(str(round(batch.extra_minutes, 1))),
-                        deliver_by=batch.deliver_by,
-                    )
-                    db.add(row)
-                    db.flush()
-                    for seq, (job, eta) in enumerate(zip(batch.jobs, batch.etas, strict=True), start=1):
-                        db.add(DeliveryBatchOrder(batch_id=row.id, order_id=job.order_id, sequence=seq, eta_at=eta))
-                    db.flush()
+                    _save(db, restaurant_id, batch)
                 created += 1
             except IntegrityError:
                 # uq_delivery_batch_orders_one_live_batch: already batched elsewhere.
@@ -287,13 +318,7 @@ def run(
         now = now or menu_repo.db_now(db)
         cfg = get_config(db)
         travel = make_travel(cfg, settings)
-        max_capacity = db.execute(
-            select(func.max(RiderProfile.max_orders)).where(
-                RiderProfile.account_status == RiderAccountStatus.ACTIVE,
-                RiderProfile.is_online,
-                RiderProfile.last_seen_at >= now - timedelta(minutes=cfg.rider_stale_minutes),
-            )
-        ).scalar_one_or_none()
+        max_capacity = online_capacity(db, now, cfg)
         report = DispatchReport(ran=True)
         report.offers_expired = _expire_offers(db, now)
         report.batches_created = _form_batches(db, now, cfg, travel, max_capacity or cfg.max_batch_orders, no_wait)
@@ -328,6 +353,69 @@ def batch_now(db: Session, restaurant_id: uuid.UUID, bag: int, settings: Setting
         if created:
             invalidate(db)
     return created
+
+
+@dataclass
+class MadeBatch:
+    batch_id: uuid.UUID
+    restaurant: str
+    orders: int
+    route_minutes: float
+    extra_minutes: float
+
+
+def make_batch(
+    db: Session, order_ids: list[uuid.UUID], admin: User, reason: str, settings: Settings | None = None
+) -> MadeBatch:
+    """An admin groups specific READY orders into one trip (agentic AI, phase 5).
+
+    Everything is checked again here, under the dispatch lock and row locks:
+    every order must still be READY, have no rider and be in no batch, and the
+    group must pass every planner rule (planning.check_group) with today's
+    settings and the riders online now. Then it's saved exactly like a batch
+    the dispatcher made, and offered to a rider straight away."""
+    settings = settings or get_settings()
+    with transaction(db):
+        db.execute(select(func.pg_advisory_xact_lock(DISPATCH_LOCK)))
+        now = menu_repo.db_now(db)
+        cfg = get_config(db)
+        rows = db.execute(
+            select(Order, Restaurant)
+            .join(Restaurant, Restaurant.id == Order.restaurant_id)
+            .where(Order.id.in_(order_ids))
+            .with_for_update(of=Order)
+            .execution_options(populate_existing=True)
+        ).all()
+        if len(rows) != len(set(order_ids)):
+            raise NotFound("Order not found")
+        batched = set(
+            db.execute(
+                select(DeliveryBatchOrder.order_id).where(
+                    DeliveryBatchOrder.order_id.in_(order_ids), DeliveryBatchOrder.released_at.is_(None)
+                )
+            ).scalars()
+        )
+        for order, restaurant in rows:
+            short = "#" + str(order.id)[:8]
+            if order.status is not OrderStatus.READY or order.rider_id is not None:
+                raise Conflict(f"{short} isn't waiting for a rider any more ({order.status.value.lower()}).")
+            if order.id in batched:
+                raise Conflict(f"{short} is already in a batch.")
+            if restaurant.latitude is None or order.delivery_latitude is None:
+                raise Conflict(f"{short} has no location, so it can't be batched.")
+        check = check_group(
+            [job_for(o, r, now) for o, r in rows],
+            rules(cfg, online_capacity(db, now, cfg) or cfg.max_batch_orders),
+            make_travel(cfg, settings),
+        )
+        if not check.ok:
+            raise Conflict("Not possible now: " + next(c.detail for c in check.checks if not c.ok))
+        row = _save(db, rows[0][1].id, check.best)
+        made = MadeBatch(row.id, rows[0][1].name, len(rows), check.best.route_minutes, check.best.extra_minutes)
+        invalidate(db)
+    log_event(log, logging.INFO, "batch made by an admin", batch_id=made.batch_id, by=admin.id, reason=reason[:100])
+    kick(db)  # offer it now
+    return made
 
 
 def kick(db: Session) -> None:

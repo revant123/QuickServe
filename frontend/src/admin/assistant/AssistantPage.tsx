@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { AssistantChat, AssistantPanel } from '../../ai/AssistantPanel'
-import { useRiderInsights, type RiderOpsReport } from '../../ai/api'
+import { useBatchingPreview, useRiderInsights, type BatchingPreview, type RiderOpsReport } from '../../ai/api'
 import { ErrorBox, Loading } from '../../components/ui'
 import { ALERT_LABEL } from '../tracking/api'
 
@@ -39,6 +39,15 @@ export function AssistantPage() {
             footnote="AI can make mistakes. Counts and percentages come from QuickServe's labelled reviews."
           />
           <AssistantPanel
+            assistant="batching"
+            title="Batching"
+            buttonLabel="Ask about batching"
+            buttonClass="btn ghost small-btn"
+            intro="Ask what's waiting to go out, why an order hasn't gone, or whether two orders can share a rider. The planner's rules decide; the assistant explains."
+            starters={["What's waiting to go out?", 'Can the waiting orders go together?']}
+            footnote="AI can make mistakes. Batches are checked against the real planner; making one or dispatching now asks you first."
+          />
+          <AssistantPanel
             assistant="store_manager"
             title="Store assistant"
             buttonLabel="Look into a store"
@@ -50,7 +59,10 @@ export function AssistantPage() {
         </div>
       </div>
       <div className="ops-layout">
-        <Attention />
+        <div className="stack-tight">
+          <Attention />
+          <Batching />
+        </div>
         <section className="panel ops-chat" aria-labelledby="ops-chat-title">
           <div className="panel-body stack">
             <h2 id="ops-chat-title" className="section-title">
@@ -171,6 +183,82 @@ function Report({ r }: { r: RiderOpsReport }) {
           {r.open_alerts.still_happening > 0 && ` (${r.open_alerts.still_happening} still happening)`}
         </p>
       )}
+    </>
+  )
+}
+
+function Batching() {
+  const preview = useBatchingPreview()
+  return (
+    <section className="panel" aria-labelledby="batching-title">
+      <div className="panel-body stack-tight">
+        <h2 id="batching-title" className="section-title">
+          Batching
+        </h2>
+        {preview.isPending ? (
+          <Loading label="Checking what's waiting" />
+        ) : preview.isError ? (
+          <ErrorBox error={preview.error} onRetry={() => preview.refetch()} />
+        ) : (
+          <BatchingView p={preview.data} />
+        )}
+      </div>
+    </section>
+  )
+}
+
+const STAGE_WORD: Record<string, string> = { offered: 'offered, a rider is deciding', looking_for_rider: 'looking for a rider' }
+
+function BatchingView({ p }: { p: BatchingPreview }) {
+  const bags = Object.entries(p.free_by_bag)
+  return (
+    <>
+      <p className="small">
+        <strong>{p.waiting_orders.length}</strong> ready order{p.waiting_orders.length === 1 ? '' : 's'} not batched yet · <strong>{p.pending_batches.length}</strong> trip
+        {p.pending_batches.length === 1 ? '' : 's'} waiting for a rider · <strong>{p.riders_free}</strong> rider{p.riders_free === 1 ? '' : 's'} free
+        {bags.length > 0 && ` (bags: ${bags.map(([size, n]) => `${n}×${size}`).join(', ')})`}
+      </p>
+      {p.would_form.length > 0 && (
+        <div className="ops-group" role="group" aria-label="Trips the planner would make">
+          <h3 className="ops-h">Trips the planner would make now</h3>
+          <ul className="plain-list ops-list">
+            {p.would_form.map((b) => (
+              <li key={b.refs.join()}>
+                <span>
+                  {b.restaurant} <span className="mono">{b.refs.join(' + ')}</span>
+                </span>
+                <span className="small">
+                  {b.goes_now ? 'goes now' : 'not yet'}: {b.why} · {b.route_minutes} min route
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {p.pending_batches.length > 0 && (
+        <div className="ops-group" role="group" aria-label="Trips waiting for a rider">
+          <h3 className="ops-h">Waiting for a rider</h3>
+          <ul className="plain-list ops-list">
+            {p.pending_batches.map((b) => (
+              <li key={b.batch_id}>
+                <span>
+                  {b.restaurant} · {b.orders} order{b.orders === 1 ? '' : 's'}
+                </span>
+                <span className="small">
+                  {STAGE_WORD[b.stage] ?? b.stage} · {b.waiting_minutes} min
+                  {b.turned_down_by > 0 && ` · turned down by ${b.turned_down_by}`}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {p.would_form.length === 0 && p.pending_batches.length === 0 && <p className="muted small">Nothing waiting to go out.</p>}
+      <p className="muted tiny">
+        Up to {p.settings.max_batch_orders_now} orders per trip right now (setting {p.settings.max_batch_orders}), doors within {p.settings.batch_radius_km} km, at most{' '}
+        {p.settings.max_extra_minutes} min extra wait, routes up to {p.settings.max_route_minutes} min, batching window {p.settings.batching_window_seconds} s. Rider capacity is{' '}
+        {p.settings.enforce_rider_capacity ? 'checked' : 'not checked'} when orders are placed.
+      </p>
     </>
   )
 }
