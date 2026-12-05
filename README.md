@@ -4230,6 +4230,19 @@ The first answer after a quiet spell is slow: free services spin down after 15 m
   - the admin's "What needs attention right now?" was passed to rider operations.
 - **Totals:** 20 offline tests; all 635 backend tests and 131 frontend tests pass.
 
+### Q: Did the demo work on the live site?
+
+Not at first, and the logs couldn't say why. With your permission I made one test customer account on the live site and ran `scripts.ai_demo --role customer` against the real model. The card-number step passed: it never reaches the model. But every step that called the model got "The AI assistant didn't respond", even though `/ai/status` showed the Gemini model configured.
+
+Render's logs showed only `POST .../chat/completions "400 Bad Request"`. The provider's explanation was saved in the database row for each run (`ai_runs.error`), which an operator can't easily read. So the first fix is to log it: every provider failure now writes an `ai provider error` line at WARNING level. The line holds the error type, the HTTP status, and the provider's own message (`test_the_providers_error_is_logged_for_the_operator`). The message is the provider's response body, so it holds no key and no prompt.
+
+A 400 on the very first call, before any tool runs, has three likely causes:
+- an API key the provider doesn't accept;
+- a model name it doesn't know;
+- a request field its OpenAI-compatible endpoint rejects. The SDK sends `parallel_tool_calls` and marks every tool `strict`.
+
+The new log line tells them apart.
+
 ### Q: How do I try it?
 
 - **Offline, on your laptop:** put `AI_OFFLINE_DEMO=true` in `.env`, start the API and the app, and follow [docs/ai-demo.md](docs/ai-demo.md). Or run `python -m scripts.ai_demo`.
