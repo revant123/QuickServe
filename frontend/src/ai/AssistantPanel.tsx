@@ -83,6 +83,7 @@ export function AssistantPanel({
 /** Tools whose success changes what other pages show. */
 const RIDER_ACTIONS = new Set(['request_trip_reassignment', 'request_rider_suspension'])
 const STORE_ACTIONS = new Set(['set_store_open', 'set_item_availability', 'request_kitchen_capacity'])
+const BATCH_ACTIONS = new Set(['create_batch', 'dispatch_now'])
 
 /**
  * The conversation itself: the log, the confirmation cards and the message box.
@@ -132,7 +133,10 @@ export function AssistantChat({
     // The assistant may have changed the cart, an order or a rider: refresh what the app shows.
     const done = out.actions.filter((a) => a.status === 'ok').map((a) => a.tool)
     if (done.includes('add_to_cart')) queryClient.invalidateQueries({ queryKey: ['cart'] })
-    if (done.some((tool) => STORE_ACTIONS.has(tool))) {
+    if (done.some((tool) => BATCH_ACTIONS.has(tool))) {
+      queryClient.invalidateQueries({ queryKey: ['ai', 'insights'] })
+      queryClient.invalidateQueries({ queryKey: ['admin'] })
+    } else if (done.some((tool) => STORE_ACTIONS.has(tool))) {
       queryClient.invalidateQueries({ queryKey: ['partner'] })
       queryClient.invalidateQueries({ queryKey: ['ai', 'approvals'] })
     } else if (done.some((tool) => RIDER_ACTIONS.has(tool))) {
