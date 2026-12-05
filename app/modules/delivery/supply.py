@@ -53,6 +53,14 @@ def point(lat, lng) -> tuple[float, float]:
     return (float(lat), float(lng))
 
 
+def drop_of(order: Order) -> tuple[float, float] | None:
+    """Where the order goes. None for orders placed before orders stored the
+    delivery point (2026-11-18): the planner can't route those."""
+    if order.delivery_latitude is None or order.delivery_longitude is None:
+        return None
+    return point(order.delivery_latitude, order.delivery_longitude)
+
+
 def estimate_ready(order: Order, restaurant: Restaurant, now: datetime, travel: Travel) -> datetime:
     """When the food will be packed.
 
@@ -63,13 +71,10 @@ def estimate_ready(order: Order, restaurant: Restaurant, now: datetime, travel: 
     if order.status is OrderStatus.READY:
         return now
     ready = max(now, order.created_at + timedelta(minutes=restaurant.avg_prep_minutes))
-    if not order.is_asap and order.slot_start is not None:
-        leave_by = order.slot_start - timedelta(
-            minutes=travel(
-                point(restaurant.latitude, restaurant.longitude),
-                point(order.delivery_latitude, order.delivery_longitude),
-            )
-        )
+    drop = drop_of(order)
+    # No delivery point (an older order): keep the cooking estimate alone.
+    if not order.is_asap and order.slot_start is not None and drop is not None:
+        leave_by = order.slot_start - timedelta(minutes=travel(point(restaurant.latitude, restaurant.longitude), drop))
         ready = max(ready, leave_by)
     return ready
 
@@ -112,8 +117,8 @@ def _finish(position, orders: list[tuple[Order, Restaurant]], now, travel, hando
         food = max(estimate_ready(o, r, now, travel) for o, r in waiting)
         t, pos = max(now + timedelta(minutes=ride), food), pickup
     for o, _ in orders:
-        drop = point(o.delivery_latitude, o.delivery_longitude)
-        if pos is not None:
+        drop = drop_of(o)  # None for an older order: that leg takes the assumed time
+        if pos is not None and drop is not None:
             t += timedelta(minutes=travel(pos, drop))
         else:
             t += timedelta(minutes=assumed)
@@ -186,6 +191,7 @@ def snapshot(db: Session, now: datetime, cfg: DispatchConfig, travel: Travel) ->
             Order.rider_id.is_(None),
             Order.status.in_(NEEDS_RIDER),
             Restaurant.latitude.is_not(None),
+            Order.delivery_latitude.is_not(None),  # older orders can't be routed (as in the dispatcher)
         )
     ).all()
     jobs = [job_for(o, r, now, travel) for o, r in open_rows if o.id not in in_live_batch]
