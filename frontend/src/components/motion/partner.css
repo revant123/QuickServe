@@ -1,0 +1,77 @@
+/* Motion layer for the partner (restaurant) screens. Loaded only with them. */
+
+/* ---------- AttentionBorder (StarBorder) around a new order ---------- */
+.star-border.qs-attention {
+  display: block;
+  padding: 0;
+  background: transparent;
+  font-weight: inherit;
+  line-height: inherit;
+  text-align: left;
+  border-radius: 12px;
+}
+
+/* ---------- HoldToConfirm (HoldButton) ---------- */
+.qs-hold {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.hold-button.qs-hold-button {
+  min-height: 44px;
+  border: 1.5px solid var(--danger);
+  font: inherit;
+  font-weight: 700;
+}
+
+.qs-hold-nudge {
+  min-height: 1em;
+  color: var(--muted);
+}
+
+/* ---------- Stock status ---------- */
+.stock-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 700;
+  margin-right: 4px;
+}
+
+.stock-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.stock-status.ok {
+  color: var(--green);
+}
+
+.stock-status.low {
+  color: var(--gold-text);
+}
+
+.stock-status.out {
+  color: var(--danger);
+}
+
+/* "Running low" breathes gently, so it's noticed without nagging. */
+.stock-status.low .stock-dot {
+  animation: qs-breathe 2.4s ease-in-out infinite;
+}
+
+@keyframes qs-breathe {
+  50% {
+    box-shadow: 0 0 0 4px rgba(122, 90, 18, 0.18);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stock-status.low .stock-dot {
+    animation: none;
+  }
+}

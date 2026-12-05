@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { fakeApi, renderAt } from '../test/render'
 import { RestaurantPage } from './RestaurantPage'
 
@@ -44,5 +45,34 @@ describe('Menu page', () => {
     expect(await screen.findByRole('heading', { name: 'Masala Dosa' })).toBeInTheDocument()
     const sections = screen.getAllByRole('region')
     expect(sections.map((s) => within(s).getAllByRole('heading')[0]!.textContent)).toEqual(['Menu'])
+  })
+
+  it('ADD, + and − still change the cart exactly, sparks or not; the cart bar shows the right count and total', async () => {
+    localStorage.clear()
+    fakeApi((url) => {
+      if (url.pathname === '/api/v1/restaurants/r1') return { body: R }
+      if (url.pathname === '/api/v1/restaurants/r1/menu') return { body: [{ ...dish('a', 'Masala Dosa', 'Breakfast'), price: '120.50' }] }
+      if (url.pathname === '/api/v1/restaurants/r1/reviews') return { body: { rating: null, rating_count: 0, stars: {}, reviews: [] } }
+      return undefined
+    })
+    renderAt('/r/r1', [{ path: '/r/:id', element: <RestaurantPage /> }])
+    // The cart bar's accessible name skips the rolling digits (aria-hidden) and reads the real value.
+    const cartBar = () => screen.getByRole('link', { name: /View cart/ })
+
+    await userEvent.click(await screen.findByRole('button', { name: 'Add Masala Dosa' }))
+    expect(cartBar()).toHaveAccessibleName(/^1 item · ₹120\.50 · Koramangala Tiffin Room/)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Add one more Masala Dosa' }))
+    expect(screen.getByRole('group', { name: 'Masala Dosa quantity' })).toHaveTextContent('2')
+    expect(cartBar()).toHaveAccessibleName(/^2 items · ₹241 · /)
+
+    const minus = screen.getByRole('button', { name: 'Remove one Masala Dosa' })
+    expect(minus).toHaveAttribute('data-no-spark') // "−" never sparks
+    await userEvent.click(minus)
+    expect(cartBar()).toHaveAccessibleName(/^1 item · ₹120\.50 · /)
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove one Masala Dosa' }))
+    expect(screen.queryByRole('link', { name: /View cart/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add Masala Dosa' })).toBeInTheDocument()
   })
 })

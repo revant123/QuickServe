@@ -2,9 +2,9 @@ import { type ReactNode, type CSSProperties } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router'
 import { useCart } from '../cart/CartProvider'
 import { estimatedItemTotal, itemCount } from '../cart/cart'
-import { rupees } from '../lib/money'
 import { ApiError } from '../api/client'
 import { RegionStrip } from '../theme/Art'
+import { AnimatedNumber } from './motion'
 
 export function VegMark({ veg }: { veg: boolean }) {
   // The FSSAI marks used on Indian food packs: green square + dot for veg,
@@ -67,7 +67,7 @@ export function Stepper({
   }
   return (
     <div className={`${cls} on`} role="group" aria-label={`${name} quantity`} style={{ background: accent }}>
-      <button type="button" onClick={onRemove} aria-label={`Remove one ${name}`}>
+      <button type="button" onClick={onRemove} aria-label={`Remove one ${name}`} data-no-spark>
         −
       </button>
       <span aria-live="polite">{qty}</span>
@@ -155,9 +155,9 @@ export function CartBar() {
       <Link to="/cart">
         <span>
           <strong>
-            {n} item{n === 1 ? '' : 's'}
+            <AnimatedNumber value={n} /> item{n === 1 ? '' : 's'}
           </strong>{' '}
-          · {rupees(estimatedItemTotal(cart))} · {cart.restaurant?.name}
+          · <AnimatedNumber value={Number(estimatedItemTotal(cart))} rupees /> · {cart.restaurant?.name}
         </span>
         <span className="cart-bar-cta">View cart ›</span>
       </Link>

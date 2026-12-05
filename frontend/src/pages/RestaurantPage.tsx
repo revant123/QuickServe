@@ -4,6 +4,7 @@ import { useMenu, useRestaurant, useReviews } from '../api/queries'
 import type { RestaurantCard } from '../api/types'
 import { DishPicture } from '../components/DishPicture'
 import { ReplaceCartDialog } from '../components/ReplaceCartDialog'
+import { DishSkeletons, InteractiveCard, SparkOnTap } from '../components/motion'
 import { CartBar, ErrorBox, Loading, Ornament, RatingBadge, Stepper, VegMark } from '../components/ui'
 import { MAX_QTY, qtyOf } from '../cart/cart'
 import { useAddToCart } from '../cart/useAddToCart'
@@ -89,7 +90,7 @@ export function RestaurantPage() {
 
       <main className="menu-card">
         <Ornament accent={info.accent}>Menu</Ornament>
-        {menu.isPending && <Loading label="Loading dishes" />}
+        {menu.isPending && <DishSkeletons label="Loading dishes" />}
         {menu.isError && <ErrorBox error={menu.error} onRetry={() => menu.refetch()} />}
         {menu.data?.length === 0 && <p className="empty">No dishes are available right now.</p>}
         {groups.length > 2 && (
@@ -112,31 +113,34 @@ export function RestaurantPage() {
                 const badge = d.badge === 'ONLY_N_LEFT' && d.units_left ? `Only ${d.units_left} left` : d.badge ? BADGE_TEXT[d.badge] : null
                 return (
                   <li key={d.id} className={`dish ${d.orderable ? '' : 'sold-out'}`}>
-                    <div className="dish-text">
-                      <div className="dish-marks">
-                        <VegMark veg={d.is_veg} />
-                        {badge && <span className="tag soft">{badge}</span>}
+                    <InteractiveCard className="dish-spot">
+                      <div className="dish-text">
+                        <div className="dish-marks">
+                          <VegMark veg={d.is_veg} />
+                          {badge && <span className="tag soft">{badge}</span>}
+                        </div>
+                        <h4>{d.name}</h4>
+                        <p className="price">{rupees(d.price)}</p>
+                        {d.description && <p className="muted small">{d.description}</p>}
                       </div>
-                      <h4>{d.name}</h4>
-                      <p className="price">{rupees(d.price)}</p>
-                      {d.description && <p className="muted small">{d.description}</p>}
-                    </div>
-                    <div className="dish-pic">
-                      <DishPicture name={d.name} region={region} size={112} />
-                      {d.orderable && r.is_open ? (
-                        <Stepper
-                          floating
-                          qty={qty}
-                          name={d.name}
-                          accent={info.accent}
-                          disabled={qty >= MAX_QTY || (d.units_left !== null && d.units_left !== undefined && qty >= d.units_left)}
-                          onAdd={() => add({ id: r.id, name: r.name, region }, { menuItemId: d.id, name: d.name, price: d.price, isVeg: d.is_veg })}
-                          onRemove={() => remove(d.id)}
-                        />
-                      ) : (
-                        <span className="stepper floating disabled">{r.is_open ? 'Sold out' : 'Closed'}</span>
-                      )}
-                    </div>
+                      <div className="dish-pic">
+                        <DishPicture name={d.name} region={region} size={112} />
+                        {d.orderable && r.is_open ? (
+                          <SparkOnTap className="spark-floating">
+                            <Stepper
+                              qty={qty}
+                              name={d.name}
+                              accent={info.accent}
+                              disabled={qty >= MAX_QTY || (d.units_left !== null && d.units_left !== undefined && qty >= d.units_left)}
+                              onAdd={() => add({ id: r.id, name: r.name, region }, { menuItemId: d.id, name: d.name, price: d.price, isVeg: d.is_veg })}
+                              onRemove={() => remove(d.id)}
+                            />
+                          </SparkOnTap>
+                        ) : (
+                          <span className="stepper floating disabled">{r.is_open ? 'Sold out' : 'Closed'}</span>
+                        )}
+                      </div>
+                    </InteractiveCard>
                   </li>
                 )
               })}
