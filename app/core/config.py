@@ -217,6 +217,10 @@ class Settings(BaseSettings):
     # Price per million tokens, for the cost metric. 0 on a free tier.
     ai_price_input_per_million_usd: Decimal = Decimal("0")
     ai_price_output_per_million_usd: Decimal = Decimal("0")
+    # Phase 7: with no key, AI_OFFLINE_DEMO=true runs the assistants on a
+    # rule-based stand-in (app/modules/ai/offline.py) over the real tools, for a
+    # demo without a key or internet. Every answer says "Offline demo". A key wins.
+    ai_offline_demo: bool = False
     # The SDK's own tracing exports to OpenAI and needs an OpenAI key; off by
     # default. QuickServe records every run and tool call itself (ai_runs).
     ai_sdk_tracing: bool = False
@@ -235,6 +239,11 @@ class Settings(BaseSettings):
     @property
     def ai_configured(self) -> bool:
         return bool(self.ai_api_key and self.ai_api_key.get_secret_value() and self.ai_model)
+
+    @property
+    def ai_offline(self) -> bool:
+        """The offline demo runs only when asked for and no real model is set up."""
+        return self.ai_offline_demo and not self.ai_configured
 
     # Render's free plan allows ONE free Postgres and ONE free Key Value per
     # workspace. To share them with another app, QuickServe can use its own

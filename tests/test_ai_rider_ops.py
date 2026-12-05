@@ -15,7 +15,12 @@ from sqlalchemy import func, select
 
 from app.modules.ai import provider
 from app.modules.ai.context import AIContext, Approved
-from app.modules.ai.guardrails import UNVERIFIED_REPLY_ADMIN, ungrounded_minutes
+from app.modules.ai.guardrails import (
+    UNVERIFIED_REPLY_ADMIN,
+    ungrounded_amounts,
+    ungrounded_minutes,
+    ungrounded_percents,
+)
 from app.modules.ai.model import AIApproval, AIToolCall
 from app.modules.ai.tools.rider_tools import request_rider_suspension
 from app.modules.delivery import dispatcher, ops_report, riders
@@ -240,6 +245,24 @@ def test_the_minutes_check():
     facts = ['{"late_by_minutes": 12, "minutes_since_update": 7}']
     assert ungrounded_minutes("12 min late; silent for 7 minutes; a 12-minute delay", facts) == []
     assert ungrounded_minutes("about 15 mins late", facts) == ["15"]
+
+
+def test_digits_in_ids_dates_and_times_dont_ground_a_number():
+    """Found when CI on main failed at random: the order id in a tool result
+    happened to contain "-4a25-", so an invented "25 minutes" looked grounded."""
+    facts = [
+        '{"data": {"order_id": "3f25a7c0-1b2c-4d25-8e9f-0a1b2c3d4e5f", "ref": "#3f25a7c0",'
+        ' "placed_at": "2026-12-05 12:25:41.123+00:00", "eta": "12:40 PM", "when": "05 Dec, 12:40 PM",'
+        ' "late_by_minutes": 7, "total": "₹318.50", "share": 33.3}}'
+    ]
+    assert ungrounded_minutes("silent for 25 minutes; 40 min; 5 min; 12 min; 7 min late", facts) == [
+        "25",
+        "40",
+        "5",
+        "12",
+    ]
+    assert ungrounded_amounts("₹318.50, not ₹25", facts) == ["25"]
+    assert ungrounded_percents("33.3%, not 41%", facts) == ["41"]
 
 
 # ---------- The assistant: suspending (always the admin's call) ----------

@@ -32,6 +32,13 @@ x-app: &app
     # standard, so pointing them at another backend needs no code change.
     TRACING_ENABLED: "true"
     OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    # Agentic AI: the values come from your shell or the git-ignored .env next to
+    # this file, so a key never goes in here. Empty: the assistant says it isn't
+    # set up. No key but AI_OFFLINE_DEMO=true: the offline demo (no model).
+    AI_API_KEY: ${AI_API_KEY:-}
+    AI_BASE_URL: ${AI_BASE_URL:-}
+    AI_MODEL: ${AI_MODEL:-}
+    AI_OFFLINE_DEMO: ${AI_OFFLINE_DEMO:-false}
   restart: unless-stopped            # come back after a crash or a Docker restart
 
 services:
