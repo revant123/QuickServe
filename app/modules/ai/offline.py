@@ -123,8 +123,12 @@ HANDOFF_WORDS: list[tuple[str, tuple[str, ...]]] = [
             "online",
         ),
     ),
-    ("order_support", ("order", "late", "where is", "cancel", "refund", "delivery")),
-    ("customer_ordering", ("eat", "food", "hungry", "recommend", "suggest", "budget", "under", "veg", "combo", "dish")),
+    # "my order", not "order": "food that can be ordered in 30 minutes" is the food assistant's.
+    ("order_support", ("my order", "my latest order", "the order", "late", "where is", "cancel", "refund")),
+    (
+        "customer_ordering",
+        ("eat", "food", "hungry", "recommend", "suggest", "budget", "under", "veg", "combo", "dish", "minute"),
+    ),
 ]
 
 
@@ -194,6 +198,14 @@ def _topic(turn: Turn) -> str | None:
     return next((topic for topic, words in TOPICS if turn.has(*words)), None)
 
 
+_WITHIN = re.compile(r"(\d{2,3})\s*(?:min|minute)")
+
+
+def _minutes(turn: Turn) -> int | None:
+    m = _WITHIN.search(turn.question)
+    return min(max(int(m.group(1)), 10), 120) if m else None
+
+
 def _veg(turn: Turn) -> bool:
     return turn.has("veg") and not turn.has("non-veg", "non veg")
 
@@ -260,6 +272,12 @@ TOOL_RULES: list[tuple[tuple[str, ...], str, Args]] = [
     (("review", "complain", "say"), "review_summary", lambda t: {"store": _store(t), "days": 30}),
     ((), "store_performance", lambda t: {"store": _store(t), "days": 7}),
     ((), "review_summary", lambda t: {"store": _store(t), "days": 30}),
+    # Food: "under 30 minutes" is about speed (before the budget rule, which also reads "under").
+    (
+        ("minute", "mins", "quick", "fast"),
+        "restaurants_near_me",
+        lambda t: {"within_minutes": _minutes(t), "cuisine": None},
+    ),
     # Food: a group and a budget means combos; anything else is a search.
     (("for two", "for 2", "for three", "for four", "budget", "under", "₹", "combo"), "find_combos", _combos),
     ((), "search_food", _search),
@@ -328,6 +346,7 @@ HEADINGS = {
     "rider_review_summary": "Rider reviews",
     "find_combos": "Combos that fit",
     "search_food": "What I found",
+    "restaurants_near_me": "Restaurants by delivery time",
     "list_active_riders": "Riders",
     "my_stores": "Your stores",
 }

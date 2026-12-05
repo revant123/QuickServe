@@ -38,6 +38,7 @@ On the home page, set **Deliver to** (for example Sector 22), then **Ask the foo
 | Type | You should see | What it shows |
 |---|---|---|
 | Veg food for two under ₹400 | *Put together meal options*; combos with each dish's price and what's left in the budget | Prices come from the menu, never from the model. |
+| What can I get in under 30 minutes? | *Found restaurants by delivery time*; restaurants whose shown time ("25-30 min") ends within 30 minutes, or the fastest one if none do | Delivery times come from the same estimate the app shows; the minutes guardrail blocks any other number. |
 | Add the first one (real model only) | A card: "Add … to your cart?" | Changing the cart asks first, and the stock is checked again at checkout. |
 
 ## 3. Store owner: store assistant and review insights
@@ -86,6 +87,6 @@ The script **declines every confirmation card**, so it never cancels an order, p
 | "The AI assistant didn't respond" | The provider refused or failed the call. Render's logs have an `ai provider error` line with the provider's own reason. Common ones are below. |
 | `User location is not supported for the API use` (Gemini) | Gemini refuses requests from some hosting networks, including Render's Singapore region, even though Singapore is a supported country. Use another provider (the live site uses Groq) or host in another region. |
 | `'required' present but 'properties' is missing` (Groq) | Fixed in `app/modules/ai/portable.py`: tools with no arguments no longer send an empty `required` list. |
-| A 429, or "rate limit" | The free tier's per-minute or per-day limit. Wait, or lower the traffic. |
+| "The assistant is busy right now" | The provider's per-minute limit (HTTP 429). Groq's free tier counts tokens per minute, and one question with tools uses a few thousand, so two quick questions can hit it. The client retries twice first; wait a few seconds. |
 | "Sorry, I couldn't put together an answer I could verify…" | The output guardrail stopped a number the tools didn't give. That's the safety net working. |
 | The first answer on the live site is slow | Render's free plan sleeps when idle; the first request wakes it, and the first AI request also loads the SDK. |

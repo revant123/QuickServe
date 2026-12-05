@@ -284,6 +284,22 @@ def test_the_providers_error_is_logged_for_the_operator(client, db, customer, ca
     assert "API key not valid" in runs(db)[0].error
 
 
+def test_a_busy_provider_says_so(client, db, customer):
+    """Groq's free tier allows a few thousand tokens a minute: two quick questions can hit it."""
+    import httpx2
+    from openai import RateLimitError
+
+    from app.modules.ai.service import BUSY_REPLY
+
+    response = httpx2.Response(
+        429, json={"error": {"message": "Rate limit reached"}}, request=httpx2.Request("POST", "https://llm.example")
+    )
+    with provider.use_model(ScriptedModel([RateLimitError("Error code: 429", response=response, body=None)])):
+        r = ask(client, login(client, customer), "hello")
+    assert (r.status_code, r.json()["detail"]) == (503, BUSY_REPLY)
+    assert runs(db)[0].outcome == "rate_limited"
+
+
 def test_a_runaway_tool_loop_stops_at_max_turns(client, db, customer, monkeypatch):
     monkeypatch.setattr(get_settings(), "ai_max_turns", 2)
     with provider.use_model(ScriptedModel([call("list_my_recent_orders")] * 3)):

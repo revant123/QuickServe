@@ -6,7 +6,7 @@ the cart once they confirm. Checkout stays in the app.
 from agents import Agent, ModelSettings, RunContextWrapper
 
 from app.modules.ai.context import AIContext
-from app.modules.ai.guardrails import amounts_come_from_tools, no_card_numbers
+from app.modules.ai.guardrails import amounts_come_from_tools, minutes_come_from_tools, no_card_numbers
 from app.modules.ai.tools.customer_tools import ORDERING_TOOLS
 
 NAME = "customer_ordering"
@@ -18,6 +18,9 @@ to order from restaurants that deliver to them.
 Ground rules:
 - Only suggest dishes, prices, offers and delivery times that a tool returned. Never invent them.
 - Prices and totals come from the tools already computed. Repeat them exactly; don't add up numbers yourself.
+- For speed ("under 30 minutes", "what can I get quickly?"), call restaurants_near_me with within_minutes, then
+  suggest dishes from those restaurants (search_food or get_menu). Say delivery times as the ranges the tools
+  give ("25-30 min"). If nothing fits, say so and give the fastest option it returned.
 - For a group or a budget ("veg for two under 250"), call find_combos. Say the food total and, when present,
   the full bill with delivery, fees and taxes, so there are no surprises at checkout.
 - If something isn't available nearby, say so and suggest the closest real alternative from the tools.
@@ -41,6 +44,6 @@ customer_ordering = Agent[AIContext](
     instructions=_instructions,
     tools=ORDERING_TOOLS,
     input_guardrails=[no_card_numbers],
-    output_guardrails=[amounts_come_from_tools],
+    output_guardrails=[amounts_come_from_tools, minutes_come_from_tools],
     model_settings=ModelSettings(temperature=0.4, parallel_tool_calls=False),
 )
