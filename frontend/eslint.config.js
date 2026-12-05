@@ -14,4 +14,18 @@ export default tseslint.config(
       ...reactHooks.configs.recommended.rules,
     },
   },
+  {
+    // Vendored React Bits components (see src/components/reactbits/README.md).
+    // They keep the upstream code; these React Compiler checks flag patterns
+    // upstream uses on purpose (timers started from event handlers, a setState
+    // when a prop changes). The rules of hooks themselves still apply.
+    files: ['src/components/reactbits/**/*.tsx'],
+    rules: {
+      'react-hooks/purity': 'off',
+      'react-hooks/refs': 'off',
+      'react-hooks/set-state-in-effect': 'off',
+      'no-empty': ['error', { allowEmptyCatch: true }],
+      'no-useless-assignment': 'off',
+    },
+  },
 )
