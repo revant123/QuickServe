@@ -49,6 +49,30 @@ describe('AssistantPanel', () => {
     expect(screen.queryByPlaceholderText('Type a message')).not.toBeInTheDocument()
   })
 
+  it('labels the offline demo, so nobody mistakes it for the real assistant', async () => {
+    fakeApi((url) => {
+      if (url.pathname === '/api/v1/users/me') return { body: CUSTOMER }
+      if (url.pathname === '/api/v1/ai/status') return { body: { ...STATUS(true), provider: null, model: 'offline-demo', offline: true } }
+      return undefined
+    })
+    renderAt('/', [{ path: '/', element: panel() }])
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask the food assistant' }))
+    expect(await screen.findByRole('note')).toHaveTextContent(/Offline demo\. No AI model is connected/)
+    expect(screen.getByPlaceholderText('Type a message')).toBeInTheDocument()
+  })
+
+  it('shows no offline label with a real model', async () => {
+    fakeApi((url) => {
+      if (url.pathname === '/api/v1/users/me') return { body: CUSTOMER }
+      if (url.pathname === '/api/v1/ai/status') return { body: { ...STATUS(true), offline: false } }
+      return undefined
+    })
+    renderAt('/', [{ path: '/', element: panel() }])
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask the food assistant' }))
+    expect(await screen.findByPlaceholderText('Type a message')).toBeInTheDocument()
+    expect(screen.queryByRole('note')).not.toBeInTheDocument()
+  })
+
   it('asks a guest to log in', async () => {
     sessionStorage.clear()
     fakeApi(() => undefined)

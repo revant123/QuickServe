@@ -67,6 +67,7 @@ class AssistantInfo(BaseModel):
 
 class StatusOut(BaseModel):
     configured: bool  # false: the endpoints answer 503 "AI isn't set up yet"
+    offline: bool = False  # true: the offline demo answers (no AI model), and the chat says so
     provider: str | None  # host name only, e.g. generativelanguage.googleapis.com
     model: str | None
     assistants: list[AssistantInfo]  # the ones this account may use

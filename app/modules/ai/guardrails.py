@@ -60,8 +60,23 @@ def _amount(raw: str) -> float | None:
         return None
 
 
+# Digits that are part of an id, a date or a clock time aren't quantities: an
+# order id like 3f25a7c0-... must not make "25 minutes" look grounded.
+_NOT_QUANTITIES = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"  # UUIDs
+    r"|#[0-9a-f]{6,}"  # short order references (#3f25a7c0)
+    r"|\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?"  # dates, timestamps
+    r"|\b\d{1,2}:\d{2}(?::\d{2})?(?:\s?[ap]m)?"  # clock times (12:40 PM)
+    r"|\b\d{1,2} (?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\b",  # 05 Dec
+    re.IGNORECASE,
+)
+
+
 def _known(facts: list[str]) -> set[float]:
-    return {a for fact in facts for n in _NUMBER.findall(fact) if (a := _amount(n)) is not None}
+    """Every number in this run's tool results, except digits inside ids, dates and times."""
+    return {
+        a for fact in facts for n in _NUMBER.findall(_NOT_QUANTITIES.sub(" ", fact)) if (a := _amount(n)) is not None
+    }
 
 
 def ungrounded_amounts(answer: str, facts: list[str]) -> list[str]:

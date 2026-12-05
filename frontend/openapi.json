@@ -8172,6 +8172,11 @@
             ],
             "title": "Model"
           },
+          "offline": {
+            "default": false,
+            "title": "Offline",
+            "type": "boolean"
+          },
           "provider": {
             "anyOf": [
               {

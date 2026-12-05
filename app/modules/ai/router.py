@@ -46,10 +46,12 @@ admin_only = require_roles(Role.ADMIN)
 def status(user: User = Depends(get_current_user)):
     """Is the assistant set up, and which assistants may this account use?"""
     configured = provider.is_available()
+    offline = get_settings().ai_offline
     return StatusOut(
         configured=configured,
-        provider=provider.provider_host() if configured else None,
-        model=get_settings().ai_model if configured else None,
+        offline=offline,
+        provider=provider.provider_host() if configured and not offline else None,
+        model=("offline-demo" if offline else get_settings().ai_model) if configured else None,
         assistants=[
             AssistantInfo(id=a.id, title=a.title, description=a.description) for a in catalog.for_role(user.role)
         ],
