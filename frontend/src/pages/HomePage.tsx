@@ -4,7 +4,7 @@ import { AssistantPanel } from '../ai/AssistantPanel'
 import { useNearby } from '../api/queries'
 import type { RestaurantCard, SortBy } from '../api/types'
 import { LocationPicker } from '../components/LocationPicker'
-import { CardSkeletons, HeroTilt, InteractiveCard, Shimmer } from '../components/motion'
+import { CardSkeletons, HeroTilt, InteractiveCard, RevealWords, Shimmer } from '../components/motion'
 import { CartBar, ErrorBox, RatingBadge } from '../components/ui'
 import { useLocationPlace } from '../location/location'
 import { rupees } from '../lib/money'
@@ -83,7 +83,9 @@ export function HomePage() {
             <span className="eyebrow">
               <Shimmer text="Shahi Thali Utsav" />
             </span>
-            <h2 id="hero-title">Royal thalis from five regions</h2>
+            <h2 id="hero-title">
+              <RevealWords text="Royal thalis from five regions" />
+            </h2>
             <Link to="/search?q=thali" className="btn light">
               Explore thalis
             </Link>
