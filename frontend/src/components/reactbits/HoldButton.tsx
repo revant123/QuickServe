@@ -311,7 +311,8 @@ const HoldButton: React.FC<HoldButtonProps> = ({
           <span className="hold-button__label hold-button__label--fill">{labels}</span>
         </span>
       </span>
-      <span id={hintId} className="hold-button__sr">
+      {/* QuickServe: aria-hidden keeps the hint out of the button's name; aria-describedby still reads it. */}
+      <span id={hintId} className="hold-button__sr" aria-hidden="true">
         Press and hold for {Math.round(holdTime / 100) / 10} seconds to confirm
       </span>
     </button>
