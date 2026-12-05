@@ -246,7 +246,7 @@ def test_no_provider_configured_is_a_clear_503(client, customer):
     assert r.status_code == 503 and "isn't set up" in r.json()["detail"]
     status = client.get("/api/v1/ai/status", headers=login(client, customer)).json()
     assert status["configured"] is False and status["provider"] is None
-    assert [a["id"] for a in status["assistants"]] == ["order_support", "customer_ordering"]
+    assert [a["id"] for a in status["assistants"]] == ["general", "order_support", "customer_ordering"]
 
 
 def test_llm_failure_or_timeout_is_a_503_and_is_recorded(client, db, customer):

@@ -84,6 +84,7 @@ class ScriptedModel(Model):
         items = [input] if isinstance(input, str) else list(input)
         seen = Seen(system_instructions, [i if isinstance(i, dict) else {"role": "user", "content": i} for i in items])
         seen.tool_names = [t.name for t in tools]
+        seen.handoff_names = [h.tool_name for h in handoffs]
         self.requests.append(seen)
         if not self.steps:
             raise AssertionError("The scripted model ran out of steps")

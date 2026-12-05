@@ -14,7 +14,8 @@ const fmt = (n: number | null | undefined, unit = '') => (n === null || n === un
  * The store's insights: how long the kitchen takes, what sells out, and what
  * reviews complain about. Every number is computed by the server from the
  * database (no AI), so this page works even when the assistant isn't set up.
- * The two assistants below read the same numbers and can explain them.
+ * The assistant reads the same numbers: it passes each question to the store
+ * or the review specialist.
  */
 export function InsightsPage() {
   const restaurant = useCurrentRestaurant()
@@ -34,23 +35,13 @@ export function InsightsPage() {
       </div>
       <div className="row assistant-cta">
         <AssistantPanel
-          assistant="store_manager"
+          assistant="general"
           title="Store assistant"
-          buttonLabel="Ask the store assistant"
-          intro="Ask about kitchen speed, what sells out, or make a quick change. Changes always ask you first."
-          starters={['How fast is my kitchen this week?', 'What keeps selling out?', 'How are we doing today?']}
+          buttonLabel="Ask the assistant"
+          intro="Ask about kitchen speed, what sells out or what reviews say, or make a quick change. Changes always ask you first."
+          starters={['How fast is my kitchen this week?', 'What do customers complain about most?', 'What keeps selling out?']}
           storeId={restaurant.id}
           footnote="AI can make mistakes. Numbers come from QuickServe; pausing orders or switching a dish off asks you first."
-        />
-        <AssistantPanel
-          assistant="review_insights"
-          title="Review insights"
-          buttonLabel="Ask about reviews"
-          buttonClass="btn ghost"
-          intro="Ask what customers complain about, and whether it's getting better."
-          starters={['What do customers complain about most?', 'Is cold food getting better?']}
-          storeId={restaurant.id}
-          footnote="AI can make mistakes. Counts and percentages come from QuickServe's labelled reviews."
         />
       </div>
       {insights.isPending ? (
