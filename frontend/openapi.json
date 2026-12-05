@@ -903,6 +903,7 @@
           },
           "id": {
             "enum": [
+              "general",
               "order_support",
               "customer_ordering",
               "rider_ops",
@@ -1683,6 +1684,7 @@
           "assistant": {
             "default": "order_support",
             "enum": [
+              "general",
               "order_support",
               "customer_ordering",
               "rider_ops",

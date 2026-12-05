@@ -552,7 +552,6 @@ def test_review_insights_counts_and_admin_only_tools(client, db, restaurant, own
     model = ScriptedModel(
         [
             call("review_summary"),
-            call("stores_with_complaint", topic="TEMPERATURE"),
             lambda seen: say(f"{seen.outputs()[0]['data']['categories'][0]['negative_percent']}% mention cold food."),
         ]
     )
@@ -560,8 +559,10 @@ def test_review_insights_counts_and_admin_only_tools(client, db, restaurant, own
         body = chat(
             client, login(client, owner), "what do customers complain about?", assistant="review_insights"
         ).json()
-    assert [a["status"] for a in body["actions"]] == ["ok", "not_allowed"]  # comparing stores is admin-only
+    assert [a["status"] for a in body["actions"]] == ["ok"]
     assert body["answer"] == "50.0% mention cold food."
+    # Comparing stores is for admins: an owner's model never even sees those tools.
+    assert {"stores_with_complaint", "rider_review_summary"}.isdisjoint(model.requests[0].tool_names)
 
     store_b, _ = other_store
     review(1, "cold", store=store_b)

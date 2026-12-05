@@ -69,9 +69,9 @@ export function AssistantPage() {
               Ask the assistant
             </h2>
             <AssistantChat
-              assistant="rider_ops"
-              intro="Ask about riders and deliveries. Answers come from QuickServe's live data."
-              starters={['What needs attention right now?', 'Who is on a delivery?', 'Any open alerts?']}
+              assistant="general"
+              intro="Ask about riders, batching, stores, reviews or a customer's order. Each question goes to the right specialist; answers come from QuickServe's live data."
+              starters={['What needs attention right now?', "What's waiting to go out?", 'Which stores get the most complaints?']}
               footnote="AI can make mistakes. Numbers come from QuickServe; suspending a rider or moving a trip always asks you first."
             />
           </div>
