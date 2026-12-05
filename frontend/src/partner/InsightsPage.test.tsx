@@ -117,7 +117,7 @@ describe('partner Insights page', () => {
     expect(api.calls.some((c) => c.path === '/api/v1/ai/insights/store/r1?days=30')).toBe(true)
   })
 
-  it('passes the selected store to the store assistant', async () => {
+  it('passes the selected store to the assistant', async () => {
     const api = fakeApi((url) => {
       if (url.pathname === '/api/v1/users/me') return { body: OWNER }
       if (url.pathname === '/api/v1/ai/insights/store/r1') return { body: insights(7) }
@@ -128,6 +128,7 @@ describe('partner Insights page', () => {
             provider: 'x',
             model: 'y',
             assistants: [
+              { id: 'general', title: 'Ask QuickServe', description: '' },
               { id: 'store_manager', title: 'Store assistant', description: '' },
               { id: 'review_insights', title: 'Review insights', description: '' },
             ],
@@ -138,12 +139,12 @@ describe('partner Insights page', () => {
       return undefined
     })
     renderAt('/partner/insights', [{ path: '/partner/insights', element: page() }])
-    await userEvent.click(await screen.findByRole('button', { name: 'Ask the store assistant' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask the assistant' }))
     await userEvent.click(await screen.findByRole('button', { name: 'How fast is my kitchen this week?' }))
     expect(await screen.findByText('Median 20 min.')).toBeInTheDocument()
     expect(api.calls.find((c) => c.path === '/api/v1/ai/chat')!.body).toEqual({
       message: 'How fast is my kitchen this week?',
-      assistant: 'store_manager',
+      assistant: 'general',
       store_id: 'r1',
     })
   })

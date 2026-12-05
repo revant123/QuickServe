@@ -4,7 +4,9 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Assistant = Literal["order_support", "customer_ordering", "rider_ops", "store_manager", "review_insights", "batching"]
+Assistant = Literal[
+    "general", "order_support", "customer_ordering", "rider_ops", "store_manager", "review_insights", "batching"
+]
 
 
 class PlaceIn(BaseModel):

@@ -20,6 +20,14 @@ from app.modules.stores import insights
 from app.modules.users.model import Role, User
 
 ADMIN = {Role.ADMIN}
+
+
+def admins_only(ctx: RunContextWrapper[AIContext], agent) -> bool:
+    """Hide admin-only tools from the model in a store owner's run: it never sees
+    them (and the tools refuse other roles anyway)."""
+    return ctx.context.role is Role.ADMIN
+
+
 Category = Literal["TASTE", "TEMPERATURE", "PORTION", "PACKAGING", "WRONG_ITEM", "LATE", "VALUE", "HYGIENE"]
 LongDays = Literal[7, 14, 30, 90]
 
@@ -44,7 +52,7 @@ async def review_summary(wrapper: RunContextWrapper[AIContext], store: str | Non
     return await run_tool(wrapper, "review_summary", "Summarised the reviews", STORE_ROLES, work, {"days": days})
 
 
-@function_tool
+@function_tool(is_enabled=admins_only)
 async def stores_with_complaint(wrapper: RunContextWrapper[AIContext], topic: Category, days: LongDays = 30) -> str:
     """Admins: the stores with the most negative reviews about one topic, with the
     percentage of each store's reviewed comments.
@@ -66,7 +74,7 @@ async def stores_with_complaint(wrapper: RunContextWrapper[AIContext], topic: Ca
     return await run_tool(wrapper, "stores_with_complaint", "Compared stores", ADMIN, work, {"topic": topic})
 
 
-@function_tool
+@function_tool(is_enabled=admins_only)
 async def rider_review_summary(wrapper: RunContextWrapper[AIContext], days: LongDays = 30) -> str:
     """Admins: rider reviews across QuickServe: how many, the average rating, and how many
     reported each problem (late, rude or unsafe, food damaged, wrong order, not
