@@ -329,6 +329,61 @@ def test_2b_one_rider_is_evaluated_by_their_actual_workload(db, restaurant, orde
     ]
 
 
+def _from_before_coordinates(db, o) -> Order:
+    """An order placed before orders stored the delivery point (2026-11-18):
+    delivery_latitude and delivery_longitude are NULL."""
+    db.execute(
+        text("UPDATE orders SET delivery_latitude = NULL, delivery_longitude = NULL WHERE id = :id"), {"id": o.id}
+    )
+    db.commit()
+    return db.get(Order, o.id, populate_existing=True)
+
+
+def test_an_older_order_a_rider_carries_without_a_delivery_point_doesnt_break_slots_or_quotes(
+    db, restaurant, order, new_rider, owner, dish, customer
+):
+    """It used to raise TypeError (float(None)) in supply.point, so every quote and
+    slot list for the city answered 500. The leg to that unknown door now takes
+    the planner's assumed travel time, as for a rider whose position is unknown."""
+    strict()
+    rider = new_rider()
+    later = slots_for(db, restaurant)[2].start
+    old = order(slot=later)  # a booked later slot: the kitchen times it by travel time
+    change_status(db, old.id, S.ACCEPTED, owner)
+    old = _from_before_coordinates(db, old)
+    old.rider_id = rider.id  # claimed the pre-Phase 18 way, outside any batch
+    db.commit()
+
+    options = slots_for(db, restaurant)
+    assert any(s.available for s in options)
+    from app.modules.orders.service import quote
+
+    bill, _ = quote(db, order_payload(restaurant, (dish, 1), location=A), customer)
+    assert bill.grand_total > 0
+
+
+def test_an_older_order_waiting_for_a_rider_without_a_delivery_point_is_left_out_of_planning(
+    db, restaurant, order, new_rider, dish, customer
+):
+    """Like the dispatcher and the batching preview, the slot planner skips an
+    order it can't route instead of failing on it."""
+    strict()
+    new_rider()
+    waiting = _from_before_coordinates(db, order())
+    assert waiting.rider_id is None and waiting.status is S.PAID
+
+    from app.modules.delivery import supply
+    from app.modules.delivery.config import travel
+    from app.modules.orders.service import quote
+
+    cfg = get_config(db)
+    snap = supply.snapshot(db, datetime.now(UTC), cfg, travel(cfg))
+    assert waiting.id not in {j.order_id for j in snap.jobs}
+    assert any(s.available for s in slots_for(db, restaurant))
+    bill, _ = quote(db, order_payload(restaurant, (dish, 1), location=A), customer)
+    assert bill.grand_total > 0
+
+
 def test_9_rider_capacity_runs_out_while_the_kitchen_still_has_room(db, restaurant, order, new_rider):
     strict(default_kitchen_capacity=50)
     new_rider(max_orders=1)
