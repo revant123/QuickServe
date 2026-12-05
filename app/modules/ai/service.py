@@ -80,6 +80,7 @@ CONFIRMABLE = {
     **store_tools.CONFIRMABLE,
     **batching_tools.CONFIRMABLE,
 }
+BUSY_REPLY = "The assistant is busy right now. Please try again in a few seconds."
 STATE_VERSION = 1  # bump if a saved run's format changes (the SDK recommends a marker)
 
 # Importing this module loads the SDK; set its tracing switch now.
@@ -259,7 +260,8 @@ async def _run(assistant: str, agent: Agent, run_input, ctx: AIContext, memory: 
         agent_name = ctx.handled_by or agent_name
     except (TimeoutError, openai.APIError, ModelBehaviorError) as exc:
         # The provider is down, slow, rate-limited, or sent something unusable.
-        outcome = "timeout" if isinstance(exc, TimeoutError) else "llm_error"
+        busy = isinstance(exc, openai.RateLimitError)
+        outcome = "timeout" if isinstance(exc, TimeoutError) else "rate_limited" if busy else "llm_error"
         detail = provider_message(exc)
         error = f"{type(exc).__name__}: {detail[:150]}"
         # The provider's own words ("API key not valid", "Unknown name ...") are what
@@ -275,6 +277,8 @@ async def _run(assistant: str, agent: Agent, run_input, ctx: AIContext, memory: 
             detail=detail[:500],
         )
         await asyncio.to_thread(_record, ctx, ctx.handled_by or agent_name, model_name, outcome, started, usage, error)
+        if busy:  # free tiers allow few tokens a minute; it clears in seconds
+            raise ServiceUnavailable(BUSY_REPLY) from None
         raise ServiceUnavailable("The AI assistant didn't respond. Please try again in a moment.") from None
     except Exception as exc:
         error = f"{type(exc).__name__}: {str(exc)[:150]}"

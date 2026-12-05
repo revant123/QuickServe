@@ -71,7 +71,7 @@ export function HomePage() {
               title="Food assistant"
               buttonLabel="Ask the food assistant"
               intro={`Ask for anything you feel like. I only suggest dishes from restaurants that deliver to ${place.label}, with real prices.`}
-              starters={['Veg food for two under ₹250', 'Something spicy for one', 'Any offers today?']}
+              starters={['Veg food for two under ₹250', 'What can I get in under 30 minutes?', 'Any offers today?']}
               place={{ lat: place.lat, lng: place.lng, label: place.label }}
             />
           </div>

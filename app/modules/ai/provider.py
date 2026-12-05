@@ -37,7 +37,9 @@ def _model(api_key: str, base_url: str | None, model: str, timeout: float) -> "M
     from agents import OpenAIChatCompletionsModel
     from openai import AsyncOpenAI
 
-    client = AsyncOpenAI(api_key=api_key, base_url=base_url or None, timeout=timeout, max_retries=1)
+    # Two retries: the client waits as the provider asks (Retry-After) on a 429 or a
+    # 5xx. Groq's free tier counts tokens per minute, so a burst often clears in a second.
+    client = AsyncOpenAI(api_key=api_key, base_url=base_url or None, timeout=timeout, max_retries=2)
     return OpenAIChatCompletionsModel(model=model, openai_client=client)
 
 
