@@ -203,3 +203,77 @@ def test_ordering_assistant_is_for_customers_only(client, make_user):
     for role in (Role.ADMIN, Role.STORE_OWNER, Role.RIDER):
         r, _ = chat(client, login(client, make_user(role)), "hi", [])
         assert r.status_code == 403
+
+
+# ---------- Delivery time ("under 30 minutes") ----------
+
+
+def test_the_shown_range_must_end_within_the_limit():
+    from app.modules.ai.tools.customer_tools import shown_range_ends_by
+
+    assert shown_range_ends_by(27, 30)  # the app shows "25-30 min": under 30
+    assert not shown_range_ends_by(30, 30)  # "30-35 min" isn't under 30
+    assert shown_range_ends_by(24, 25) and not shown_range_ends_by(26, 25)
+
+
+@pytest.fixture
+def slow_kitchen(db):
+    from app.modules.restaurants.model import Restaurant
+
+    slow = Restaurant(
+        name="Slow Dum Biryani",
+        address="Sector 17, Chandigarh",
+        latitude=30.7410,
+        longitude=76.7820,
+        avg_prep_minutes=50,
+        cuisines="Mughlai",
+    )
+    db.add(slow)
+    db.commit()
+    return slow
+
+
+def test_under_n_minutes_lists_only_what_the_app_shows_within_it(client, db, customer, menu, slow_kitchen):
+    from app.core.config import get_settings
+    from app.modules.discovery import service as discovery
+    from app.modules.discovery.schema import SortBy
+
+    page = discovery.list_nearby(db, NEAR.lat, NEAR.lng, sort=SortBy.eta, settings=get_settings())
+    fast, slow = page.restaurants[0], page.restaurants[-1]
+    assert (fast.name, slow.name) == ("Sharma Dhaba", "Slow Dum Biryani")
+    limit = fast.eta_minutes // 5 * 5 + 5  # where the fast one's shown range ends
+    h = login(client, customer)
+
+    r, model = chat(
+        client,
+        h,
+        f"food delivered under {limit} minutes",
+        [call("restaurants_near_me", within_minutes=limit, cuisine=None), say(f"Sharma Dhaba: {fast.eta_text}.")],
+    )
+    data = model.requests[1].last_output()["data"]
+    assert [x["name"] for x in data["restaurants"]] == ["Sharma Dhaba"]
+    assert data["fastest_overall"] is None and data["delivering_here"] == 2
+    assert r.json()["outcome"] == "answered"
+
+    r, model = chat(
+        client,
+        h,
+        "anything in 10 minutes?",
+        [call("restaurants_near_me", within_minutes=10, cuisine=None), say("Nothing that quick.")],
+    )
+    data = model.requests[1].last_output()["data"]
+    assert data["restaurants"] == [] and data["fastest_overall"] == {
+        "name": "Sharma Dhaba",
+        "delivery_time": fast.eta_text,
+    }
+
+
+def test_a_delivery_time_the_tools_never_gave_is_stopped(client, customer, menu):
+    h = login(client, customer)
+    r, _ = chat(
+        client,
+        h,
+        "how fast?",
+        [call("restaurants_near_me", within_minutes=None, cuisine=None), say("Sharma Dhaba delivers in 12 minutes.")],
+    )
+    assert r.json()["outcome"] == "output_blocked"

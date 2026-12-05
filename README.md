@@ -4245,6 +4245,18 @@ With the reason in the logs, two problems showed up, one after the other:
 
 The lesson: "OpenAI-compatible" providers differ in the details, and only a real call on the real host shows which details matter. Run the demo script against the live site after each provider change.
 
+### Q: Can the food assistant answer "food I can get in under 30 minutes"?
+
+Now it can. You asked it on the live site, and the honest answer was "I can't give delivery-time estimates": none of its tools returned delivery times you could filter on. `search_food` and `find_combos` showed a restaurant's time, but nothing listed restaurants by speed.
+
+`restaurants_near_me(within_minutes, cuisine)` uses the same nearby list and estimate as the home page, sorted fastest first. The estimate is the slower of the kitchen and the rider reaching the restaurant, plus the ride and the hand-over (Phase 12).
+
+**What counts as "under 30 minutes":** the range the customer *sees*. The app shows 27 minutes as "25-30 min" and 30 minutes as "30-35 min". So a restaurant counts only if its shown range ends within the limit (`shown_range_ends_by`); the internal number isn't used, because it would let a "30-35 min" restaurant through.
+
+**When nothing fits,** the tool also returns the fastest restaurant, so the answer can be "nothing under 30; the fastest is 35-40 min at …" rather than an empty reply. The food assistant now has the minutes guardrail too, so a delivery time the tools didn't give is blocked (`test_a_delivery_time_the_tools_never_gave_is_stopped`).
+
+**"Busy" instead of "didn't respond":** testing on Groq also hit its free-tier limit on tokens per minute. One question with tools sends a few thousand tokens (the instructions and every tool's description), so two quick questions can reach the limit. The OpenAI client now retries twice, waiting as the provider asks. If it's still refused, the person sees "The assistant is busy right now. Please try again in a few seconds." The run is recorded as `rate_limited`, not as a generic failure.
+
 ### Q: How do I try it?
 
 - **Offline, on your laptop:** put `AI_OFFLINE_DEMO=true` in `.env`, start the API and the app, and follow [docs/ai-demo.md](docs/ai-demo.md). Or run `python -m scripts.ai_demo`.

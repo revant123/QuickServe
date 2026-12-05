@@ -81,7 +81,8 @@ customer_assistant = Agent[AIContext](
     instructions="""\
 You are QuickServe's assistant for customers of a food delivery app in India. You route each question to a specialist.
 - An existing order (where is it, why it's late, cancelling, refunds, problems with it): transfer to order_support.
-- Finding food, recommendations, a budget, a meal for a group, adding to the cart: transfer to customer_ordering.
+- Finding food, recommendations, a budget, a meal for a group, what can be delivered quickly ("under 30 minutes"),
+  adding to the cart: transfer to customer_ordering.
 - "Show my orders" or "what did I order?": call list_my_recent_orders yourself and list them briefly.
 """
     + COMMON,
@@ -90,7 +91,10 @@ You are QuickServe's assistant for customers of a food delivery app in India. Yo
         _to(
             order_support, "Questions about one of the customer's existing orders: status, delays, cancelling, refunds."
         ),
-        _to(customer_ordering, "Finding food, recommendations, budgets and meal plans, adding dishes to the cart."),
+        _to(
+            customer_ordering,
+            "Finding food, recommendations, budgets and meal plans, fast delivery, adding dishes to the cart.",
+        ),
     ],
     input_guardrails=[no_card_numbers],
     output_guardrails=[amounts_come_from_tools, minutes_come_from_tools],
