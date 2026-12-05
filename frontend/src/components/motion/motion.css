@@ -516,9 +516,9 @@ html {
   box-shadow: none;
 }
 
+/* Keyboard focus keeps the theme's outline; on the maroon hero it's light gold (7:1). */
 .hero-cta:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
+  outline-color: var(--gold-light);
 }
 
 .qs-magnet {
@@ -553,6 +553,125 @@ html {
   .hero-cta:hover,
   .hero-cta:active {
     transition: none;
+    transform: none;
+  }
+}
+
+/* ---------- Search bar: a smooth gold focus ---------- */
+.search-box {
+  transition:
+    border-color 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
+}
+
+/* The theme's focus outline stays (accessibility); the gold border and glow add warmth. */
+.search-box:focus-within {
+  border-color: var(--gold);
+  box-shadow: 0 6px 18px -8px rgba(214, 166, 60, 0.55);
+}
+
+/* ---------- Food categories: lift and a gold ring on hover or focus ---------- */
+.craving-circle {
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  box-shadow: 0 2px 6px rgba(53, 37, 29, 0.1);
+  transition:
+    transform 260ms var(--ease-out),
+    box-shadow 260ms var(--ease-out),
+    outline-color 260ms var(--ease-out),
+    outline-offset 260ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .craving:hover .craving-circle {
+    transform: translateY(-3px);
+    outline-color: rgba(214, 166, 60, 0.7);
+    outline-offset: 4px;
+    box-shadow: var(--shadow-lift);
+  }
+
+  .craving:hover {
+    color: var(--maroon);
+  }
+}
+
+/* ---------- Regional filters (chips): refined states ---------- */
+.chip:not([aria-pressed='true']):hover {
+  border-color: var(--gold);
+  color: var(--maroon);
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--gold);
+  box-shadow:
+    inset 0 0 0 1px rgba(214, 166, 60, 0.45),
+    0 3px 10px -4px rgba(104, 20, 38, 0.5);
+}
+
+/* ---------- Restaurant cards: lighter pattern, zoom, lift ---------- */
+/* The pattern behind the dish drops from 0.38 to 0.2 strength (attribute
+   opacity is 1 - strength; CSS wins over the attribute). */
+.card-picture .wash rect:last-child {
+  opacity: 0.8;
+}
+
+/* ...and clears into a soft halo behind the dish, so it frames the plate instead of tiling. */
+.card-picture .wash {
+  -webkit-mask-image: radial-gradient(ellipse 60% 75% at 50% 50%, transparent 0 35%, rgba(0, 0, 0, 0.75) 100%);
+  mask-image: radial-gradient(ellipse 60% 75% at 50% 50%, transparent 0 35%, rgba(0, 0, 0, 0.75) 100%);
+}
+
+.card-picture {
+  background: var(--ivory);
+}
+
+.cards > li > .qs-spot {
+  box-shadow: var(--shadow);
+  transition:
+    transform 280ms var(--ease-out),
+    box-shadow 280ms var(--ease-out);
+}
+
+.cards .card {
+  box-shadow: none;
+  transition: border-color 280ms var(--ease-out);
+}
+
+.card-picture img,
+.card-picture .drawing {
+  transition: transform 500ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .cards > li > .qs-spot:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-lift);
+  }
+
+  .cards .card:hover {
+    border-color: rgba(214, 166, 60, 0.75);
+  }
+
+  .cards .card:hover .card-picture img,
+  .cards .card:hover .card-picture .drawing {
+    transform: scale(1.03);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-box,
+  .craving-circle,
+  .cards > li > .qs-spot,
+  .cards .card,
+  .card-picture img,
+  .card-picture .drawing {
+    transition: none;
+  }
+
+  .craving:hover .craving-circle,
+  .cards > li > .qs-spot:hover,
+  .cards .card:hover .card-picture img,
+  .cards .card:hover .card-picture .drawing {
     transform: none;
   }
 }
