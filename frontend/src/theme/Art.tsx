@@ -1,4 +1,4 @@
-import { FOOD, PATTERNS } from './art'
+import { FOOD, PATTERNS } from './artSvg'
 import { REGIONS, type Region } from './regions'
 
 /** Rendered once at the top of the app: the patterns and drawings everything else points at. */
