@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useBestSellers, useSales, useStorePerformance } from '../api/partner'
+import { AnimatedNumber, InteractiveCard } from '../components/motion'
 import { ErrorBox, Loading, Ornament } from '../components/ui'
 import { rupees } from '../lib/money'
 import { todayLocal } from '../lib/time'
@@ -145,8 +146,8 @@ function Performance({ restaurantId }: { restaurantId: string }) {
             <Stat label="Delivered" value={s.delivered} />
             <Stat label="Completion" value={s.completion_rate == null ? '—' : `${Math.round(s.completion_rate * 100)}%`} />
             <Stat label="Missed" value={s.missed} warn={s.missed > 0} />
-            <Stat label="Food sales" value={rupees(s.food_sales)} />
-            <Stat label="Avg order" value={s.avg_order_value == null ? '—' : rupees(s.avg_order_value)} />
+            <Stat label="Food sales" value={Number(s.food_sales)} money />
+            <Stat label="Avg order" value={s.avg_order_value == null ? '—' : Number(s.avg_order_value)} money />
             <Stat label="Prep time" value={s.avg_prep_minutes == null ? '—' : `${s.avg_prep_minutes} min`} />
             <Stat label="Rating" value={s.rating == null ? 'New' : `${s.rating}★`} />
           </div>
@@ -157,11 +158,14 @@ function Performance({ restaurantId }: { restaurantId: string }) {
   )
 }
 
-function Stat({ label, value, warn = false }: { label: string; value: number | string; warn?: boolean }) {
+/** A number rolls to its value (strings like "12 min" or "—" show as they are). */
+function Stat({ label, value, warn = false, money = false }: { label: string; value: number | string; warn?: boolean; money?: boolean }) {
   return (
-    <div className={`stat ${warn ? 'warn' : ''}`}>
-      <span className="stat-value">{value}</span>
-      <span className="stat-label">{label}</span>
-    </div>
+    <InteractiveCard>
+      <div className={`stat ${warn ? 'warn' : ''}`}>
+        <span className="stat-value">{typeof value === 'number' ? <AnimatedNumber value={value} rupees={money} /> : value}</span>
+        <span className="stat-label">{label}</span>
+      </div>
+    </InteractiveCard>
   )
 }

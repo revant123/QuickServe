@@ -11,7 +11,7 @@ if (!HTMLDialogElement.prototype.showModal) {
   }
 }
 
-// jsdom has no matchMedia or IntersectionObserver; the animated components
+// jsdom has no matchMedia, IntersectionObserver or ResizeObserver; the animated components
 // (src/components/reactbits) use both. Stand-ins: no media query matches
 // (so motion is "allowed"), and nothing ever scrolls into view.
 if (!window.matchMedia) {
@@ -41,4 +41,14 @@ if (typeof window.IntersectionObserver === 'undefined') {
     }
   }
   Object.defineProperty(window, 'IntersectionObserver', { value: NoIntersection, writable: true, configurable: true })
+}
+
+// Nor ResizeObserver (StarBorder and HoldButton measure themselves with it).
+if (typeof window.ResizeObserver === 'undefined') {
+  class NoResize {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  Object.defineProperty(window, 'ResizeObserver', { value: NoResize, writable: true, configurable: true })
 }

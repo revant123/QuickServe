@@ -141,7 +141,24 @@ describe('OrdersBoard', () => {
     expect(accepted?.body).toMatchObject({ status: 'ACCEPTED' })
 
     const second = await screen.findByRole('article', { name: '#CAFE' })
-    await userEvent.click(within(second).getByRole('button', { name: 'Reject' }))
+    const patches = () => api.calls.filter((c) => c.method === 'PATCH').length
+    const before = patches()
+    const reject = within(second).getByRole('button', { name: 'Hold to reject' })
+    expect(reject).toHaveAccessibleDescription(/Press and hold/)
+
+    // A quick tap never opens the reject dialog: it only says to hold.
+    await userEvent.click(reject)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(within(second).getByRole('status')).toHaveTextContent('Keep holding to open it')
+
+    // Holding (here: Enter held down past the hold time) opens the same dialog as before...
+    reject.focus()
+    await userEvent.keyboard('{Enter>}')
+    await new Promise((r) => setTimeout(r, 1000))
+    await userEvent.keyboard('{/Enter}')
+    expect(await screen.findByRole('dialog', { name: /Reject order #CAFE/ })).toBeInTheDocument()
+    expect(patches()).toBe(before) // ...and nothing is rejected yet
+
     await userEvent.click(screen.getByLabelText('Kitchen is closing'))
     await userEvent.click(screen.getByRole('button', { name: 'Reject order' }))
     const rejected = api.calls.filter((c) => c.method === 'PATCH').at(-1)

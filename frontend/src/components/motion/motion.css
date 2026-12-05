@@ -15,7 +15,8 @@
   display: none;
 }
 
-.qs-spot > .card {
+.qs-spot > .card,
+.qs-spot > .stat {
   height: 100%;
 }
 

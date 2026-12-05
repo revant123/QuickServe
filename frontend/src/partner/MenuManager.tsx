@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, unwrap, type Schemas } from '../api/client'
 import { useManagedMenu, useRestockSuggestion } from '../api/partner'
+import { StockStatus } from '../components/motion/StockStatus'
 import { ErrorBox, Loading, VegMark } from '../components/ui'
 import { rupees } from '../lib/money'
 import { clock } from '../lib/time'
@@ -119,7 +120,7 @@ function MenuRow({ item, onRestock }: { item: Item; onRestock: () => void }) {
             {rupees(item.price)} ·{' '}
             {item.track_stock ? (
               <>
-                <strong className={soldOut ? 'text-danger' : ''}>{item.available} left</strong> of {item.stock} · cycle {item.cycle_no}
+                {item.available !== null && <StockStatus available={item.available} />}· <strong className={soldOut ? 'text-danger' : ''}>{item.available} left</strong> of {item.stock} · cycle {item.cycle_no}
               </>
             ) : (
               'stock not tracked'

@@ -15,7 +15,6 @@ Pages don't import these directly: they use the wrappers in
 | ClickSpark | The Add button on the menu |
 | Counter | Cart bar count and total, partner numbers |
 | LatticeLoader | The food assistant's "thinking" state |
-| PillNav | Partner dashboard navigation |
 | StarBorder | Partner orders waiting to be accepted |
 | HoldButton | Hold to open the Reject dialog (partner orders) |
 
@@ -24,12 +23,14 @@ Pages don't import these directly: they use the wrappers in
 Kept small. All but the ClickSpark change are only for QuickServe's strict settings:
 
 - `noUncheckedIndexedAccess`: `!` or a default where an index is always in
-  range (Counter, PillNav, ShinyText, StarBorder, TiltedCard, ClickSpark).
+  range (Counter, ShinyText, StarBorder, TiltedCard, ClickSpark).
   TiltedCard's spring `step()` reads values into locals instead.
 - "Latest value" refs (`settingsRef.current = settings`) are written in a
   `useLayoutEffect` instead of during render.
 - ClickSpark ignores clicks on a disabled button or inside `[data-no-spark]`
   (so the cart's "−" button doesn't spark).
+- HoldButton's "Press and hold…" hint is `aria-hidden`, so it's the button's
+  description only, not part of its name too.
 - `eslint.config.js` turns off a few React Compiler checks for this folder only.
 
 ## Updating or adding a component
