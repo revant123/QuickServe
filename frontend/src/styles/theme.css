@@ -27,7 +27,6 @@
   --shadow: 0 3px 10px rgba(53, 37, 29, 0.08);
   --shadow-lift: 0 12px 28px -10px rgba(53, 37, 29, 0.28);
   --glow-gold: 0 0 0 3px rgba(214, 166, 60, 0.28), 0 6px 18px -6px rgba(214, 166, 60, 0.55);
-  --focus-ring: 0 0 0 3px rgba(214, 166, 60, 0.55);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --display: 'Rozha One', Georgia, serif;
   --text: 'Mukta', system-ui, -apple-system, 'Segoe UI', sans-serif;
