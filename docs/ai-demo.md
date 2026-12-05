@@ -83,6 +83,9 @@ The script **declines every confirmation card**, so it never cancels an order, p
 | You see | Why |
 |---|---|
 | "The AI assistant isn't set up yet" | No key and no offline demo. Set the three `AI_*` values, or `AI_OFFLINE_DEMO=true`, and restart. |
-| "The AI assistant didn't respond" | The provider is down, slow or rate-limited. Free tiers have per-minute and per-day limits. |
+| "The AI assistant didn't respond" | The provider refused or failed the call. Render's logs have an `ai provider error` line with the provider's own reason. Common ones are below. |
+| `User location is not supported for the API use` (Gemini) | Gemini refuses requests from some hosting networks, including Render's Singapore region, even though Singapore is a supported country. Use another provider (the live site uses Groq) or host in another region. |
+| `'required' present but 'properties' is missing` (Groq) | Fixed in `app/modules/ai/portable.py`: tools with no arguments no longer send an empty `required` list. |
+| A 429, or "rate limit" | The free tier's per-minute or per-day limit. Wait, or lower the traffic. |
 | "Sorry, I couldn't put together an answer I could verify…" | The output guardrail stopped a number the tools didn't give. That's the safety net working. |
 | The first answer on the live site is slow | Render's free plan sleeps when idle; the first request wakes it, and the first AI request also loads the SDK. |
