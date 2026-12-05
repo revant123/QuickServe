@@ -30,6 +30,7 @@ const NAV: NavItem[] = [
   { to: '/partner/menu', label: 'Menu', icon: 'M4 6h16M4 12h16M4 18h10' },
   { to: '/partner/sales', label: 'Sales', icon: 'M4 20V10M10 20V4M16 20v-7M22 20H2' },
   { to: '/partner/offers', label: 'Offers', icon: 'M20 12l-8 8-9-9V3h8zM7.5 7.5h.01' },
+  { to: '/partner/insights', label: 'Insights', icon: 'M3 3v18h18M7 15l4-4 3 3 6-7' },
 ]
 
 const STORE_KEY = 'qs.partner.restaurant'

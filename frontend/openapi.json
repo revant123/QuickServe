@@ -905,7 +905,9 @@
             "enum": [
               "order_support",
               "customer_ordering",
-              "rider_ops"
+              "rider_ops",
+              "store_manager",
+              "review_insights"
             ],
             "title": "Id",
             "type": "string"
@@ -1519,6 +1521,64 @@
         "title": "CartValidate",
         "type": "object"
       },
+      "CategoryCount": {
+        "properties": {
+          "category": {
+            "title": "Category",
+            "type": "string"
+          },
+          "label": {
+            "title": "Label",
+            "type": "string"
+          },
+          "mentions": {
+            "title": "Mentions",
+            "type": "integer"
+          },
+          "negative": {
+            "title": "Negative",
+            "type": "integer"
+          },
+          "negative_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Negative Percent"
+          },
+          "negative_previous": {
+            "title": "Negative Previous",
+            "type": "integer"
+          },
+          "positive": {
+            "title": "Positive",
+            "type": "integer"
+          },
+          "quotes": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Quotes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "category",
+          "label",
+          "mentions",
+          "negative",
+          "positive",
+          "negative_percent",
+          "negative_previous",
+          "quotes"
+        ],
+        "title": "CategoryCount",
+        "type": "object"
+      },
       "ChatIn": {
         "properties": {
           "assistant": {
@@ -1526,7 +1586,9 @@
             "enum": [
               "order_support",
               "customer_ordering",
-              "rider_ops"
+              "rider_ops",
+              "store_manager",
+              "review_insights"
             ],
             "title": "Assistant",
             "type": "string"
@@ -1570,6 +1632,18 @@
                 "type": "null"
               }
             ]
+          },
+          "store_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Store Id"
           }
         },
         "required": [
@@ -2284,6 +2358,29 @@
         "title": "DishHit",
         "type": "object"
       },
+      "DishPrep": {
+        "properties": {
+          "median_minutes": {
+            "title": "Median Minutes",
+            "type": "number"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "name",
+          "orders",
+          "median_minutes"
+        ],
+        "title": "DishPrep",
+        "type": "object"
+      },
       "DispatchConfigIn": {
         "description": "Send only what changes. Ranges mirror the database CHECKs.",
         "properties": {
@@ -2780,6 +2877,29 @@
           }
         },
         "title": "HTTPValidationError",
+        "type": "object"
+      },
+      "HourRow": {
+        "properties": {
+          "hour": {
+            "title": "Hour",
+            "type": "integer"
+          },
+          "median_minutes": {
+            "title": "Median Minutes",
+            "type": "number"
+          },
+          "orders": {
+            "title": "Orders",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "hour",
+          "orders",
+          "median_minutes"
+        ],
+        "title": "HourRow",
         "type": "object"
       },
       "KitchenCapacityIn": {
@@ -4951,6 +5071,81 @@
         "title": "PlaceOut",
         "type": "object"
       },
+      "PrepReport": {
+        "properties": {
+          "by_hour": {
+            "items": {
+              "$ref": "#/components/schemas/HourRow"
+            },
+            "title": "By Hour",
+            "type": "array"
+          },
+          "median_minutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Minutes"
+          },
+          "orders_measured": {
+            "title": "Orders Measured",
+            "type": "integer"
+          },
+          "over_promise": {
+            "title": "Over Promise",
+            "type": "integer"
+          },
+          "over_promise_percent": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Over Promise Percent"
+          },
+          "p90_minutes": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P90 Minutes"
+          },
+          "promised_minutes": {
+            "title": "Promised Minutes",
+            "type": "integer"
+          },
+          "slowest_dishes": {
+            "items": {
+              "$ref": "#/components/schemas/DishPrep"
+            },
+            "title": "Slowest Dishes",
+            "type": "array"
+          }
+        },
+        "required": [
+          "orders_measured",
+          "promised_minutes",
+          "median_minutes",
+          "p90_minutes",
+          "over_promise",
+          "over_promise_percent",
+          "by_hour",
+          "slowest_dishes"
+        ],
+        "title": "PrepReport",
+        "type": "object"
+      },
       "PricingInfo": {
         "description": "What the app shows on a \"why am I paying this?\" screen.",
         "properties": {
@@ -6014,6 +6209,67 @@
           "created_at"
         ],
         "title": "ReviewOut",
+        "type": "object"
+      },
+      "ReviewSummary": {
+        "properties": {
+          "average_rating": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Rating"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/CategoryCount"
+            },
+            "title": "Categories",
+            "type": "array"
+          },
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "labelled_with_comment": {
+            "title": "Labelled With Comment",
+            "type": "integer"
+          },
+          "reviews": {
+            "title": "Reviews",
+            "type": "integer"
+          },
+          "sentiment": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Sentiment",
+            "type": "object"
+          },
+          "waiting_for_label": {
+            "title": "Waiting For Label",
+            "type": "integer"
+          },
+          "with_comment": {
+            "title": "With Comment",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "days",
+          "reviews",
+          "average_rating",
+          "with_comment",
+          "labelled_with_comment",
+          "waiting_for_label",
+          "sentiment",
+          "categories"
+        ],
+        "title": "ReviewSummary",
         "type": "object"
       },
       "RiderAccountStatus": {
@@ -7466,6 +7722,79 @@
         "title": "SlotCapacityOut",
         "type": "object"
       },
+      "SoldOutItem": {
+        "properties": {
+          "last_sold_out_at": {
+            "format": "date-time",
+            "title": "Last Sold Out At",
+            "type": "string"
+          },
+          "median_minutes_to_sell_out": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Minutes To Sell Out"
+          },
+          "menu_item_id": {
+            "format": "uuid",
+            "title": "Menu Item Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "restocks": {
+            "title": "Restocks",
+            "type": "integer"
+          },
+          "sold_out_now": {
+            "title": "Sold Out Now",
+            "type": "boolean"
+          },
+          "times_sold_out": {
+            "title": "Times Sold Out",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "menu_item_id",
+          "name",
+          "times_sold_out",
+          "restocks",
+          "median_minutes_to_sell_out",
+          "sold_out_now",
+          "last_sold_out_at"
+        ],
+        "title": "SoldOutItem",
+        "type": "object"
+      },
+      "SoldOutReport": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SoldOutItem"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "sold_out_now": {
+            "title": "Sold Out Now",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "sold_out_now"
+        ],
+        "title": "SoldOutReport",
+        "type": "object"
+      },
       "SortBy": {
         "enum": [
           "distance",
@@ -7747,6 +8076,54 @@
           "planned_at"
         ],
         "title": "StopOut",
+        "type": "object"
+      },
+      "StoreInsights": {
+        "properties": {
+          "days": {
+            "title": "Days",
+            "type": "integer"
+          },
+          "prep": {
+            "$ref": "#/components/schemas/PrepReport"
+          },
+          "reviews": {
+            "$ref": "#/components/schemas/ReviewSummary"
+          },
+          "since": {
+            "format": "date-time",
+            "title": "Since",
+            "type": "string"
+          },
+          "sold_out": {
+            "$ref": "#/components/schemas/SoldOutReport"
+          },
+          "store": {
+            "title": "Store",
+            "type": "string"
+          },
+          "store_id": {
+            "format": "uuid",
+            "title": "Store Id",
+            "type": "string"
+          },
+          "until": {
+            "format": "date-time",
+            "title": "Until",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store_id",
+          "store",
+          "days",
+          "since",
+          "until",
+          "prep",
+          "sold_out",
+          "reviews"
+        ],
+        "title": "StoreInsights",
         "type": "object"
       },
       "StoreManager": {
@@ -11773,6 +12150,68 @@
         "tags": [
           "ai",
           "admin: ai"
+        ]
+      }
+    },
+    "/api/v1/ai/insights/store/{store_id}": {
+      "get": {
+        "description": "A store's preparation times, sold-out dishes and what reviews complain\nabout, computed from the database (no AI involved). The store's own managers\nor an admin; 403 for anyone else.",
+        "operationId": "store_insights_page_api_v1_ai_insights_store__store_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "7, 14 or 30",
+            "in": "query",
+            "name": "days",
+            "required": false,
+            "schema": {
+              "default": 7,
+              "description": "7, 14 or 30",
+              "title": "Days",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoreInsights"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "OAuth2PasswordBearer": []
+          }
+        ],
+        "summary": "Store Insights Page",
+        "tags": [
+          "ai",
+          "partners"
         ]
       }
     },

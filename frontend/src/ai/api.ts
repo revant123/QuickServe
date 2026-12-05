@@ -16,6 +16,7 @@ export type TicketStatus = Ticket['status']
 export type Place = { lat: number; lng: number; label: string }
 export type RiderOpsReport = components['schemas']['RiderOpsReport']
 export type AssistantAction = components['schemas']['AssistantActionOut']
+export type StoreInsights = components['schemas']['StoreInsights']
 
 /** Is the assistant set up, and which assistants may this account use? */
 export function useAiStatus(enabled: boolean) {
@@ -33,6 +34,7 @@ export async function sendMessage(body: {
   conversation_id?: string
   place?: Place
   order_id?: string
+  store_id?: string
 }): Promise<ChatOut> {
   return unwrap(await api.POST('/api/v1/ai/chat', { body }))
 }
@@ -49,6 +51,16 @@ export function useRiderInsights() {
     queryKey: ['ai', 'insights', 'riders'],
     queryFn: async ({ signal }) => unwrap(await api.GET('/api/v1/ai/insights/riders', { signal })),
     refetchInterval: 30_000,
+  })
+}
+
+/** A store's preparation times, sold-out dishes and review complaints (no AI involved). */
+export function useStoreInsights(storeId: string, days: 7 | 14 | 30) {
+  return useQuery({
+    queryKey: ['partner', 'insights', storeId, days],
+    queryFn: async ({ signal }) =>
+      unwrap(await api.GET('/api/v1/ai/insights/store/{store_id}', { params: { path: { store_id: storeId }, query: { days } }, signal })),
+    staleTime: 60_000,
   })
 }
 

@@ -42,14 +42,16 @@ from app.database.session import SessionLocal, transaction
 from app.modules.ai import catalog, limits, provider
 from app.modules.ai.agents.customer_ordering import customer_ordering
 from app.modules.ai.agents.order_support import order_support
+from app.modules.ai.agents.review_insights import review_insights
 from app.modules.ai.agents.rider_ops import rider_ops
+from app.modules.ai.agents.store_manager import store_manager
 from app.modules.ai.context import AIContext, Approved, Place
 from app.modules.ai.guardrails import CARD_REPLY, UNVERIFIED_REPLY, UNVERIFIED_REPLY_ADMIN
 from app.modules.ai.memory import ConversationMemory
 from app.modules.ai.model import AIApproval, AIConversation, AIRun, AIToolCall
 from app.modules.ai.requests import CONFIRMATION_MINUTES
 from app.modules.ai.schema import ActionOut, ChatOut, PendingOut
-from app.modules.ai.tools import customer_tools, rider_tools, support_tools
+from app.modules.ai.tools import customer_tools, rider_tools, store_tools, support_tools
 from app.modules.menu.repository import db_now
 from app.modules.users.model import Role, User
 
@@ -60,9 +62,16 @@ AGENTS: dict[str, Agent] = {
     "order_support": order_support,
     "customer_ordering": customer_ordering,
     "rider_ops": rider_ops,
+    "store_manager": store_manager,
+    "review_insights": review_insights,
 }
 # Tools that pause for the person's confirmation, and how to describe each paused call.
-CONFIRMABLE = {**support_tools.CONFIRMABLE, **customer_tools.CONFIRMABLE, **rider_tools.CONFIRMABLE}
+CONFIRMABLE = {
+    **support_tools.CONFIRMABLE,
+    **customer_tools.CONFIRMABLE,
+    **rider_tools.CONFIRMABLE,
+    **store_tools.CONFIRMABLE,
+}
 STATE_VERSION = 1  # bump if a saved run's format changes (the SDK recommends a marker)
 
 # Importing this module loads the SDK; set its tracing switch now.
@@ -155,6 +164,7 @@ def _save_confirmation(ctx: AIContext, assistant: str, agent_name: str, item, st
             "assistant": assistant,
             "place": ctx.place.__dict__ if ctx.place else None,
             "order_hint": str(ctx.order_hint) if ctx.order_hint else None,
+            "store_hint": str(ctx.store_hint) if ctx.store_hint else None,
             "state": state_text,
         }
         approval = AIApproval(
@@ -168,7 +178,7 @@ def _save_confirmation(ctx: AIContext, assistant: str, agent_name: str, item, st
             entity_id=conf.entity_id,
             arguments=conf.arguments
             if conf.arguments is not None
-            else {k: v for k, v in args.items() if k in ("order_id", "menu_item_id", "quantity")},
+            else {k: v for k, v in args.items() if k in ("order_id", "menu_item_id", "quantity", "store_id")},
             reason=(str(args.get("reason") or "")[:300] or None),
             call_id=item.call_id,
             run_state=json.dumps(saved),
@@ -260,6 +270,7 @@ async def chat(
     assistant: str,
     place: Place | None = None,
     order_hint: uuid.UUID | None = None,
+    store_hint: uuid.UUID | None = None,
 ) -> ChatOut:
     settings = get_settings()
     agent, model = _ready(assistant, role)
@@ -272,7 +283,13 @@ async def chat(
 
     conv_id = await asyncio.to_thread(_conversation, user_id, assistant, conversation_id, message)
     ctx = AIContext(
-        user_id=user_id, role=role, conversation_id=conv_id, run_id=uuid.uuid4(), place=place, order_hint=order_hint
+        user_id=user_id,
+        role=role,
+        conversation_id=conv_id,
+        run_id=uuid.uuid4(),
+        place=place,
+        order_hint=order_hint,
+        store_hint=store_hint,
     )
     memory = ConversationMemory(conv_id, settings.ai_history_items)
     return await _run(assistant, agent, message, ctx, memory, model)
@@ -330,6 +347,7 @@ async def confirm(user_id: uuid.UUID, role: Role, approval_id: uuid.UUID, approv
     agent, model = _ready(assistant, role)
     place = Place(**saved["place"]) if saved.get("place") else None
     hint = uuid.UUID(saved["order_hint"]) if saved.get("order_hint") else None
+    store_hint = uuid.UUID(saved["store_hint"]) if saved.get("store_hint") else None
     # A fresh context from the server's records: nothing in the saved run decides who this is.
     ctx = AIContext(
         user_id=user_id,
@@ -338,6 +356,7 @@ async def confirm(user_id: uuid.UUID, role: Role, approval_id: uuid.UUID, approv
         run_id=uuid.uuid4(),
         place=place,
         order_hint=hint,
+        store_hint=store_hint,
         approved=approved if approve else None,
     )
     state = await RunState.from_string(agent, saved["state"], context_override=ctx)

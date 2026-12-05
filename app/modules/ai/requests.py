@@ -32,6 +32,7 @@ from app.core.exceptions import Conflict, DomainError, Forbidden, NotFound
 from app.core.logging import log_event
 from app.database.session import transaction
 from app.modules.ai.model import AIApproval
+from app.modules.delivery import admin as delivery_admin
 from app.modules.menu.repository import db_now
 from app.modules.orders import service as orders
 from app.modules.orders.model import Order
@@ -46,6 +47,7 @@ log = logging.getLogger("quickserve.ai")
 
 CONFIRMATION_MINUTES = 15
 ADMIN_APPROVAL_HOURS = 24
+KITCHEN_CAPACITY = "kitchen_capacity"  # a store owner's request (store_actions.py)
 
 
 class Plan(str, enum.Enum):
@@ -230,8 +232,9 @@ def admin_requests(db: Session, status: str | None, limit: int = 50) -> list[tup
 
 
 def decide(db: Session, approval_id: uuid.UUID, admin: User, approve: bool, note: str | None) -> AIApproval:
-    """An admin approves or rejects. Approving runs the action through the
-    orders service as support, exactly as if the admin had done it by hand.
+    """An admin approves or rejects. Approving runs the action through the same
+    service an admin would use by hand: the orders service as support for a
+    cancellation, the delivery settings for a store's kitchen limit.
 
     Step 1 (one transaction): lock the row; only a PENDING, unexpired row can be
     decided. Step 2: run the action. Step 3: record EXECUTED or FAILED and tell
@@ -257,15 +260,8 @@ def decide(db: Session, approval_id: uuid.UUID, admin: User, approve: bool, note
         approval.decided_by, approval.decided_at, approval.decision_note = admin.id, now, note
 
     if approve:
-        why = f"Support approved the customer's request. {approval.reason or ''}".strip()[:300]
-        order = db.get(Order, approval.entity_id)
-        paid, amount = order.paid_at is not None, order.grand_total
         try:
-            orders.cancel(db, approval.entity_id, admin, why)
-            status = "EXECUTED"
-            result = (
-                f"Order cancelled and ₹{amount} refunded in full." if paid else "Order cancelled (it hadn't been paid)."
-            )
+            status, result = "EXECUTED", _execute(db, approval, admin)
         except DomainError as exc:  # e.g. the rider picked it up in the meantime
             db.rollback()
             status, result = "FAILED", str(exc)[:500]
@@ -283,7 +279,37 @@ def decide(db: Session, approval_id: uuid.UUID, admin: User, approve: bool, note
     return approval
 
 
+def _execute(db: Session, approval: AIApproval, admin: User) -> str:
+    """Run what was approved, through the same service function an admin would
+    use by hand. Returns the result to record; a DomainError means FAILED."""
+    if approval.action == KITCHEN_CAPACITY:
+        per_slot = approval.arguments.get("per_slot")
+        delivery_admin.set_restaurant_capacity(db, approval.entity_id, per_slot)
+        return f"Kitchen limit set to {per_slot} orders per slot."
+    why = f"Support approved the customer's request. {approval.reason or ''}".strip()[:300]
+    order = db.get(Order, approval.entity_id)
+    paid, amount = order.paid_at is not None, order.grand_total
+    orders.cancel(db, approval.entity_id, admin, why)
+    return f"Order cancelled and ₹{amount} refunded in full." if paid else "Order cancelled (it hadn't been paid)."
+
+
 def _notify(db: Session, approval: AIApproval) -> None:
+    if approval.entity_type == "restaurant":
+        place = db.get(Restaurant, approval.entity_id)
+        outbox.record(
+            db,
+            "store.request_decided",
+            "ai_approval",
+            approval.id,
+            {
+                "requested_by": str(approval.requested_by),
+                "restaurant_name": place.name if place else "your store",
+                "what": f"changing the kitchen limit to {approval.arguments.get('per_slot')} orders per slot",
+                "status": approval.status,
+                "note": approval.decision_note,
+            },
+        )
+        return
     order = db.get(Order, approval.entity_id)
     place = db.get(Restaurant, order.restaurant_id).name if order else "the restaurant"
     outbox.record(
@@ -303,7 +329,7 @@ def _notify(db: Session, approval: AIApproval) -> None:
 
 def expire(db: Session) -> int:
     """Pending requests past their time: confirmations quietly, admin requests
-    with a notification so the customer knows to try again or contact support."""
+    with a notification so whoever asked knows to try again or contact support."""
     with transaction(db):
         expired = db.execute(
             update(AIApproval)
