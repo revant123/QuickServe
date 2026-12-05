@@ -45,6 +45,15 @@ const AssistantPage = lazy(() => import('./admin/assistant/AssistantPage').then(
 const RiderProfilePage = lazy(() => import('./admin/riders/RiderProfilePage').then((m) => ({ default: m.RiderProfilePage })))
 const NotFoundPage = lazy(() => import('./pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })))
 
+/**
+ * On a phone the menu, cart and checkout hide the bottom tabs: they would sit
+ * on top of the cart bar (on checkout, the "Place order" button). On a desktop
+ * the tabs are a side rail that costs no vertical space.
+ */
+export function bottomNavVisible(pathname: string, wide: boolean): boolean {
+  return wide || !(pathname.startsWith('/r/') || pathname === '/cart' || pathname === '/checkout')
+}
+
 function Shell() {
   const { pathname } = useLocation()
   const { user } = useAuth()
@@ -52,9 +61,7 @@ function Shell() {
   // Restaurant partners and riders have their own apps, as on Zomato and Swiggy.
   const home = homeFor(user?.role)
   if (home !== '/') return <Navigate to={home} replace />
-  // On a phone the menu and cart hide the bottom tabs, which would sit on top of
-  // the cart bar. On a desktop they're a side rail that costs no vertical space.
-  const showNav = wide || (!pathname.startsWith('/r/') && pathname !== '/cart')
+  const showNav = bottomNavVisible(pathname, wide)
   return (
     <div className="app">
       <ArtDefs />
