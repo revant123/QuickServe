@@ -31,7 +31,7 @@ export interface RegionInfo {
   label: string // for filter chips
   craft: string // the textile tradition the border nods to
   accent: string // buttons and small marks; all pass 4.5:1 on ivory
-  pattern: string // the <pattern> id in theme/art.ts
+  pattern: string // the <pattern> id in theme/artSvg.ts
 }
 
 export const REGIONS: Record<Region, RegionInfo> = {
