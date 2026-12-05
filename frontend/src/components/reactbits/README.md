@@ -21,13 +21,15 @@ Pages don't import these directly: they use the wrappers in
 
 ## Changes from upstream
 
-Only what QuickServe's strict settings need; behaviour is unchanged:
+Kept small. All but the ClickSpark change are only for QuickServe's strict settings:
 
 - `noUncheckedIndexedAccess`: `!` or a default where an index is always in
   range (Counter, PillNav, ShinyText, StarBorder, TiltedCard, ClickSpark).
   TiltedCard's spring `step()` reads values into locals instead.
 - "Latest value" refs (`settingsRef.current = settings`) are written in a
   `useLayoutEffect` instead of during render.
+- ClickSpark ignores clicks on a disabled button or inside `[data-no-spark]`
+  (so the cart's "−" button doesn't spark).
 - `eslint.config.js` turns off a few React Compiler checks for this folder only.
 
 ## Updating or adding a component

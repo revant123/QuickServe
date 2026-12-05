@@ -1,0 +1,203 @@
+/* Motion layer: small additions on top of styles/theme.css. Every animation
+   here stops under prefers-reduced-motion. */
+
+/* ---------- InteractiveCard (SpotlightCard): keep the card's own look ----------
+   Two classes, so these win over SpotlightCard.css whatever order they load in. */
+.spotlight-card.qs-spot {
+  padding: 0;
+  background: transparent;
+  box-shadow: none;
+  border-radius: 14px;
+}
+
+/* The card inside already has a border; keep only the glow at the edge. */
+.qs-spot > .spotlight-card__border {
+  display: none;
+}
+
+.qs-spot > .card {
+  height: 100%;
+}
+
+.spotlight-card.qs-spot.dish-spot {
+  border-radius: 10px;
+}
+
+/* ---------- Hero ---------- */
+.hero-plate .tilted-card {
+  margin: 0;
+}
+
+/* ---------- Cart bar numbers ---------- */
+.cart-bar .counter {
+  vertical-align: baseline;
+}
+
+/* ---------- Category chips: a smooth change of the active chip ---------- */
+.chip {
+  transition:
+    background-color 180ms ease,
+    color 180ms ease,
+    border-color 180ms ease,
+    transform 120ms ease;
+}
+
+.chip:active {
+  transform: scale(0.97);
+}
+
+/* Jumping to a menu section: glide there and stop below the top edge. */
+html {
+  scroll-behavior: smooth;
+}
+
+.menu-section-title {
+  scroll-margin-top: 16px;
+}
+
+/* ---------- Page enter: a short fade (opacity only, so the fixed cart bar stays put) ---------- */
+.page {
+  animation: qs-page-in 200ms ease-out both;
+}
+
+@keyframes qs-page-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* ---------- Cards and dishes rise in as they scroll into view (no JavaScript) ---------- */
+@supports (animation-timeline: view()) {
+  .cards > li,
+  .dishes > li {
+    animation: qs-rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 35%;
+  }
+}
+
+@keyframes qs-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* ---------- Skeletons ---------- */
+.skeletons {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, #ece2cc 0%, #f6efe0 45%, #ece2cc 90%) 0 0 / 200% 100%;
+  border-radius: 8px;
+  animation: qs-shimmer 1.4s ease-in-out infinite;
+}
+
+@keyframes qs-shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+.skeleton-card {
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.skeleton-picture {
+  height: 150px;
+  border-radius: 0;
+}
+
+.skeleton-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px 16px;
+}
+
+.skeleton-line {
+  height: 12px;
+  width: 55%;
+}
+
+.skeleton-line.wide {
+  height: 18px;
+  width: 75%;
+}
+
+.skeleton-line.short {
+  width: 30%;
+}
+
+.skeleton-dish {
+  display: flex;
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.skeleton-dish .skeleton-body {
+  padding: 0;
+}
+
+.skeleton-thumb {
+  width: 112px;
+  height: 112px;
+  flex-shrink: 0;
+  border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .page,
+  .cards > li,
+  .dishes > li {
+    animation: none;
+  }
+
+  .skeleton {
+    animation: none;
+  }
+
+  .chip {
+    transition: none;
+  }
+
+  .chip:active {
+    transform: none;
+  }
+}
+
+/* ---------- Menu dish rows ---------- */
+/* The row stays a flex row; overflow stays visible so the floating ADD button
+   (which hangs 20px below the picture) and its sparks aren't clipped. */
+.spotlight-card.qs-spot.dish-spot {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 14px;
+  overflow: visible;
+}
+
+/* SparkOnTap takes over the floating ADD button's position; the button fills it. */
+.spark-floating {
+  position: absolute !important;
+  left: 12px;
+  right: 12px;
+  bottom: -20px;
+}
+
+.spark-floating > .stepper {
+  width: 100%;
+  min-width: 0;
+}

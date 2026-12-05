@@ -418,14 +418,18 @@ const ClickSpark = forwardRef<ClickSparkHandle, ClickSparkProps>(
         if (!raf) raf = requestAnimationFrame(frame);
       };
 
+      // QuickServe: no sparks for a disabled button or anything inside [data-no-spark].
+      const skip = (event: Event) =>
+        event.target instanceof Element && event.target.closest('[data-no-spark], button:disabled') !== null;
+
       const onPointerDown = (event: PointerEvent) => {
-        if (event.pointerType !== 'mouse' || event.button !== 0) return;
+        if (event.pointerType !== 'mouse' || event.button !== 0 || skip(event)) return;
         lastPress = { time: performance.now(), x: event.clientX, y: event.clientY };
         spawn(event.clientX, event.clientY);
       };
 
       const onClick = (event: MouseEvent) => {
-        if ('pointerType' in event && event.pointerType === 'mouse') return;
+        if (('pointerType' in event && event.pointerType === 'mouse') || skip(event)) return;
         if (event.detail === 0) {
           const target = event.target instanceof Element ? event.target : root;
           const rect = target.getBoundingClientRect();
