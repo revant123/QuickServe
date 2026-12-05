@@ -4138,6 +4138,85 @@ All store and owner names are invented; any resemblance to a real business is un
 2. The home page lists the stores that deliver there. Open one: the menu is grouped by category, with jump links at the top.
 3. As the demo owner in the partner app, pick any store from the switcher, look at **Menu** (grouped by category), and **Add a dish**.
 
+### Agentic AI, phase 5: batching for admins
+
+A **batch** is one rider's trip: several READY orders from one restaurant, delivered in one run. The planner that makes batches was built in Phase 18 (greedy insertion, studied in the literature as part of the Meal Delivery Routing Problem [166]). Phase 5 lets an admin *see* what it's doing and ask about it:
+- A **Batching** panel on the Operations assistant page shows the real planner, run without writing anything:
+  - READY orders not batched yet;
+  - the trips the planner would make now, and whether dispatch sends each one now or waits for a partner (and why);
+  - trips waiting for a rider;
+  - free riders by bag size;
+  - the settings.
+- The **Batching assistant** explains that picture, and checks any grouping against the planner's rules, rule by rule. When the admin asks, it can make a checked grouping into a trip, or run dispatch now. The admin confirms each.
+
+### Q: Who decides whether orders can go together?
+
+The planner, never the model. `planning.check_group` runs every rule the planner applies and gives each one a pass or fail with its numbers:
+
+| Rule | What it checks | Example detail |
+|---|---|---|
+| one_restaurant | a trip has one pickup | "The orders are from different restaurants; a trip has one pickup." |
+| size | at most the setting, capped by the biggest bag of a rider online now | "2 orders; a trip can carry at most 1." |
+| close_together | every pair of doors within the radius | "The farthest two doors (#…, #…) are 1.96 km apart; the limit is 1.5 km." |
+| windows_overlap | every customer's delivery window overlaps the others' | "#… and #… want their food at times that don't overlap." |
+| route_length | pickup to the last door | "The best stop order takes 5.9 min…; the limit is 45 min." |
+| on_time | every promise kept | "#… would arrive 2.3 min after its promised time." |
+| extra_wait | nobody waits much longer than with their own rider | "…waits 3.2 min longer…; the limit is 8 min." |
+
+The model may *suggest* a grouping (two orders going to the same block). It's told to run `check_batch` before calling anything possible, and to repeat the details exactly as given. The minutes guardrail checks that it does.
+
+### Q: Is the check the same as the planner?
+
+Same rules, same arithmetic, one deliberate difference.
+
+The "same arithmetic" is guaranteed by sharing code: `try_insert` (the planner) and `check_group` (the check) both call `evaluate()` and `fits()`. A rule can't drift between them, and all 48 tests in `test_delivery.py`, the planner's included, still pass.
+
+The difference: the planner is **greedy**. It starts from the most urgent order and adds others one at a time, so it may never try a particular grouping. The check tries **every stop order** of exactly the orders given. That's at most 4! = 24 orders of stops, because trips carry at most 4. So it can accept a grouping the greedy pass happened to miss, but never one the rules forbid. `test_the_check_agrees_with_the_planner` pins this down: whatever `build_batches` puts together passes the check, and what it keeps apart fails.
+
+### Q: What happens when the admin says yes?
+
+`dispatcher.make_batch` checks everything again before saving:
+1. It takes the dispatch lock (the same lock a dispatch pass takes) and locks the orders.
+2. Every order must still be READY, with no rider and in no batch.
+3. The group must pass `check_group` with **today's settings and the riders online now**, not the ones from when the admin was asked.
+
+Then it saves the trip exactly as the dispatcher would (`_save`, shared with dispatch) and offers it to a rider straight away.
+
+If anything changed in between, nothing is saved and the confirmation ends FAILED with the reason. For example, an admin's "dispatch now" may have batched the orders already (`test_if_an_order_moves_on_while_the_admin_decides_nothing_is_batched`). `make_batch` also refuses a grouping the rules forbid on its own, not only through the assistant's check (`test_make_batch_applies_every_rule_itself`).
+
+As in phases 3 and 4, the tool acts only on the server's approval record for **this exact group of orders**. The group is named by a UUID made from its sorted order ids.
+
+"Dispatch now" is the admin page's existing button (`POST /admin/jobs/dispatch`), so the assistant can only ask for something the admin can already do by hand.
+
+### Q: What about kitchen and delivery capacity?
+
+They aren't decided by batching, and the panel says so.
+
+The **kitchen limit** (orders per delivery slot) is checked when an order is placed. The assistant can read a restaurant's next slots (`kitchen_slots`) but can't change them; that's the store assistant's request flow from phase 4.
+
+**Delivery slots** come from rider supply only when `enforce_rider_capacity` is on. When it's off, orders are accepted whatever the rider supply, so "0 riders free" means orders will wait, not that customers are being turned away. The preview reports the setting, and the agent is told to mention it when it matters. That was promised in the phase 0 plan.
+
+### Q: What did testing find?
+
+- **A full trip goes out at once.** The first versions of the tests made two READY orders and expected both to be "waiting". With trips of 2, the second order made the pair *full*, and the dispatcher, correctly, batched it on the spot. The tests now say which behaviour they want: a waiting mode (trips of up to 3, so a pair isn't full), and a separate test that a full pair goes straight out (`test_a_full_trip_goes_out_at_once_and_waits_for_a_rider`).
+- **Mutation checks:** saving a batch in `make_batch` without the rule check, or acting without the approval record, each make a test fail.
+- **The browser walk-through** (scripted stand-in LLM, real tools):
+  - two READY orders in Sector 22 appeared as "not yet: waiting up to 578 s more for a partner";
+  - the assistant's check passed every rule;
+  - the confirmation card named both orders in stop order;
+  - after "Yes", the panel showed the new trip waiting for a rider;
+  - no page errors.
+
+### Q: How do I try it?
+
+1. As an admin: **Operations assistant** → the **Batching** panel (no AI needed).
+2. **Ask about batching** → "What's waiting to go out?" or "Can the waiting orders go together?". Then "batch them" or "dispatch now", and confirm the card.
+
+| Endpoint | Who | What |
+|---|---|---|
+| `GET /ai/insights/batching` | admins | the planner's view of what's waiting, run without writing (no AI) |
+| `POST /ai/chat` with `"assistant": "batching"` | admins | the Batching assistant |
+
 ### Agentic AI, phase 4: store operations and review insights
 
 Phase 4 is for restaurants. In the partner app, a new **Insights** tab shows three things, all computed by code from the database (it works with no AI key):

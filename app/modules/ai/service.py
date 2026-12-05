@@ -40,6 +40,7 @@ from app.core.logging import log_event
 from app.core.metrics import AI_COST_USD, AI_RUN_SECONDS, AI_RUNS, AI_TOKENS
 from app.database.session import SessionLocal, transaction
 from app.modules.ai import catalog, limits, provider
+from app.modules.ai.agents.batching import batching
 from app.modules.ai.agents.customer_ordering import customer_ordering
 from app.modules.ai.agents.order_support import order_support
 from app.modules.ai.agents.review_insights import review_insights
@@ -51,7 +52,7 @@ from app.modules.ai.memory import ConversationMemory
 from app.modules.ai.model import AIApproval, AIConversation, AIRun, AIToolCall
 from app.modules.ai.requests import CONFIRMATION_MINUTES
 from app.modules.ai.schema import ActionOut, ChatOut, PendingOut
-from app.modules.ai.tools import customer_tools, rider_tools, store_tools, support_tools
+from app.modules.ai.tools import batching_tools, customer_tools, rider_tools, store_tools, support_tools
 from app.modules.menu.repository import db_now
 from app.modules.users.model import Role, User
 
@@ -64,6 +65,7 @@ AGENTS: dict[str, Agent] = {
     "rider_ops": rider_ops,
     "store_manager": store_manager,
     "review_insights": review_insights,
+    "batching": batching,
 }
 # Tools that pause for the person's confirmation, and how to describe each paused call.
 CONFIRMABLE = {
@@ -71,6 +73,7 @@ CONFIRMABLE = {
     **customer_tools.CONFIRMABLE,
     **rider_tools.CONFIRMABLE,
     **store_tools.CONFIRMABLE,
+    **batching_tools.CONFIRMABLE,
 }
 STATE_VERSION = 1  # bump if a saved run's format changes (the SDK recommends a marker)
 
