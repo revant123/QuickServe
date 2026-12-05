@@ -42,6 +42,7 @@ from app.database.session import SessionLocal, transaction
 from app.modules.ai import catalog, limits, provider
 from app.modules.ai.agents.batching import batching
 from app.modules.ai.agents.customer_ordering import customer_ordering
+from app.modules.ai.agents.orchestrator import ENTRY
 from app.modules.ai.agents.order_support import order_support
 from app.modules.ai.agents.review_insights import review_insights
 from app.modules.ai.agents.rider_ops import rider_ops
@@ -58,6 +59,7 @@ from app.modules.users.model import Role, User
 
 log = logging.getLogger("quickserve.ai")
 
+GENERAL = "general"  # the entry agent for the person's role (orchestrator.py)
 # The agent behind each assistant in catalog.ASSISTANTS.
 AGENTS: dict[str, Agent] = {
     "order_support": order_support,
@@ -229,17 +231,19 @@ async def _run(assistant: str, agent: Agent, run_input, ctx: AIContext, memory: 
         usage = exc.run_data.context_wrapper.usage if getattr(exc, "run_data", None) else None
         answer = UNVERIFIED_REPLY_ADMIN if ctx.role is Role.ADMIN else UNVERIFIED_REPLY
         outcome = "output_blocked"
+        agent_name = ctx.handled_by or agent_name
     except MaxTurnsExceeded:
         answer, outcome = MAX_TURNS_REPLY, "max_turns"
+        agent_name = ctx.handled_by or agent_name
     except (TimeoutError, openai.APIError, ModelBehaviorError) as exc:
         # The provider is down, slow, rate-limited, or sent something unusable.
         outcome = "timeout" if isinstance(exc, TimeoutError) else "llm_error"
         error = f"{type(exc).__name__}: {str(exc)[:150]}"
-        await asyncio.to_thread(_record, ctx, agent_name, model_name, outcome, started, usage, error)
+        await asyncio.to_thread(_record, ctx, ctx.handled_by or agent_name, model_name, outcome, started, usage, error)
         raise ServiceUnavailable("The AI assistant didn't respond. Please try again in a moment.") from None
     except Exception as exc:
         error = f"{type(exc).__name__}: {str(exc)[:150]}"
-        await asyncio.to_thread(_record, ctx, agent_name, model_name, "error", started, usage, error)
+        await asyncio.to_thread(_record, ctx, ctx.handled_by or agent_name, model_name, "error", started, usage, error)
         raise
     if outcome not in ("answered", "needs_confirmation"):
         # Keep the canned reply in the history so the conversation still reads correctly.
@@ -262,7 +266,15 @@ def _ready(assistant: str, role: Role):
     model = provider.get_model(get_settings())
     if model is None:
         raise ServiceUnavailable("The AI assistant isn't set up yet")
-    return AGENTS[assistant], model
+    return agent_for(assistant, role), model
+
+
+def agent_for(assistant: str, role: Role) -> Agent:
+    """The agent a run starts with: the role's entry agent for the general
+    assistant (it hands off to specialists), else the specialist itself. A paused
+    run is resumed from the same agent, and the SDK finds the specialist that was
+    working through the entry agent's handoffs."""
+    return ENTRY[role] if assistant == GENERAL else AGENTS[assistant]
 
 
 async def chat(

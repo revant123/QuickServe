@@ -15,6 +15,14 @@ class AssistantSpec:
 
 
 ASSISTANTS: dict[str, AssistantSpec] = {
+    # Phase 6: one assistant for everything the role may ask; it hands each
+    # question to the right specialist (agents/orchestrator.py).
+    "general": AssistantSpec(
+        "general",
+        "Ask QuickServe",
+        "One assistant that passes your question to the right specialist",
+        frozenset({Role.CUSTOMER, Role.STORE_OWNER, Role.ADMIN}),
+    ),
     "order_support": AssistantSpec(
         "order_support",
         "Order help",

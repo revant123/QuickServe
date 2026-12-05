@@ -9,6 +9,7 @@ const STATUS = (configured: boolean) => ({
   provider: configured ? 'generativelanguage.googleapis.com' : null,
   model: configured ? 'some-flash-model' : null,
   assistants: [
+    { id: 'general', title: 'Ask QuickServe', description: '' },
     { id: 'order_support', title: 'Order help', description: '' },
     { id: 'rider_ops', title: 'Rider operations', description: '' },
   ],
@@ -108,7 +109,7 @@ describe('admin Operations assistant page', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'What needs attention right now?' }))
     expect(await screen.findByText('All quiet: 3 riders are free and nothing is late.')).toBeInTheDocument()
     expect(screen.getByText('Checked what needs attention: done')).toBeInTheDocument()
-    expect(api.calls.find((c) => c.path === '/api/v1/ai/chat')!.body).toEqual({ message: 'What needs attention right now?', assistant: 'rider_ops' })
+    expect(api.calls.find((c) => c.path === '/api/v1/ai/chat')!.body).toEqual({ message: 'What needs attention right now?', assistant: 'general' })
   })
 
   it('suspends a rider only after the admin confirms the card', async () => {

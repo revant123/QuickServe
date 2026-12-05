@@ -1,4 +1,5 @@
 import { Link } from 'react-router'
+import { AssistantPanel } from '../ai/AssistantPanel'
 import { useMyOrders } from '../api/queries'
 import { useAuth } from '../auth/AuthProvider'
 import { ErrorBox, Loading, TopBar } from '../components/ui'
@@ -12,6 +13,18 @@ export function OrdersPage() {
     <div className="page narrow">
       <TopBar title="My orders" back={false} />
       <main className="stack">
+        {loggedIn && (
+          <div className="row assistant-cta">
+            <AssistantPanel
+              assistant="general"
+              title="Ask QuickServe"
+              buttonLabel="Ask QuickServe"
+              buttonClass="btn ghost"
+              intro="Ask about an order, or find something to eat. Your question goes to the right helper."
+              starters={['Where is my latest order?', 'Something for two under ₹400?']}
+            />
+          </div>
+        )}
         {orders.isPending && <Loading label="Loading your orders" />}
         {orders.isError && <ErrorBox error={orders.error} onRetry={() => orders.refetch()} />}
         {orders.data?.length === 0 && (

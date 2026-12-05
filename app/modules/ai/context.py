@@ -69,6 +69,9 @@ class AIContext:
     tool_calls: list[dict] = field(default_factory=list)
     # Set only on a run resumed after the person said yes (service.confirm).
     approved: Approved | None = None
+    # The specialist the general assistant handed off to, so a run that fails after
+    # a handoff is logged against the agent that was actually working.
+    handled_by: str | None = None
 
     def take_approval(self, action: str, entity_id: uuid.UUID) -> bool:
         """True once, if the person approved exactly this action on this entity."""

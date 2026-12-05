@@ -42,9 +42,7 @@ def _instructions(ctx: RunContextWrapper[AIContext], agent: Agent) -> str:
     if ctx.context.role is Role.ADMIN:
         text += "\nYou're helping a QuickServe admin, who can look at any store.\n"
     else:
-        text += (
-            "\nYou're helping a store owner, who can only see the stores they manage. Admin-only tools will refuse.\n"
-        )
+        text += "\nYou're helping a store owner, who can only see the stores they manage.\n"
     if ctx.context.store_hint:
         text += f"\nThe chat was opened for store {ctx.context.store_hint}; assume that's the one they mean.\n"
     return text
