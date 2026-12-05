@@ -51,6 +51,7 @@ from app.modules.ai.context import AIContext, Approved, Place
 from app.modules.ai.guardrails import CARD_REPLY, UNVERIFIED_REPLY, UNVERIFIED_REPLY_ADMIN
 from app.modules.ai.memory import ConversationMemory
 from app.modules.ai.model import AIApproval, AIConversation, AIRun, AIToolCall
+from app.modules.ai.portable import make_portable
 from app.modules.ai.requests import CONFIRMATION_MINUTES
 from app.modules.ai.schema import ActionOut, ChatOut, PendingOut
 from app.modules.ai.tools import batching_tools, customer_tools, rider_tools, store_tools, support_tools
@@ -69,6 +70,8 @@ AGENTS: dict[str, Agent] = {
     "review_insights": review_insights,
     "batching": batching,
 }
+# No tool schema a provider might refuse (Groq: "'required' present but 'properties' is missing").
+make_portable(*AGENTS.values(), *ENTRY.values())
 # Tools that pause for the person's confirmation, and how to describe each paused call.
 CONFIRMABLE = {
     **support_tools.CONFIRMABLE,

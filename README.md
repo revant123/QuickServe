@@ -4238,12 +4238,12 @@ Render's logs showed only `POST .../chat/completions "400 Bad Request"`. The pro
 
 The first version of that line still said only `Error code: 400`. Gemini sends its errors as a JSON *list* (`[{"error": {...}}]`), but the OpenAI client only reads an object (`{"error": {...}}`). So the client's message drops the reason, and the details sit in the exception's `body`. `provider_message()` now reads both shapes, for the log line and for `ai_runs.error`, and the test uses Gemini's list shape.
 
-A 400 on the very first call, before any tool runs, has three likely causes:
-- an API key the provider doesn't accept;
-- a model name it doesn't know;
-- a request field its OpenAI-compatible endpoint rejects. The SDK sends `parallel_tool_calls` and marks every tool `strict`.
+With the reason in the logs, two problems showed up, one after the other:
 
-The new log line tells them apart.
+1. **Gemini refused the server's location.** The error was `FAILED_PRECONDITION: User location is not supported for the API use`. The Render service runs in Singapore, which is on Gemini's list of supported countries, but Gemini refuses requests from some hosting networks; others report the same thing from Render's free plan in Singapore. Nothing in the code could fix that. The live site now uses **Groq**, changed with three settings in the Render dashboard and no code change. That's the point of choosing the provider by `AI_BASE_URL`, `AI_API_KEY` and `AI_MODEL` alone (phase 1).
+2. **Groq refused the handoff tools.** The food assistant answered correctly with real menu prices, but anything through Ask QuickServe failed with `invalid JSON schema for tool transfer_to_order_support: 'required' present but 'properties' is missing`. A tool with no arguments (every handoff, plus `rider_exceptions` and `batching_preview`) gets `"properties": {}, "required": []` from the SDK. OpenAI accepts that; Groq doesn't. `app/modules/ai/portable.py` drops the empty `required` list, which changes nothing about what the tool accepts. `test_every_tool_schema_is_one_groq_accepts` checks every tool and handoff exactly as it's sent to the provider, and it fails without the fix.
+
+The lesson: "OpenAI-compatible" providers differ in the details, and only a real call on the real host shows which details matter. Run the demo script against the live site after each provider change.
 
 ### Q: How do I try it?
 
