@@ -62,7 +62,7 @@ class AIRun(UUIDPrimaryKey, Base):
     user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     agent: Mapped[str] = mapped_column(String(60))  # the agent that gave the final answer
     model: Mapped[str] = mapped_column(String(100))
-    # answered, input_blocked, output_blocked, max_turns, llm_error, timeout, error
+    # answered, input_blocked, output_blocked, max_turns, llm_error, rate_limited, timeout, error
     outcome: Mapped[str] = mapped_column(String(30))
     latency_ms: Mapped[int] = mapped_column(Integer)
     model_requests: Mapped[int] = mapped_column(Integer, default=0)

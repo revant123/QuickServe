@@ -99,6 +99,16 @@ def test_customer_food_for_two_under_a_budget(client, customer, restaurant, make
     assert body["outcome"] == "answered", body
 
 
+def test_customer_food_under_30_minutes(client, customer, restaurant, make_item):
+    """The question from the live site: about speed, not a budget, and not an existing order."""
+    make_item(name="Dal Makhani", price="180.00", stock=5)
+    body = chat(
+        client, login(client, customer), "food options which can be ordered under 30 minutes", place=PLACE
+    ).json()
+    assert tools(body) == ["transfer_to_customer_ordering", "restaurants_near_me"], body
+    assert body["outcome"] == "answered" and "Restaurants by delivery time" in body["answer"]
+
+
 def test_show_my_orders_is_answered_by_the_entry_agent(client, customer, paid_order):
     body = chat(client, login(client, customer), "show my orders").json()
     assert tools(body) == ["list_my_recent_orders"]

@@ -24,6 +24,7 @@ from app.modules.cart.schema import CartItemAdd
 from app.modules.coupons import service as coupons
 from app.modules.discovery import service as discovery
 from app.modules.discovery.ranking import eta_text
+from app.modules.discovery.schema import SortBy
 from app.modules.menu import service as menu
 from app.modules.menu.model import MenuItem
 from app.modules.menu.repository import db_now
@@ -83,6 +84,68 @@ async def search_food(
         }
 
     return await run_tool(wrapper, "search_food", "Searched nearby restaurants", CUSTOMER, work, {"query": query[:60]})
+
+
+def shown_range_ends_by(eta: int, minutes: int) -> bool:
+    """Does the range the app shows ("25-30 min" for 27) end within `minutes`?
+    A customer who asks for "under 30 minutes" reads the range, not our
+    internal estimate: 30 shows as "30-35 min", which isn't under 30."""
+    return eta // 5 * 5 + 5 <= minutes
+
+
+@function_tool
+async def restaurants_near_me(
+    wrapper: RunContextWrapper[AIContext],
+    within_minutes: Annotated[int | None, Field(ge=10, le=120)] = None,
+    cuisine: Annotated[str | None, Field(max_length=40)] = None,
+) -> str:
+    """Restaurants that deliver to the customer, fastest first, with the delivery time
+    the app shows ("25-30 min"). Use it for "what can I get quickly?", "under 30
+    minutes", or "what's open near me?".
+
+    Args:
+        within_minutes: Only restaurants whose shown delivery time ends within this many
+            minutes ("under 30 minutes" is 30). Leave out to list the fastest anyway.
+        cuisine: Only this cuisine ("North Indian", "South Indian", "Chinese").
+    """
+
+    def work(db, user: User):
+        place = _place(wrapper)
+        page = discovery.list_nearby(db, place.lat, place.lng, sort=SortBy.eta, cuisine=cuisine, limit=50)
+        fits = [
+            r for r in page.restaurants if within_minutes is None or shown_range_ends_by(r.eta_minutes, within_minutes)
+        ]
+        return {
+            "within_minutes": within_minutes,
+            "delivering_here": page.total,
+            "restaurants": [
+                {
+                    "restaurant_id": str(r.id),
+                    "name": r.name,
+                    "cuisines": r.cuisines,
+                    "delivery_time": r.eta_text,
+                    "rating": str(r.rating) if r.rating is not None else None,
+                }
+                for r in fits[:6]
+            ],
+            "more_that_fit": max(len(fits) - 6, 0),
+            # Nothing fits? Say what the fastest really is instead of nothing.
+            "fastest_overall": (
+                {"name": page.restaurants[0].name, "delivery_time": page.restaurants[0].eta_text}
+                if page.restaurants and not fits
+                else None
+            ),
+            "note": "Delivery times are estimates; the app shows the same range.",
+        }
+
+    return await run_tool(
+        wrapper,
+        "restaurants_near_me",
+        "Found restaurants by delivery time",
+        CUSTOMER,
+        work,
+        {"within_minutes": within_minutes, "cuisine": cuisine},
+    )
 
 
 @function_tool
@@ -271,5 +334,5 @@ async def add_to_cart(
     )
 
 
-ORDERING_TOOLS = [search_food, get_menu, list_offers, find_combos, add_to_cart]
+ORDERING_TOOLS = [search_food, restaurants_near_me, get_menu, list_offers, find_combos, add_to_cart]
 CONFIRMABLE = {"add_to_cart": describe}
