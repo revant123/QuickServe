@@ -29,6 +29,31 @@
   margin: 0;
 }
 
+/* The headline's words rise in once (RevealWords). */
+.reveal-word {
+  display: inline-block;
+  animation: qs-word-in 420ms cubic-bezier(0.23, 1, 0.32, 1) both;
+}
+
+@keyframes qs-word-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+}
+
+/* Minimal background motion: the hero's regional pattern drifts very slowly. */
+.hero .wash {
+  animation: qs-drift 48s ease-in-out infinite alternate;
+  transform-origin: 30% 50%;
+}
+
+@keyframes qs-drift {
+  to {
+    transform: scale(1.08) translateX(-2%);
+  }
+}
+
 /* ---------- Cart bar numbers ---------- */
 .cart-bar .counter {
   vertical-align: baseline;
@@ -56,8 +81,14 @@ html {
   scroll-margin-top: 16px;
 }
 
-/* ---------- Page enter: a short fade (opacity only, so the fixed cart bar stays put) ---------- */
-.page {
+/* ---------- Page enter: a short fade (opacity only, so the fixed cart bar stays put) ----------
+   Browsing pages only. Checkout, payment and order tracking (.checkout, .order,
+   the orders list .narrow), partner and admin screens open instantly: they're
+   for getting things done. */
+.page.home,
+.page.search,
+.page.restaurant,
+.page.cart:not(.checkout) {
   animation: qs-page-in 200ms ease-out both;
 }
 
@@ -160,9 +191,14 @@ html {
     scroll-behavior: auto;
   }
 
-  .page,
+  .page.home,
+  .page.search,
+  .page.restaurant,
+  .page.cart,
   .cards > li,
-  .dishes > li {
+  .dishes > li,
+  .reveal-word,
+  .hero .wash {
     animation: none;
   }
 
