@@ -3501,3 +3501,72 @@ img.avatar {
     transform: none;
   }
 }
+
+/* ===================================================================
+   Royal UI refinements: rider and admin. Professional and readable;
+   traditional accents kept to a gold hairline here and there.
+   =================================================================== */
+
+/* Status cards: palette colours only (no blue). */
+.stat-card.busy {
+  border-left-color: var(--maroon);
+}
+
+.stat-card.warn {
+  border-left-color: var(--gold);
+}
+
+.stat-card {
+  transition:
+    box-shadow 180ms var(--ease-out),
+    border-color 180ms var(--ease-out);
+}
+
+.stat-card:hover {
+  box-shadow: var(--shadow);
+}
+
+/* Tables: a gold hairline under the headings, a smooth row highlight. */
+.data-table th {
+  border-bottom: 1px solid rgba(214, 166, 60, 0.6);
+}
+
+.data-table tbody tr {
+  transition: background-color 140ms var(--ease-out);
+}
+
+/* Admin navigation: smooth hover, a fine gold edge on the active section. */
+.admin-nav-link {
+  transition:
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+
+.admin-nav-link.active {
+  box-shadow: inset 3px 0 0 var(--gold);
+}
+
+/* Rider and admin page titles: a short gold underline. */
+.app.admin .page-title::after,
+.app.rider .section-title.page-title::after {
+  content: '';
+  display: block;
+  width: 44px;
+  height: 2px;
+  margin-top: 6px;
+  background: var(--gold);
+  border-radius: 2px;
+}
+
+/* Rider panels: the same soft depth as checkout. */
+.app.rider .panel {
+  box-shadow: var(--shadow);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stat-card,
+  .data-table tbody tr,
+  .admin-nav-link {
+    transition: none;
+  }
+}
