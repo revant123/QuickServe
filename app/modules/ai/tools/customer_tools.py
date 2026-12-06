@@ -210,6 +210,17 @@ async def list_offers(wrapper: RunContextWrapper[AIContext], restaurant_id: str 
     )
 
 
+def _per_person(combo: dict, people: int) -> dict:
+    """Share per person, worked out here: for a group, "₹200 each" is the first thing a
+    model wants to say, and the number guardrail blocks any sum it does itself."""
+    if people > 1:
+        each = lambda total: str((Decimal(total) / people).quantize(Decimal("1")))  # noqa: E731
+        combo["food_per_person_rupees"] = each(combo["food_total_rupees"])
+        if combo.get("bill"):
+            combo["bill"]["total_per_person_rupees"] = each(combo["bill"]["total_rupees"])
+    return combo
+
+
 @function_tool
 async def find_combos(
     wrapper: RunContextWrapper[AIContext],
@@ -255,7 +266,7 @@ async def find_combos(
         return {
             "people": people,
             "food_budget_rupees": str(budget_rupees),
-            "combos": [c.as_dict() for c in found],
+            "combos": [_per_person(c.as_dict(), people) for c in found],
             "note": "Budget is for food. 'bill' adds delivery, packaging, platform fee and GST.",
         }
 

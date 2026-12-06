@@ -32,6 +32,8 @@ from agents.models.interface import Model
 from agents.usage import Usage
 from openai.types.responses import ResponseFunctionToolCall, ResponseOutputMessage, ResponseOutputText
 
+from app.modules.ai import routing
+
 PREFIX = "Offline demo (no AI model): "
 REASON = "Asked in the offline demo"
 _ids = count(1)
@@ -100,76 +102,11 @@ def _parse(output):
 
 # ---------- Handoffs (entry agents) ----------
 
-# Most specific first: "which orders can go together?" is batching, not order help.
-HANDOFF_WORDS: list[tuple[str, tuple[str, ...]]] = [
-    ("review_insights", ("review", "complain", "complaint", "rating", "feedback", "customers say")),
-    ("batching", ("waiting to go", "go out", "batch", "together", "dispatch", "share a rider")),
-    (
-        "store_manager",
-        (
-            "kitchen",
-            "prep",
-            "fast",
-            "slow",
-            "sell",
-            "sold out",
-            "sales",
-            "menu",
-            "pause",
-            "reopen",
-            "start taking",
-            "capacity",
-            "orders right now",
-            "my store",
-            "switched off",
-            "dishes",
-        ),
-    ),
-    (
-        "rider_ops",
-        (
-            "rider",
-            "attention",
-            "alert",
-            "silent",
-            "suspend",
-            "reassign",
-            "trip",
-            "on delivery",
-            "on a delivery",
-            "online",
-        ),
-    ),
-    # "my order", not "order": "food that can be ordered in 30 minutes" is the food assistant's.
-    ("order_support", ("my order", "my latest order", "the order", "late", "where is", "cancel", "refund")),
-    (
-        "customer_ordering",
-        (
-            "eat",
-            "food",
-            "hungry",
-            "recommend",
-            "suggest",
-            "budget",
-            "under",
-            "veg",
-            "combo",
-            "dish",
-            "minute",
-            "near me",
-            "offer",
-            "coupon",
-            "discount",
-        ),
-    ),
-]
-
 
 def pick_handoff(turn: Turn, handoffs: set[str]) -> str | None:
-    for agent, words in HANDOFF_WORDS:
-        if f"transfer_to_{agent}" in handoffs and turn.has(*words):
-            return f"transfer_to_{agent}"
-    return None
+    allowed = {h.removeprefix("transfer_to_") for h in handoffs}
+    agent = routing.pick(turn.question, allowed)
+    return f"transfer_to_{agent}" if agent else None
 
 
 # ---------- Tools (specialists) ----------
