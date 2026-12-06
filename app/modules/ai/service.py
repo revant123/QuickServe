@@ -49,6 +49,7 @@ from app.modules.ai.agents.rider_ops import rider_ops
 from app.modules.ai.agents.store_manager import store_manager
 from app.modules.ai.context import AIContext, Approved, Place
 from app.modules.ai.guardrails import CARD_REPLY, UNVERIFIED_REPLY, UNVERIFIED_REPLY_ADMIN
+from app.modules.ai.house_rules import add_house_rules
 from app.modules.ai.memory import ConversationMemory
 from app.modules.ai.model import AIApproval, AIConversation, AIRun, AIToolCall
 from app.modules.ai.portable import make_portable
@@ -72,6 +73,7 @@ AGENTS: dict[str, Agent] = {
 }
 # No tool schema a provider might refuse (Groq: "'required' present but 'properties' is missing").
 make_portable(*AGENTS.values(), *ENTRY.values())
+add_house_rules(*AGENTS.values(), *ENTRY.values())
 # Tools that pause for the person's confirmation, and how to describe each paused call.
 CONFIRMABLE = {
     **support_tools.CONFIRMABLE,
