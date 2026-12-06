@@ -228,6 +228,7 @@ html {
 
 /* SparkOnTap takes over the floating ADD button's position; the button fills it. */
 .spark-floating {
+  z-index: 2; /* above the card's edge glow, which would otherwise cross the button */
   position: absolute !important;
   left: 12px;
   right: 12px;
@@ -829,5 +830,23 @@ html {
   .stepper.on,
   .stepper-qty {
     animation: none;
+  }
+}
+
+/* ---------- Small phones (<= 360 px): give the hero headline room ---------- */
+@media (max-width: 360px) {
+  .home .hero-plate {
+    right: -48px;
+    scale: 0.85;
+  }
+
+  .hero-mandala {
+    width: 250px;
+    height: 250px;
+    opacity: 0.12;
+  }
+
+  .home .hero::before {
+    right: -80px;
   }
 }

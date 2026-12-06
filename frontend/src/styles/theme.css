@@ -3570,3 +3570,49 @@ img.avatar {
     transition: none;
   }
 }
+
+/* ===================================================================
+   Royal UI refinements: touch targets (44 px) and small phones.
+   =================================================================== */
+.chip {
+  min-height: 44px;
+}
+
+.stepper,
+.stepper.on button {
+  min-height: 44px;
+}
+
+.stepper.on button {
+  width: 40px;
+}
+
+.admin-nav-link {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+
+/* Small controls keep their look but get a 44 px tap area. */
+.icon-button,
+.link-button,
+.sort-btn {
+  position: relative;
+}
+
+.icon-button::before,
+.link-button::before,
+.sort-btn::before {
+  content: '';
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: max(100%, 44px);
+  height: max(100%, 44px);
+  translate: -50% -50%;
+}
+
+/* The floating ADD button grew 4 px; keep it hanging the same distance below the picture. */
+.stepper.floating,
+.spark-floating {
+  bottom: -22px;
+}
