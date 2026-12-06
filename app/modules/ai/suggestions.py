@@ -9,7 +9,9 @@ They're grouped by what people ask most on each side of a food delivery app:
 - store owners: how the store is doing, live orders, kitchen speed, what sells
   out, what reviews say, pausing orders;
 - admins (operations): what needs attention now, riders on the road, what's
-  waiting to go out and what can share a rider, complaints by store.
+  waiting to go out and what can share a rider, complaints by store;
+- riders: what to do next on the trip, why offers aren't coming, today's and
+  this week's pay and how it's worked out, rating and online status.
 
 Questions that need a name the app can't know in advance (a dish, a store, a
 rider code) aren't here: people type those. No SDK import, like catalog.py.
@@ -26,7 +28,7 @@ class Group:
     questions: tuple[str, ...]
 
 
-CUSTOMER, OWNER, ADMIN = Role.CUSTOMER, Role.STORE_OWNER, Role.ADMIN
+CUSTOMER, OWNER, ADMIN, RIDER = Role.CUSTOMER, Role.STORE_OWNER, Role.ADMIN, Role.RIDER
 
 # ---------- Customers ----------
 CUSTOMER_ORDERS = Group(
@@ -108,6 +110,32 @@ ADMIN_REVIEWS = Group(
     ),
 )
 
+# ---------- Riders ----------
+RIDER_PAY = Group(
+    "Pay",
+    (
+        "What did I earn today?",
+        "How much did I earn this week?",
+        "How is my pay worked out?",
+        "Show my last few deliveries",
+    ),
+)
+RIDER_NOW = Group(
+    "Right now",
+    (
+        "What should I do next?",
+        "Do I have an offer waiting?",
+        "Why am I not getting orders?",
+    ),
+)
+RIDER_ACCOUNT = Group(
+    "My account",
+    (
+        "What's my rating?",
+        "Am I showing as online?",
+    ),
+)
+
 SUGGESTIONS: dict[str, dict[Role, tuple[Group, ...]]] = {
     "general": {
         CUSTOMER: (CUSTOMER_ORDERS, CUSTOMER_FOOD),
@@ -123,6 +151,7 @@ SUGGESTIONS: dict[str, dict[Role, tuple[Group, ...]]] = {
         ADMIN: (ADMIN_REVIEWS,),
     },
     "batching": {ADMIN: (ADMIN_DISPATCH,)},
+    "rider_help": {RIDER: (RIDER_NOW, RIDER_PAY, RIDER_ACCOUNT)},
 }
 
 

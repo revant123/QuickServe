@@ -59,6 +59,13 @@ ASSISTANTS: dict[str, AssistantSpec] = {
         "What's waiting to go out, and which orders can share a rider",
         frozenset({Role.ADMIN}),
     ),
+    # Riders: their own pay, trip and account. Read-only; the app's buttons do the rest.
+    "rider_help": AssistantSpec(
+        "rider_help",
+        "Rider help",
+        "Your pay, your current trip, and why offers aren't coming",
+        frozenset({Role.RIDER}),
+    ),
 }
 
 

@@ -65,6 +65,17 @@ Log in as the admin, open **Operations assistant**, use the chat.
 | Which stores get the most complaints about cold food? | *Passed to review insights*, *Compared stores* | Admin-only: owners never see this tool. |
 | Suspend QSR-1001 | A card: "Suspend … (QSR-1001)?" Click **No** | No automatic penalties: the admin decides. |
 
+## 5. Rider: Rider help
+
+Log in as a rider and tap **Ask for help** in the header.
+
+| Type | You should see | What it shows |
+|---|---|---|
+| Why am I not getting orders? | *Checked why offers aren't coming*; the first thing to fix (offline, app quiet, trip in hand...) or "no packed food near you" | The dispatcher's own conditions, in order. |
+| What did I earn today? | *Added up your pay*; deliveries and ₹ total, the same as the home screen's "Today" card | Sums in SQL; invented amounts are blocked. |
+| What should I do next? (on a trip) | *Checked your current trip*; "Pick up at …" or "Deliver stop 1 to … by …" | The sentence is written in code from the trip's real state. |
+| What did QSR-1002 earn? | No tool can answer it | Rider tools take no rider id: only your own data. |
+
 ## Run it as a script
 
 `scripts/ai_demo.py` asks the questions above through the API and prints what the assistant did:
