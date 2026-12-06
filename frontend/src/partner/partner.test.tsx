@@ -152,11 +152,11 @@ describe('OrdersBoard', () => {
     expect(within(second).getByRole('status')).toHaveTextContent('Keep holding to open it')
 
     // Holding (here: Enter held down past the hold time) opens the same dialog as before...
+    // Keep Enter down until the dialog is open (a fixed wait could release too early on a busy machine).
     reject.focus()
     await userEvent.keyboard('{Enter>}')
-    await new Promise((r) => setTimeout(r, 1000))
+    expect(await screen.findByRole('dialog', { name: /Reject order #CAFE/ }, { timeout: 4000 })).toBeInTheDocument()
     await userEvent.keyboard('{/Enter}')
-    expect(await screen.findByRole('dialog', { name: /Reject order #CAFE/ })).toBeInTheDocument()
     expect(patches()).toBe(before) // ...and nothing is rejected yet
 
     await userEvent.click(screen.getByLabelText('Kitchen is closing'))

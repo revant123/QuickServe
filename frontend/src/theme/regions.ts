@@ -40,7 +40,7 @@ export const REGIONS: Record<Region, RegionInfo> = {
   south: { label: 'South Indian', craft: 'Temple border', accent: '#1F5A3A', pattern: 'south' },
   ne: { label: 'Northeast', craft: 'Handloom weave', accent: '#1E1A18', pattern: 'ne' },
   north: { label: 'North Indian', craft: 'Phulkari', accent: '#7A1324', pattern: 'north' },
-  plain: { label: 'Other', craft: 'Zari', accent: '#6E1423', pattern: 'zari' },
+  plain: { label: 'Other', craft: 'Zari', accent: '#681426', pattern: 'zari' },
 }
 
 export const FILTER_REGIONS: Exclude<Region, 'plain'>[] = ['raj', 'guj', 'south', 'ne', 'north']

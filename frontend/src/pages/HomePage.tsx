@@ -4,11 +4,12 @@ import { AssistantPanel } from '../ai/AssistantPanel'
 import { useNearby } from '../api/queries'
 import type { RestaurantCard, SortBy } from '../api/types'
 import { LocationPicker } from '../components/LocationPicker'
-import { CardSkeletons, HeroTilt, InteractiveCard, RevealWords, Shimmer } from '../components/motion'
+import { CardSkeletons, HeroTilt, InteractiveCard, Magnetic, RevealWords, Shimmer } from '../components/motion'
 import { CartBar, ErrorBox, RatingBadge } from '../components/ui'
 import { useLocationPlace } from '../location/location'
 import { rupees } from '../lib/money'
 import { Arch, Drawing, RegionStrip, RegionWash } from '../theme/Art'
+import { Mandala } from '../theme/Mandala'
 import { drawingFor, photoFor, SIGNATURE } from '../theme/dishes'
 import { FILTER_REGIONS, REGIONS, regionFor, type Region } from '../theme/regions'
 
@@ -86,11 +87,14 @@ export function HomePage() {
             <h2 id="hero-title">
               <RevealWords text="Royal thalis from five regions" />
             </h2>
-            <Link to="/search?q=thali" className="btn light">
-              Explore thalis
-            </Link>
+            <Magnetic>
+              <Link to="/search?q=thali" className="btn light hero-cta">
+                Explore thalis
+              </Link>
+            </Magnetic>
           </div>
           <div className="hero-plate">
+            <Mandala className="hero-mandala" />
             <HeroTilt size={150}>
               <HeroDish name="Punjabi Thali" />
             </HeroTilt>
