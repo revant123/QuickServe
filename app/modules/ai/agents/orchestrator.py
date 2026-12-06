@@ -26,6 +26,7 @@ in ai_tool_calls, like any tool.
 """
 
 from agents import Agent, ModelSettings, RunContextWrapper, handoff
+from agents.extensions import handoff_filters
 
 from app.modules.ai.agents.batching import batching
 from app.modules.ai.agents.customer_ordering import customer_ordering
@@ -63,7 +64,17 @@ def _to(agent: Agent, when: str):
         ctx.context.actions.append(ToolAction(tool=tool, label=LABELS[agent.name], status="ok"))
         ctx.context.tool_calls.append({"tool": tool, "status": "ok", "arguments": {}, "duration_ms": 0, "error": None})
 
-    return handoff(agent, tool_description_override=when, on_handoff=on_handoff)
+    # The specialist starts from the conversation without the transfer itself (the
+    # transfer_to_... call and its output) or earlier tool calls. Found on the live
+    # site: seeing "transferred" last, Groq's model replied "One moment, let me check"
+    # and called no tool. With the person's message last, it answers it, as it does
+    # when asked directly. The handoff is still shown and logged (on_handoff).
+    return handoff(
+        agent,
+        tool_description_override=when,
+        on_handoff=on_handoff,
+        input_filter=handoff_filters.remove_all_tools,
+    )
 
 
 COMMON = """
