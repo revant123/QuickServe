@@ -4212,7 +4212,7 @@ They come from two lists put side by side: what people ask most on each side of 
 
 ### Q: How do you know each question gets the right answer?
 
-The list lives on the server, in `app/modules/ai/suggestions.py`, and `/ai/status` sends each person only the groups for their role. `tests/test_ai_suggestions.py` sends **every** suggestion for every assistant and role through the real endpoint, agents, tools and guardrails, with the offline demo in the model's place (58 cases). Each one must reach the tool that answers it, or the confirmation card it should end in; for example "What can I get in under 30 minutes?" must reach `restaurants_near_me`. The test also checks:
+The list lives on the server, in `app/modules/ai/suggestions.py`, and `/ai/status` sends each person only the groups for their role. `tests/test_ai_suggestions.py` sends **every** suggestion for every assistant and role through the real endpoint, agents, tools and guardrails, with the offline demo in the model's place (67 cases, riders included). Each one must reach the tool that answers it, or the confirmation card it should end in; for example "What can I get in under 30 minutes?" must reach `restaurants_near_me`. The test also checks:
 - that no role gets suggestions for an assistant it can't use;
 - that riders get nothing;
 - that the page's own starters aren't listed twice.
