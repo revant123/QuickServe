@@ -2725,7 +2725,7 @@ export interface components {
              * Id
              * @enum {string}
              */
-            id: "general" | "order_support" | "customer_ordering" | "rider_ops" | "store_manager" | "review_insights" | "batching";
+            id: "general" | "order_support" | "customer_ordering" | "rider_ops" | "store_manager" | "review_insights" | "batching" | "rider_help";
             /**
              * Suggestions
              * @default []
@@ -3069,7 +3069,7 @@ export interface components {
              * @default order_support
              * @enum {string}
              */
-            assistant: "general" | "order_support" | "customer_ordering" | "rider_ops" | "store_manager" | "review_insights" | "batching";
+            assistant: "general" | "order_support" | "customer_ordering" | "rider_ops" | "store_manager" | "review_insights" | "batching" | "rider_help";
             /** Conversation Id */
             conversation_id?: string | null;
             /** Message */
