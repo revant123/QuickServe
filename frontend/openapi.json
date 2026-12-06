@@ -909,7 +909,8 @@
               "rider_ops",
               "store_manager",
               "review_insights",
-              "batching"
+              "batching",
+              "rider_help"
             ],
             "title": "Id",
             "type": "string"
@@ -1698,7 +1699,8 @@
               "rider_ops",
               "store_manager",
               "review_insights",
-              "batching"
+              "batching",
+              "rider_help"
             ],
             "title": "Assistant",
             "type": "string"

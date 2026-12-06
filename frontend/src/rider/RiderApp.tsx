@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Suspense, useEffect, useState, type FormEvent } from 'react'
 import { Outlet } from 'react-router'
+import { AssistantPanel } from '../ai/AssistantPanel'
 import { api, unwrap, type Schemas } from '../api/client'
 import { useRiderDay } from '../api/partner'
 import { useAuth } from '../auth/AuthProvider'
@@ -43,6 +44,14 @@ export function RiderApp() {
               <p className="eyebrow">QuickServe Delivery</p>
               <h1 className="partner-name">{user?.name}</h1>
             </div>
+            <AssistantPanel
+              assistant="rider_help"
+              title="Rider help"
+              buttonLabel="Ask for help"
+              buttonClass="btn ghost small-btn"
+              intro="Ask about your pay, the trip you're on, or why offers aren't coming. I only see your own deliveries."
+              footnote="Answers come from your own QuickServe deliveries. I can't change anything: going online, offers and trips stay buttons in the app."
+            />
             <button type="button" className="link-btn small" onClick={() => void logout()}>
               Log out
             </button>
