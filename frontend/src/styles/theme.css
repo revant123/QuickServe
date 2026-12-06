@@ -3376,3 +3376,128 @@ img.avatar {
   background: #dde8f4;
   color: #1f4a75;
 }
+
+/* ===================================================================
+   Royal UI refinements: buttons everywhere, and a calm, clear checkout.
+   No decorative animation here: these screens are for getting things done.
+   =================================================================== */
+
+/* Buttons: smooth hover, a small press, honest disabled state. */
+.btn,
+.cart-bar a,
+.cart-bar button {
+  transition:
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    box-shadow 180ms var(--ease-out),
+    transform 140ms var(--ease-out);
+}
+
+.btn:not(:disabled):not(.ghost):not(.light):hover {
+  background: var(--maroon-dark);
+  border-color: var(--maroon-dark);
+}
+
+.btn.ghost:not(:disabled):hover {
+  background: #fff7e6;
+  box-shadow: 0 4px 12px -6px rgba(104, 20, 38, 0.4);
+}
+
+.btn:not(:disabled):active,
+.cart-bar button:not(:disabled):active {
+  transform: scale(0.98);
+}
+
+.cart-bar a:hover,
+.cart-bar button:not(:disabled):hover {
+  background: var(--maroon-dark);
+}
+
+/* Checkout panels: consistent borders and a soft depth. */
+.checkout .panel {
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+}
+
+.checkout .section-title {
+  font-size: 21px;
+}
+
+/* Delivery slots: clear hover, an unmistakable chosen slot. */
+.slot {
+  transition:
+    border-color 160ms var(--ease-out),
+    background-color 160ms var(--ease-out),
+    box-shadow 160ms var(--ease-out);
+}
+
+.slot:not(.unavailable):not(.chosen):hover {
+  border-color: var(--gold);
+  background: #fffaf0;
+}
+
+/* Keyboard focus only (not after a click), in the app's accessible focus colour. */
+.slot:focus-within {
+  outline: none;
+}
+
+.slot:has(input:focus-visible) {
+  outline: 3px solid #1d4ed8;
+  outline-offset: 2px;
+}
+
+/* Room on the right for the chosen mark, so text never reflows when picked. */
+.slot {
+  padding-right: 34px;
+}
+
+.slot.chosen {
+  box-shadow:
+    inset 0 0 0 1px rgba(214, 166, 60, 0.6),
+    0 6px 14px -8px rgba(104, 20, 38, 0.45);
+}
+
+.slot.chosen::after {
+  content: '✓';
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ivory);
+  background: var(--maroon);
+}
+
+/* Chosen but not available: the status is a warning, never green. */
+.slot.chosen.unavailable .slot-status {
+  color: var(--danger);
+}
+
+.slot.chosen.unavailable::after {
+  content: '!';
+  background: var(--danger);
+}
+
+/* Bill: the total stands out in maroon. */
+.bill-lines .total dd {
+  color: var(--maroon);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn,
+  .cart-bar a,
+  .cart-bar button,
+  .slot {
+    transition: none;
+  }
+
+  .btn:active,
+  .cart-bar button:active {
+    transform: none;
+  }
+}
