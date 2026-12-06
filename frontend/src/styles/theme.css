@@ -3220,6 +3220,51 @@ img.avatar {
   gap: 8px;
   flex-wrap: wrap;
 }
+/* Suggested questions: one tappable row per question, grouped by topic. */
+.suggestions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.suggestions h3 {
+  margin: 0 0 4px;
+}
+.suggestions ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.suggest-q {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line, #e6d6bd);
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.suggest-q:hover:not(:disabled) {
+  border-color: var(--maroon);
+}
+.suggest-q:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.suggest-more {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.suggest-more .suggestions {
+  max-height: 40vh;
+  overflow-y: auto;
+}
 .assistant-form {
   display: flex;
   gap: 8px;

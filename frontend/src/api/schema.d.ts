@@ -2726,6 +2726,11 @@ export interface components {
              * @enum {string}
              */
             id: "general" | "order_support" | "customer_ordering" | "rider_ops" | "store_manager" | "review_insights" | "batching";
+            /**
+             * Suggestions
+             * @default []
+             */
+            suggestions: components["schemas"]["SuggestionGroup"][];
             /** Title */
             title: string;
         };
@@ -5594,6 +5599,13 @@ export interface components {
              * Format: uuid
              */
             store_id: string;
+        };
+        /** SuggestionGroup */
+        SuggestionGroup: {
+            /** Questions */
+            questions: string[];
+            /** Topic */
+            topic: string;
         };
         /**
          * TicketCategory

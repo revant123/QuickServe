@@ -59,10 +59,17 @@ class ChatOut(BaseModel):
     pending: list[PendingOut] = []
 
 
+class SuggestionGroup(BaseModel):
+    topic: str
+    questions: list[str]
+
+
 class AssistantInfo(BaseModel):
     id: Assistant
     title: str
     description: str
+    # Questions this assistant answers well for this account's role, to tap instead of typing.
+    suggestions: list[SuggestionGroup] = []
 
 
 class StatusOut(BaseModel):

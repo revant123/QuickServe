@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.core.exceptions import Unprocessable
 from app.database.session import get_db
-from app.modules.ai import catalog, conversations, provider, rider_actions
+from app.modules.ai import catalog, conversations, provider, rider_actions, suggestions
 from app.modules.ai import requests as ai_requests
 from app.modules.ai.context import Place
 from app.modules.ai.schema import (
@@ -29,6 +29,7 @@ from app.modules.ai.schema import (
     DecisionIn,
     MessageOut,
     StatusOut,
+    SuggestionGroup,
 )
 from app.modules.auth.dependencies import get_current_user, require_roles
 from app.modules.delivery import batch_plan, ops_report
@@ -53,7 +54,16 @@ def status(user: User = Depends(get_current_user)):
         provider=provider.provider_host() if configured and not offline else None,
         model=("offline-demo" if offline else get_settings().ai_model) if configured else None,
         assistants=[
-            AssistantInfo(id=a.id, title=a.title, description=a.description) for a in catalog.for_role(user.role)
+            AssistantInfo(
+                id=a.id,
+                title=a.title,
+                description=a.description,
+                suggestions=[
+                    SuggestionGroup(topic=g.topic, questions=list(g.questions))
+                    for g in suggestions.for_assistant(a.id, user.role)
+                ],
+            )
+            for a in catalog.for_role(user.role)
         ],
     )
 

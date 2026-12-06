@@ -130,6 +130,11 @@ export function AssistantChat({
 
   const available = status.data?.assistants.some((a) => a.id === assistant)
   const ready = !!user && status.data?.configured && available
+  const [showSuggestions, setShowSuggestions] = useState(false)
+  // Questions this assistant answers well for this role, minus the page's own starters.
+  const suggestions = (status.data?.assistants.find((a) => a.id === assistant)?.suggestions ?? [])
+    .map((g) => ({ ...g, questions: g.questions.filter((q) => !starters.includes(q)) }))
+    .filter((g) => g.questions.length > 0)
 
   function received(out: ChatOut) {
     setConversationId(out.conversation_id)
@@ -217,6 +222,7 @@ export function AssistantChat({
                 ))}
               </div>
             )}
+            {suggestions.length > 0 && <SuggestionList groups={suggestions} disabled={!ready || busy} onPick={send} />}
           </div>
         )}
         {turns.map((t, i) =>
@@ -264,6 +270,23 @@ export function AssistantChat({
         )}
         <div ref={end} />
       </div>
+      {turns.length > 0 && suggestions.length > 0 && (
+        <div className="suggest-more">
+          <button type="button" className="link-btn small" aria-expanded={showSuggestions} onClick={() => setShowSuggestions((v) => !v)}>
+            {showSuggestions ? 'Hide suggested questions' : 'Suggested questions'}
+          </button>
+          {showSuggestions && (
+            <SuggestionList
+              groups={suggestions}
+              disabled={!ready || busy}
+              onPick={(q) => {
+                setShowSuggestions(false)
+                send(q)
+              }}
+            />
+          )}
+        </div>
+      )}
       <form className="assistant-form" onSubmit={onSubmit}>
         <label htmlFor={`ai-${assistant}-input`} className="visually-hidden">
           Message
@@ -283,5 +306,34 @@ export function AssistantChat({
       </form>
       <p className="muted tiny">{footnote}</p>
     </>
+  )
+}
+
+type SuggestionGroup = { topic: string; questions: string[] }
+
+/**
+ * Questions the assistant answers well, grouped by topic, to tap instead of
+ * typing. The server sends them per assistant and role
+ * (app/modules/ai/suggestions.py), and a test checks each one reaches the
+ * right tool.
+ */
+function SuggestionList({ groups, disabled, onPick }: { groups: SuggestionGroup[]; disabled: boolean; onPick: (q: string) => void }) {
+  return (
+    <div className="suggestions" role="group" aria-label="Suggested questions">
+      {groups.map((g) => (
+        <section key={g.topic} aria-label={g.topic}>
+          <h3 className="eyebrow">{g.topic}</h3>
+          <ul>
+            {g.questions.map((q) => (
+              <li key={q}>
+                <button type="button" className="suggest-q" disabled={disabled} onClick={() => onPick(q)}>
+                  {q}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
   )
 }
