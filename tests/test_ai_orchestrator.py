@@ -3,6 +3,8 @@
 The phase's "done when": routing tests per role, and no cross-role tools.
 """
 
+import uuid
+
 import pytest
 from sqlalchemy import select
 
@@ -253,6 +255,19 @@ def test_a_specialists_output_guardrail_still_applies_after_a_handoff(client, db
     assert runs(db)[0].agent == "rider_ops"  # logged against the specialist that wrote it
 
 
+def test_a_blocked_reply_logs_the_numbers_it_could_not_check(client, admin, caplog):
+    """Found on the live site: "something for four under ₹800" came back blocked and
+    the log didn't say which number. Now the operator can see it."""
+    model = ScriptedModel(
+        [call("transfer_to_rider_ops"), call("rider_exceptions"), say("A rider has been silent for 42 min.")]
+    )
+    with provider.use_model(model):
+        general(client, login(client, admin), "anything wrong?")
+    [record] = [r for r in caplog.records if r.getMessage() == "ai output blocked"]
+    assert record.levelname == "WARNING" and record.fields["agent"] == "rider_ops"
+    assert "42" in str(record.fields["ungrounded"])
+
+
 def test_a_failure_after_a_handoff_is_logged_against_the_specialist(client, db, customer):
     """The order specialist asks for a tool it doesn't have: the run log names it, not the entry agent."""
     model = ScriptedModel([call("transfer_to_order_support"), call("rider_exceptions")])
@@ -324,3 +339,83 @@ def test_every_agent_is_told_to_answer_within_its_reply(client, customer):
         general(client, login(client, customer), "food please")
     assert all("Answer within this reply" in (r.system or "") for r in model.requests)
     assert all((r.system or "").count("Answer within this reply") == 1 for r in model.requests)  # once, not twice
+
+
+# ---------- A handoff the model only announced ----------
+
+
+def test_an_announced_handoff_is_done_anyway(client, db, customer):
+    """Found on the live site: "Find biryani near me" got "Transferring to customer
+    ordering…" from the entry agent, and no handoff. The service now does it."""
+    from app.modules.ai.memory import ConversationMemory
+
+    model = ScriptedModel(
+        [
+            say("Sure! Transferring you to customer ordering…"),
+            call("search_food", query="biryani", veg_only=False),
+            say("No biryani nearby right now."),
+        ]
+    )
+    with provider.use_model(model):
+        body = general(client, login(client, customer), "Find biryani near me").json()
+    assert body["outcome"] == "answered" and body["answer"] == "No biryani nearby right now."
+    assert [a["tool"] for a in body["actions"]] == ["transfer_to_customer_ordering", "search_food"]
+    assert runs(db)[0].agent == "customer_ordering"
+    import asyncio
+
+    history = asyncio.run(ConversationMemory(uuid.UUID(body["conversation_id"]), 50).get_items())
+    texts = [str(i.get("content")) for i in history if isinstance(i, dict) and i.get("role") in ("user", "assistant")]
+    assert texts.count("Find biryani near me") == 1  # the message is kept once
+    assert not any("Transferring" in t for t in texts)  # the empty promise is gone
+
+
+def test_a_promise_that_quotes_the_budget_is_done_anyway(client, db, customer):
+    """Found on the live site: "something for four under ₹800" came back blocked. The
+    entry agent's "Let me find… under ₹800, transferring you" quoted the budget, and
+    no tool had said 800, so the number check stopped the promise itself."""
+    model = ScriptedModel(
+        [
+            say("Let me find something for four under ₹800. Transferring you to customer ordering…"),
+            say("Shall I look for veg options only?"),
+        ]
+    )
+    with provider.use_model(model):
+        body = general(client, login(client, customer), "Something for four under ₹800").json()
+    assert (body["outcome"], body["answer"]) == ("answered", "Shall I look for veg options only?")
+    assert [a["tool"] for a in body["actions"]] == ["transfer_to_customer_ordering"]
+    [run] = runs(db)
+    assert (run.agent, run.outcome) == ("customer_ordering", "answered")
+    assert (run.model_requests, run.input_tokens) == (2, 200)  # the first try still counts
+
+
+def test_a_rescue_keeps_the_earlier_conversation(client, customer):
+    import asyncio
+
+    from app.modules.ai.memory import ConversationMemory
+
+    h = login(client, customer)
+    with provider.use_model(ScriptedModel([say("Hi! Ask me about food or your orders.")])):
+        first = general(client, h, "hi").json()
+    model = ScriptedModel([say("Transferring you to customer ordering."), say("Any cuisine in mind?")])
+    with provider.use_model(model):
+        general(client, h, "what should I eat tonight?", first["conversation_id"])
+    history = asyncio.run(ConversationMemory(uuid.UUID(first["conversation_id"]), 50).get_items())
+    said = [(i["role"], str(i.get("content"))) for i in history if isinstance(i, dict) and i.get("role")]
+    assert [r for r, _ in said] == ["user", "assistant", "user", "assistant"]
+    assert said[0][1] == "hi" and said[2][1] == "what should I eat tonight?"
+    assert "Transferring" not in " ".join(t for _, t in said)
+
+
+def test_a_greeting_is_left_alone(client, customer):
+    model = ScriptedModel([say("Hi! I can help with your orders and with finding food.")])
+    with provider.use_model(model):
+        body = general(client, login(client, customer), "hello, what can you do?").json()
+    assert body["actions"] == [] and body["answer"].startswith("Hi!")
+
+
+def test_the_backstop_stays_inside_the_role(client, customer):
+    """A customer's question about riders names no specialist a customer can reach."""
+    model = ScriptedModel([say("I can't help with riders, sorry.")])
+    with provider.use_model(model):
+        body = general(client, login(client, customer), "which riders are online?").json()
+    assert body["actions"] == [] and len(model.requests) == 1
