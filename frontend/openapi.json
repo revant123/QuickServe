@@ -914,6 +914,14 @@
             "title": "Id",
             "type": "string"
           },
+          "suggestions": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/SuggestionGroup"
+            },
+            "title": "Suggestions",
+            "type": "array"
+          },
           "title": {
             "title": "Title",
             "type": "string"
@@ -8537,6 +8545,27 @@
           "needs_attention"
         ],
         "title": "StoreRow",
+        "type": "object"
+      },
+      "SuggestionGroup": {
+        "properties": {
+          "questions": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Questions",
+            "type": "array"
+          },
+          "topic": {
+            "title": "Topic",
+            "type": "string"
+          }
+        },
+        "required": [
+          "topic",
+          "questions"
+        ],
+        "title": "SuggestionGroup",
         "type": "object"
       },
       "TicketCategory": {

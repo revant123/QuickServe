@@ -4138,6 +4138,46 @@ All store and owner names are invented; any resemblance to a real business is un
 2. The home page lists the stores that deliver there. Open one: the menu is grouped by category, with jump links at the top.
 3. As the demo owner in the partner app, pick any store from the switcher, look at **Menu** (grouped by category), and **Add a dish**.
 
+### Agentic AI: suggested questions
+
+Every chat window now shows a list of questions to tap instead of typing, grouped by topic. When the chat is empty the list is open. After the first answer it folds into a **Suggested questions** button, so it doesn't push the conversation off the screen.
+
+| Who | Topics in "Ask QuickServe" |
+|---|---|
+| Customer | **Your orders** (where is it, why late, recent orders, cancel, refund, something missing) and **Find food** (a budget for two or four, under 30 minutes, a dish near me, offers) |
+| Store owner | **Today** (live orders, the week), **Kitchen and menu** (speed, what sells out, dishes switched off), **Reviews**, **Quick changes** (pause or resume orders; these ask first) |
+| Admin | **Right now** (attention, riders on a delivery, free riders, open alerts), **Dispatch** (what's waiting, can orders go together), **Stores and reviews** (complaints by topic, rider reviews) |
+
+The specialist chats (Order help, Food assistant, Rider operations, Batching, Review insights, Store assistant) show the groups that belong to them.
+
+### Q: How were the questions chosen?
+
+They come from two lists put side by side: what people ask most on each side of a food delivery app, and what QuickServe's tools can actually answer. A question made the list only if it's on both.
+
+- **Customers:** "Where is my order?" dominates support queues for anything delivered [235]. Next come cancelling, missing items and refunds [235]. For food delivery specifically, Which?'s survey found the most common problems were late delivery, cold food and missing items [233]. So the order questions cover tracking, lateness, cancelling, refunds and missing items. They're answered by `diagnose_order`, `request_cancellation`, `request_refund` and the support ticket.
+- **Restaurant partners:** Swiggy's and Zomato's partner dashboards centre on daily sales, item-level sales, ratings and complaint themes [237]. The partner apps' day-to-day tasks are marking items out of stock and switching "accepting orders" on and off [236]. So the owner questions cover store performance, live orders, kitchen speed, what sells out, reviews, and pausing.
+- **Operations:** delivery dashboards are built to show unassigned or delayed deliveries quickly and to keep unassigned work visible next to completed work [238]. So the admin questions cover what needs attention, riders on the road and free, open alerts, and what's waiting to go out.
+
+**Left out on purpose:**
+- Questions QuickServe has no data for: changing the delivery address after ordering, failed payments, partner payouts and settlements.
+- Questions that need a name the app can't know in advance: a particular dish, store or rider code. People type those.
+- "Dispatch the waiting orders now": with nothing waiting, it led to a confirmation card for "0 orders".
+
+### Q: How do you know each question gets the right answer?
+
+The list lives on the server, in `app/modules/ai/suggestions.py`, and `/ai/status` sends each person only the groups for their role. `tests/test_ai_suggestions.py` sends **every** suggestion for every assistant and role through the real endpoint, agents, tools and guardrails, with the offline demo in the model's place (58 cases). Each one must reach the tool that answers it, or the confirmation card it should end in; for example "What can I get in under 30 minutes?" must reach `restaurants_near_me`. The test also checks:
+- that no role gets suggestions for an assistant it can't use;
+- that riders get nothing;
+- that the page's own starters aren't listed twice.
+
+Writing the test found one real bug: **Ask QuickServe on My orders had no delivery location.** Its food questions would have answered "choose a delivery location first", because the page never passed one. It now sends the same location the home page uses.
+
+For the real model, the suggestions are worded the way each specialist's instructions describe its job, so the entry agent's routing has nothing to guess.
+
+### Q: Why don't riders get suggestions?
+
+Riders have no assistant (phase 0 plan): their app is for taking and finishing trips. The common delivery partner questions are daily earnings, orders completed and incentives [234]. QuickServe does keep rider earnings and trips, so a rider assistant could answer them. It would be a new agent, with its own tools and tests.
+
 ### Agentic AI, phase 7: testing, deployment and the demo
 
 The last phase of the AI plan. Its "done when": CI green, and the demo works on the live site (with a key) or in an offline mode. It adds:
@@ -6476,3 +6516,9 @@ Business and tax figures change often; the dates show when each was reported.
 230. Qingzhou Luo, Farah Hariri, Lamyaa Eloussi and Darko Marinov, *An Empirical Analysis of Flaky Tests*, FSE 2014, pp. 643-653 (201 commits that fixed flaky tests in 51 Apache projects; ten root-cause categories, including async wait, concurrency, test order dependency, time and randomness). https://doi.org/10.1145/2635868.2635920
 231. Martin Fowler, *TestDouble*, 17 January 2006 (Gerard Meszaros's test doubles; fake objects have working implementations but take a shortcut that makes them unsuitable for production). https://martinfowler.com/bliki/TestDouble.html
 232. Docker documentation, *Set, use, and manage variables in a Compose file with interpolation* (`${VAR:-default}` uses the default when VAR is unset or empty; the `.env` file next to the Compose file is the default source for interpolation; check the result with `docker compose config`). https://docs.docker.com/compose/how-tos/environment-variables/variable-interpolation/
+233. Which?, *Why won't Deliveroo refund me?* (survey of food delivery customers: the most common issues were late delivery, cold food and missing items). https://www.which.co.uk/news/article/why-wont-deliveroo-refund-me-aEKe42S7RHrJ
+234. Swiggy blog, *A New App To Empower our Delivery Partners* (partners see daily earnings, delivery-wise status, time on the job, cash in hand, total orders and incentives). https://blog.swiggy.com/?p=7950
+235. DigitalGenius, *The questions customers asked most often this peak period, broken down by retail category* (top query types led by "Where Is My Order", then cancel order, missing items, wrong item). https://digitalgenius.com/questions-customers-asked-most-peak-period-retail-category
+236. Swiggy, Partner FAQ and partner app guide (marking items out of stock in Inventory; toggling "Accepting Orders" on and off). https://partner.swiggy.com/PartnerFAQ
+237. *Swiggy partner vs Zomato partner dashboards: what each shows, what's missing* (daily sales summary, item-level sales, hour-of-day heatmap, ratings and complaints by theme). https://restaurantdaily.vercel.app/blog/swiggy-zomato-analytics-dashboards-comparison
+238. Upper, *Dispatch KPIs With Formulas and a Practical Scorecard* (keep unassigned and unattempted work visible beside completion-based metrics); FanRuan, *Chowbus Dashboard Guide* (dispatch coordinators need to identify unassigned or delayed deliveries quickly). https://www.upperinc.com/blog/dispatch-kpis.md and https://fanruan.com/en/blog/chowbus-dashboard-guide

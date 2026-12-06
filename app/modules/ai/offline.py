@@ -106,7 +106,24 @@ HANDOFF_WORDS: list[tuple[str, tuple[str, ...]]] = [
     ("batching", ("waiting to go", "go out", "batch", "together", "dispatch", "share a rider")),
     (
         "store_manager",
-        ("kitchen", "prep", "fast", "slow", "sell", "sold out", "sales", "menu", "pause", "reopen", "capacity"),
+        (
+            "kitchen",
+            "prep",
+            "fast",
+            "slow",
+            "sell",
+            "sold out",
+            "sales",
+            "menu",
+            "pause",
+            "reopen",
+            "start taking",
+            "capacity",
+            "orders right now",
+            "my store",
+            "switched off",
+            "dishes",
+        ),
     ),
     (
         "rider_ops",
@@ -127,7 +144,23 @@ HANDOFF_WORDS: list[tuple[str, tuple[str, ...]]] = [
     ("order_support", ("my order", "my latest order", "the order", "late", "where is", "cancel", "refund")),
     (
         "customer_ordering",
-        ("eat", "food", "hungry", "recommend", "suggest", "budget", "under", "veg", "combo", "dish", "minute"),
+        (
+            "eat",
+            "food",
+            "hungry",
+            "recommend",
+            "suggest",
+            "budget",
+            "under",
+            "veg",
+            "combo",
+            "dish",
+            "minute",
+            "near me",
+            "offer",
+            "coupon",
+            "discount",
+        ),
     ),
 ]
 
@@ -159,6 +192,7 @@ TOPICS = [
 _FILLER = {
     "find",
     "me",
+    "near",
     "some",
     "something",
     "for",
@@ -247,10 +281,11 @@ TOOL_RULES: list[tuple[tuple[str, ...], str, Args]] = [
     ),
     (("qsr-",), "rider_details", lambda t: _rider(t) and {"rider": _rider(t)}),
     (
-        ("online", "on delivery", "on a delivery"),
+        ("online", "on delivery", "on a delivery", "free", "on shift"),
         "list_active_riders",
         lambda t: {"only_on_delivery": t.has("deliver")},
     ),
+    (("alert",), "rider_alerts", lambda t: {"rider": _rider(t), "kind": None}),
     ((), "rider_exceptions", lambda t: {}),
     # Batching: dispatch is an action; everything else starts from the preview.
     (("dispatch",), "dispatch_now", lambda t: {"reason": REASON}),
@@ -269,6 +304,7 @@ TOOL_RULES: list[tuple[tuple[str, ...], str, Args]] = [
     (("kitchen", "prep", "fast", "slow"), "prep_times", lambda t: {"store": _store(t), "days": 7}),
     (("sell", "sold out"), "sold_out_items", lambda t: {"store": _store(t), "days": 7}),
     (("right now", "live", "orders now"), "orders_now", lambda t: {"store": _store(t)}),
+    (("switched off", "which dishes", "menu"), "menu_items", lambda t: {"store": _store(t), "query": None}),
     (("review", "complain", "say"), "review_summary", lambda t: {"store": _store(t), "days": 30}),
     ((), "store_performance", lambda t: {"store": _store(t), "days": 7}),
     ((), "review_summary", lambda t: {"store": _store(t), "days": 30}),
@@ -278,6 +314,7 @@ TOOL_RULES: list[tuple[tuple[str, ...], str, Args]] = [
         "restaurants_near_me",
         lambda t: {"within_minutes": _minutes(t), "cuisine": None},
     ),
+    (("offer", "coupon", "discount"), "list_offers", lambda t: {"restaurant_id": None}),
     # Food: a group and a budget means combos; anything else is a search.
     (("for two", "for 2", "for three", "for four", "budget", "under", "₹", "combo"), "find_combos", _combos),
     ((), "search_food", _search),
@@ -288,7 +325,7 @@ TOOL_RULES: list[tuple[tuple[str, ...], str, Args]] = [
 
 # What an entry agent answers itself, without handing off.
 DIRECT: list[tuple[tuple[str, ...], str, dict]] = [
-    (("show my orders", "my orders", "what did i order"), "list_my_recent_orders", {"limit": 5}),
+    (("show my orders", "my orders", "recent orders", "what did i order"), "list_my_recent_orders", {"limit": 5}),
     (("which stores", "my stores", "stores do i"), "my_stores", {"query": None}),
 ]
 
@@ -349,6 +386,9 @@ HEADINGS = {
     "restaurants_near_me": "Restaurants by delivery time",
     "list_active_riders": "Riders",
     "my_stores": "Your stores",
+    "menu_items": "Your menu",
+    "rider_alerts": "Open rider alerts",
+    "list_offers": "Offers you can use",
 }
 _HIDDEN = re.compile(r"(^id$|_id$|_ids$|^ids$|_at$|lat$|lng$|latitude|longitude|^is_demo_fleet$)")
 
