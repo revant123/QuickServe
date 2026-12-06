@@ -228,6 +228,7 @@ html {
 
 /* SparkOnTap takes over the floating ADD button's position; the button fills it. */
 .spark-floating {
+  z-index: 2; /* above the card's edge glow, which would otherwise cross the button */
   position: absolute !important;
   left: 12px;
   right: 12px;
@@ -404,5 +405,448 @@ html {
   .home .brand-name {
     background: none;
     color: var(--ivory);
+  }
+}
+
+/* ---------- Home hero: "Royal thalis from five regions" ----------
+   Depth (maroon to burgundy, a fine gold edge), warm golden light behind the
+   thali, a mandala turning slowly behind it, a few gold particles. CSS/SVG
+   only. Text and buttons sit above every decorative layer. */
+.home .hero {
+  background: radial-gradient(130% 150% at 82% 35%, #7c1d32 0%, var(--maroon) 46%, var(--maroon-dark) 100%);
+  border-color: var(--gold);
+  box-shadow:
+    0 16px 34px -20px rgba(53, 37, 29, 0.6),
+    inset 0 0 0 1px rgba(214, 166, 60, 0.22);
+}
+
+/* The block-print pattern recedes to a whisper so the depth and light show. */
+.home .hero .wash {
+  opacity: 0.1;
+}
+
+.home .hero-text {
+  z-index: 2;
+}
+
+.home .hero-plate {
+  z-index: 1;
+}
+
+/* Warm golden light around the thali. */
+.home .hero::before {
+  content: '';
+  position: absolute;
+  right: -40px;
+  top: 50%;
+  width: 260px;
+  height: 260px;
+  translate: 0 -50%;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(232, 198, 106, 0.34), rgba(214, 166, 60, 0.12) 55%, rgba(214, 166, 60, 0) 100%);
+  pointer-events: none;
+  animation: qs-glow 8s ease-in-out infinite alternate;
+}
+
+/* A few gold particles over the right half (one dot plus its shadows). */
+.home .hero::after {
+  content: '';
+  position: absolute;
+  right: 120px;
+  bottom: 18px;
+  width: 3px;
+  height: 3px;
+  border-radius: 50%;
+  background: rgba(232, 198, 106, 0.75);
+  box-shadow:
+    40px -20px 0 -0.5px rgba(232, 198, 106, 0.55),
+    85px 6px 0 0 rgba(232, 198, 106, 0.45),
+    -30px -46px 0 -1px rgba(232, 198, 106, 0.5),
+    120px -60px 0 -0.5px rgba(232, 198, 106, 0.6),
+    10px -90px 0 -1px rgba(232, 198, 106, 0.4);
+  pointer-events: none;
+  animation: qs-motes 13s linear infinite 1.5s;
+}
+
+/* The mandala: thin gold lines at ~14%, turning once every 80 s and gently breathing. */
+.hero-mandala {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 300px;
+  height: 300px;
+  translate: -50% -50%;
+  color: var(--gold-light);
+  opacity: 0.16;
+  pointer-events: none;
+  animation:
+    qs-turn 80s linear infinite,
+    qs-breathe-soft 9s ease-in-out infinite alternate;
+}
+
+@keyframes qs-breathe-soft {
+  from {
+    scale: 0.96;
+    opacity: 0.12;
+  }
+  to {
+    scale: 1.04;
+    opacity: 0.18;
+  }
+}
+
+.hero-plate .tilted-card {
+  position: relative;
+}
+
+/* "Explore thalis": a gentle gold glow and lift on hover, clear press and focus. */
+.hero-cta {
+  transition:
+    box-shadow 220ms var(--ease-out),
+    transform 220ms var(--ease-out),
+    background-color 220ms var(--ease-out);
+}
+
+.hero-cta:hover {
+  box-shadow: var(--glow-gold);
+  transform: translateY(-1px) scale(1.02);
+}
+
+.hero-cta:active {
+  transform: scale(0.98);
+  box-shadow: none;
+}
+
+/* Keyboard focus keeps the theme's outline; on the maroon hero it's light gold (7:1). */
+.hero-cta:focus-visible {
+  outline-color: var(--gold-light);
+}
+
+.qs-magnet {
+  align-self: flex-start;
+}
+
+@media (min-width: 1024px) {
+  .home .hero::before {
+    right: 0;
+    width: 380px;
+    height: 380px;
+  }
+
+  .home .hero::after {
+    right: 200px;
+    bottom: 30px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home .hero::before,
+  .home .hero::after,
+  .hero-mandala {
+    animation: none;
+  }
+
+  .home .hero::after {
+    display: none;
+  }
+
+  .hero-cta,
+  .hero-cta:hover,
+  .hero-cta:active {
+    transition: none;
+    transform: none;
+  }
+}
+
+/* ---------- Search bar: a smooth gold focus ---------- */
+.search-box {
+  transition:
+    border-color 200ms var(--ease-out),
+    box-shadow 200ms var(--ease-out);
+}
+
+/* The theme's focus outline stays (accessibility); the gold border and glow add warmth. */
+.search-box:focus-within {
+  border-color: var(--gold);
+  box-shadow: 0 6px 18px -8px rgba(214, 166, 60, 0.55);
+}
+
+/* ---------- Food categories: lift and a gold ring on hover or focus ---------- */
+.craving-circle {
+  outline: 2px solid transparent;
+  outline-offset: 0;
+  box-shadow: 0 2px 6px rgba(53, 37, 29, 0.1);
+  transition:
+    transform 260ms var(--ease-out),
+    box-shadow 260ms var(--ease-out),
+    outline-color 260ms var(--ease-out),
+    outline-offset 260ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .craving:hover .craving-circle {
+    transform: translateY(-3px);
+    outline-color: rgba(214, 166, 60, 0.7);
+    outline-offset: 4px;
+    box-shadow: var(--shadow-lift);
+  }
+
+  .craving:hover {
+    color: var(--maroon);
+  }
+}
+
+/* ---------- Regional filters (chips): refined states ---------- */
+.chip:not([aria-pressed='true']):hover {
+  border-color: var(--gold);
+  color: var(--maroon);
+}
+
+.chip[aria-pressed='true'] {
+  border-color: var(--gold);
+  box-shadow:
+    inset 0 0 0 1px rgba(214, 166, 60, 0.45),
+    0 3px 10px -4px rgba(104, 20, 38, 0.5);
+}
+
+/* ---------- Restaurant cards: lighter pattern, zoom, lift ---------- */
+/* The pattern behind the dish drops from 0.38 to 0.2 strength (attribute
+   opacity is 1 - strength; CSS wins over the attribute). */
+.card-picture .wash rect:last-child {
+  opacity: 0.8;
+}
+
+/* ...and clears into a soft halo behind the dish, so it frames the plate instead of tiling. */
+.card-picture .wash {
+  -webkit-mask-image: radial-gradient(ellipse 60% 75% at 50% 50%, transparent 0 35%, rgba(0, 0, 0, 0.75) 100%);
+  mask-image: radial-gradient(ellipse 60% 75% at 50% 50%, transparent 0 35%, rgba(0, 0, 0, 0.75) 100%);
+}
+
+.card-picture {
+  background: var(--ivory);
+}
+
+.cards > li > .qs-spot {
+  box-shadow: var(--shadow);
+  transition:
+    transform 280ms var(--ease-out),
+    box-shadow 280ms var(--ease-out);
+}
+
+.cards .card {
+  box-shadow: none;
+  transition: border-color 280ms var(--ease-out);
+}
+
+.card-picture img,
+.card-picture .drawing {
+  transition: transform 500ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .cards > li > .qs-spot:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--shadow-lift);
+  }
+
+  .cards .card:hover {
+    border-color: rgba(214, 166, 60, 0.75);
+  }
+
+  .cards .card:hover .card-picture img,
+  .cards .card:hover .card-picture .drawing {
+    transform: scale(1.03);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-box,
+  .craving-circle,
+  .cards > li > .qs-spot,
+  .cards .card,
+  .card-picture img,
+  .card-picture .drawing {
+    transition: none;
+  }
+
+  .craving:hover .craving-circle,
+  .cards > li > .qs-spot:hover,
+  .cards .card:hover .card-picture img,
+  .cards .card:hover .card-picture .drawing {
+    transform: none;
+  }
+}
+
+/* ---------- Restaurant page: a refined regional header ---------- */
+/* The regional pattern: smaller tiles (75%), lighter (0.9 -> 0.55 strength),
+   clearing behind the dish. */
+.restaurant .menu-hero .wash {
+  width: 133.34%;
+  height: 133.34%;
+  transform: scale(0.75);
+  transform-origin: 0 0;
+  -webkit-mask-image:
+    radial-gradient(ellipse 45% 60% at 50% 42%, transparent 0 40%, #000 100%),
+    linear-gradient(to bottom, #000 35%, transparent 95%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    radial-gradient(ellipse 45% 60% at 50% 42%, transparent 0 40%, #000 100%),
+    linear-gradient(to bottom, #000 35%, transparent 95%);
+  mask-composite: intersect;
+}
+
+.restaurant .menu-hero .wash rect:last-child {
+  opacity: 0.68;
+}
+
+.restaurant .menu-hero {
+  background: radial-gradient(ellipse 60% 70% at 50% 40%, #fffaf0 0%, var(--ivory) 55%, var(--beige) 100%);
+}
+
+/* The dish in a decorative gold frame: a fine dotted ring and a warm glow. */
+.restaurant .hero-dish::before,
+.restaurant .hero-dish::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.restaurant .hero-dish::before {
+  inset: -12px;
+  border: 1.5px dashed rgba(214, 166, 60, 0.85);
+}
+
+.restaurant .hero-dish::after {
+  inset: -26px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(232, 198, 106, 0.45), rgba(232, 198, 106, 0) 100%);
+}
+
+/* Name: stronger, with a small gold divider (line, diamond, line) under it. */
+.restaurant .cartouche h1 {
+  color: var(--ink);
+  letter-spacing: 0.01em;
+}
+
+.cartouche-rule {
+  margin-top: 4px;
+  color: var(--gold);
+}
+
+/* ---------- Menu: cleaner sections and dish rows ---------- */
+.menu-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border-bottom-color: rgba(214, 166, 60, 0.45);
+}
+
+.menu-section-title::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  rotate: 45deg;
+  background: var(--gold);
+  flex-shrink: 0;
+}
+
+/* Dish pictures: the same light halo as the restaurant cards. */
+.dish-picture .wash {
+  -webkit-mask-image: radial-gradient(closest-side, transparent 0 55%, rgba(0, 0, 0, 0.7) 100%);
+  mask-image: radial-gradient(closest-side, transparent 0 55%, rgba(0, 0, 0, 0.7) 100%);
+}
+
+.dish-picture .wash rect:last-child {
+  opacity: 0.8;
+}
+
+.dish-picture {
+  background: var(--ivory);
+  border-color: rgba(214, 166, 60, 0.55);
+  transition: transform 400ms var(--ease-out);
+}
+
+@media (hover: hover) {
+  .dish:hover .dish-picture {
+    transform: scale(1.03);
+  }
+}
+
+/* ---------- Add to cart: clear feedback ---------- */
+.stepper.add {
+  transition:
+    background-color 180ms var(--ease-out),
+    transform 160ms var(--ease-out),
+    box-shadow 180ms var(--ease-out);
+}
+
+.stepper.add:hover:not(:disabled) {
+  background: #fff7e6;
+  box-shadow: 0 6px 14px -6px rgba(104, 20, 38, 0.45);
+}
+
+.stepper.add:active:not(:disabled),
+.stepper.on button:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+/* ADD turns into the quantity stepper with a small pop... */
+.stepper.on {
+  animation: qs-pop-in 260ms var(--ease-out);
+}
+
+/* ...and every quantity change pops the number. */
+.stepper-qty {
+  display: inline-block;
+  animation: qs-pop 260ms var(--ease-out);
+}
+
+@keyframes qs-pop-in {
+  from {
+    transform: scale(0.85);
+    opacity: 0.6;
+  }
+}
+
+@keyframes qs-pop {
+  40% {
+    transform: scale(1.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dish-picture,
+  .stepper.add {
+    transition: none;
+  }
+
+  .dish:hover .dish-picture,
+  .stepper.add:active,
+  .stepper.on button:active {
+    transform: none;
+  }
+
+  .stepper.on,
+  .stepper-qty {
+    animation: none;
+  }
+}
+
+/* ---------- Small phones (<= 360 px): give the hero headline room ---------- */
+@media (max-width: 360px) {
+  .home .hero-plate {
+    right: -48px;
+    scale: 0.85;
+  }
+
+  .hero-mandala {
+    width: 250px;
+    height: 250px;
+    opacity: 0.12;
+  }
+
+  .home .hero::before {
+    right: -80px;
   }
 }

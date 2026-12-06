@@ -64,9 +64,13 @@ export function RestaurantPage() {
         <div className="hero-dish">{heroPhoto ? <img src={heroPhoto} alt="" /> : <Drawing id={drawingFor(hero)} size={160} />}</div>
         <div className="cartouche">
           <span className="eyebrow" style={{ color: info.accent }}>
-            {region === 'plain' ? r.cuisines.join(' · ') || 'Restaurant' : `${info.craft} · ${info.label}`}
+            {cuisineLabel(region === 'plain' ? null : info.label, r.cuisines)}
           </span>
           <h1>{r.name}</h1>
+          <svg className="cartouche-rule" aria-hidden="true" width="120" height="10" viewBox="0 0 120 10">
+            <path d="M0 5h50M70 5h50" stroke="currentColor" strokeWidth="1" />
+            <path d="M60 1l4 4-4 4-4-4z" fill="currentColor" />
+          </svg>
         </div>
       </header>
 
@@ -180,4 +184,10 @@ export function RestaurantPage() {
       />
     </div>
   )
+}
+
+/** "RAJASTHANI • STREET FOOD": the region, then the restaurant's own cuisines (shown in capitals by CSS). */
+export function cuisineLabel(regionLabel: string | null, cuisines: string[]): string {
+  const parts = regionLabel ? [regionLabel, ...cuisines.filter((c) => c.toLowerCase() !== regionLabel.toLowerCase())] : cuisines
+  return parts.slice(0, 2).join(' • ') || 'Restaurant'
 }

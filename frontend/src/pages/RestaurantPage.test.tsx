@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { fakeApi, renderAt } from '../test/render'
-import { RestaurantPage } from './RestaurantPage'
+import { cuisineLabel, RestaurantPage } from './RestaurantPage'
 
 const R = {
   id: 'r1', name: 'Koramangala Tiffin Room', address: 'Koramangala 5th Block, Bengaluru 560034', city: 'Bengaluru', pincode: '560034',
@@ -74,5 +74,14 @@ describe('Menu page', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Remove one Masala Dosa' }))
     expect(screen.queryByRole('link', { name: /View cart/ })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add Masala Dosa' })).toBeInTheDocument()
+  })
+})
+
+describe('cuisine label', () => {
+  it('is the region, then the restaurant\'s own cuisines, never a repeat or made-up text', () => {
+    expect(cuisineLabel('Rajasthani', ['Rajasthani'])).toBe('Rajasthani')
+    expect(cuisineLabel('Rajasthani', ['Rajasthani', 'Street Food', 'Sweets'])).toBe('Rajasthani • Street Food')
+    expect(cuisineLabel(null, ['Sweets', 'Street Food'])).toBe('Sweets • Street Food')
+    expect(cuisineLabel(null, [])).toBe('Restaurant')
   })
 })
