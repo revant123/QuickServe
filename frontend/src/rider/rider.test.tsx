@@ -574,3 +574,38 @@ describe("Customer order page", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("Rider help", () => {
+  it("is in the rider app's header and lists questions about the rider's own work", async () => {
+    const { RiderApp } = await import("./RiderApp");
+    fakeApi((url) => {
+      if (url.pathname === "/api/v1/users/me") return { body: RIDER };
+      if (url.pathname === "/api/v1/rider/me") return { body: day() };
+      if (url.pathname === "/api/v1/ai/status")
+        return {
+          body: {
+            configured: true,
+            provider: "api.groq.com",
+            model: "m",
+            assistants: [
+              {
+                id: "rider_help",
+                title: "Rider help",
+                description: "",
+                suggestions: [
+                  { topic: "Right now", questions: ["What should I do next?", "Why am I not getting orders?"] },
+                  { topic: "Pay", questions: ["What did I earn today?"] },
+                ],
+              },
+            ],
+          },
+        };
+      return undefined;
+    });
+    renderAt("/rider", [{ path: "/rider", element: <RiderApp />, children: [{ path: "", element: <RiderHome /> }] }]);
+    await userEvent.click(await screen.findByRole("button", { name: "Ask for help" }));
+    expect(await screen.findByRole("heading", { name: "Rider help" })).toBeInTheDocument();
+    expect(await screen.findByRole("button", { name: "Why am I not getting orders?" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "What did I earn today?" })).toBeInTheDocument();
+  });
+});

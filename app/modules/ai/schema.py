@@ -5,7 +5,14 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 Assistant = Literal[
-    "general", "order_support", "customer_ordering", "rider_ops", "store_manager", "review_insights", "batching"
+    "general",
+    "order_support",
+    "customer_ordering",
+    "rider_ops",
+    "store_manager",
+    "review_insights",
+    "batching",
+    "rider_help",
 ]
 
 

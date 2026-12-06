@@ -240,6 +240,10 @@ def _minutes(turn: Turn) -> int | None:
     return min(max(int(m.group(1)), 10), 120) if m else None
 
 
+def _period(turn: Turn) -> str:
+    return "month" if turn.has("month") else "week" if turn.has("week") else "today"
+
+
 def _veg(turn: Turn) -> bool:
     return turn.has("veg") and not turn.has("non-veg", "non veg")
 
@@ -272,6 +276,12 @@ Args = Callable[[Turn], dict | None]
 # (words that must appear (any), tool, arguments). The first rule whose tool the
 # agent has and whose arguments can be filled wins. An empty word list always matches.
 TOOL_RULES: list[tuple[tuple[str, ...], str, Args]] = [
+    # Rider help (a rider asking about themselves).
+    (("why", "not getting"), "why_no_offers", lambda t: {}),
+    (("earn", "pay", "money"), "my_earnings", lambda t: {"period": _period(t)}),
+    (("deliveries", "last few"), "my_deliveries", lambda t: {"limit": 5}),
+    (("next", "offer", "trip", "pick up", "deliver"), "current_trip", lambda t: {}),
+    (("rating", "online", "account", "status"), "my_status", lambda t: {}),
     # Rider operations: actions name a rider code, and always end in a confirmation card.
     (("suspend",), "request_rider_suspension", lambda t: _rider(t) and {"rider": _rider(t), "reason": REASON}),
     (
@@ -386,6 +396,11 @@ HEADINGS = {
     "restaurants_near_me": "Restaurants by delivery time",
     "list_active_riders": "Riders",
     "my_stores": "Your stores",
+    "my_earnings": "Your pay",
+    "my_deliveries": "Your recent deliveries",
+    "current_trip": "Your trip",
+    "my_status": "Your account",
+    "why_no_offers": "Why offers may not be coming",
     "menu_items": "Your menu",
     "rider_alerts": "Open rider alerts",
     "list_offers": "Offers you can use",

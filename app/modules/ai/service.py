@@ -45,6 +45,7 @@ from app.modules.ai.agents.customer_ordering import customer_ordering
 from app.modules.ai.agents.orchestrator import ENTRY
 from app.modules.ai.agents.order_support import order_support
 from app.modules.ai.agents.review_insights import review_insights
+from app.modules.ai.agents.rider_help import rider_help
 from app.modules.ai.agents.rider_ops import rider_ops
 from app.modules.ai.agents.store_manager import store_manager
 from app.modules.ai.context import AIContext, Approved, Place
@@ -69,6 +70,7 @@ AGENTS: dict[str, Agent] = {
     "store_manager": store_manager,
     "review_insights": review_insights,
     "batching": batching,
+    "rider_help": rider_help,
 }
 # No tool schema a provider might refuse (Groq: "'required' present but 'properties' is missing").
 make_portable(*AGENTS.values(), *ENTRY.values())

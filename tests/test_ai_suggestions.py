@@ -49,8 +49,17 @@ ANSWERED_BY = {
     "Which stores get the most complaints about cold food?": "stores_with_complaint",
     "Which stores have complaints about late delivery?": "stores_with_complaint",
     "What do customers say about riders?": "rider_review_summary",
+    "What did I earn today?": "my_earnings",
+    "How much did I earn this week?": "my_earnings",
+    "How is my pay worked out?": "my_earnings",
+    "Show my last few deliveries": "my_deliveries",
+    "What should I do next?": "current_trip",
+    "Do I have an offer waiting?": "current_trip",
+    "Why am I not getting orders?": "why_no_offers",
+    "What's my rating?": "my_status",
+    "Am I showing as online?": "my_status",
 }
-ROLE_FIXTURE = {Role.CUSTOMER: "customer", Role.STORE_OWNER: "owner", Role.ADMIN: "admin"}
+ROLE_FIXTURE = {Role.CUSTOMER: "customer", Role.STORE_OWNER: "owner", Role.ADMIN: "admin", Role.RIDER: "rider"}
 CASES = [
     pytest.param(assistant, role, q, id=f"{assistant}-{role.value}-{q[:30]}")
     for assistant, by_role in SUGGESTIONS.items()
@@ -110,4 +119,4 @@ def test_status_sends_each_role_its_own_suggestions(client, customer, owner, adm
     assert topics(owner)["general"] == ["Today", "Kitchen and menu", "Reviews", "Quick changes (asks you first)"]
     assert topics(admin)["general"] == ["Right now", "Dispatch", "Stores and reviews"]
     assert topics(admin)["order_support"] == []  # admins look an order up by its id
-    assert client.get("/api/v1/ai/status", headers=login(client, rider)).json()["assistants"] == []
+    assert topics(rider) == {"rider_help": ["Right now", "Pay", "My account"]}  # and nothing else

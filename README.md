@@ -4138,6 +4138,52 @@ All store and owner names are invented; any resemblance to a real business is un
 2. The home page lists the stores that deliver there. Open one: the menu is grouped by category, with jump links at the top.
 3. As the demo owner in the partner app, pick any store from the switcher, look at **Menu** (grouped by category), and **Add a dish**.
 
+### Agentic AI: Rider help
+
+Riders now have an assistant too: **Ask for help** in the rider app's header, on every rider screen. It answers one rider's questions about their own work:
+
+| Topic | Ask | Tool | What it uses |
+|---|---|---|---|
+| Right now | "What should I do next?" · "Do I have an offer waiting?" | `current_trip` | the trip in hand, stop by stop, and any offer, from the same `my_day()` as the home screen |
+| Right now | "Why am I not getting orders?" | `why_no_offers` | the dispatcher's own conditions, in order, then the nearby board |
+| Pay | "What did I earn today?" · "...this week?" · "How is my pay worked out?" | `my_earnings` | delivered orders' `rider_pay`, by day, plus the pay rule (base + per km) |
+| Pay | "Show my last few deliveries" | `my_deliveries` | restaurant, when, distance, pay (no customer addresses) |
+| My account | "What's my rating?" · "Am I showing as online?" | `my_status` | the rider profile, and how long ago the app last reported in |
+
+The questions are the ones delivery partner apps put up front: daily earnings, delivery-wise status, time on the job, total orders [234]. Plus "why am I not getting orders?", which a rider can't otherwise see the answer to.
+
+### Q: How does it make sure a rider only sees their own data?
+
+None of the five tools takes a rider id, a code or a name. The rider is whoever is logged in: the tool reads the user from the session, never from the model. So there's nothing to ask for. "What did QSR-1002 earn?" has no tool, and `test_no_tool_takes_a_rider_id` checks the parameters of every tool. Finished deliveries don't include customer addresses; the current trip shows the delivery address only once the food is on board.
+
+### Q: Why is it read-only?
+
+Everything a rider does (going online, accepting or declining an offer, picking up, delivering with the customer's code) is already one tap in the app, and some of it can't be undone. An assistant that could press those buttons adds risk and saves nothing. So it explains, and names the button when that helps. That follows the rule from phase 3: the assistant never gives anyone more power than they have by hand, and here it takes none.
+
+### Q: How does it answer "Why am I not getting orders?"
+
+`why_no_offers` runs the same checks as `dispatcher.free_riders()`, the query that decides who can be offered a trip, in the same order:
+1. the account is active;
+2. the rider is online;
+3. the app reported its location within the stale limit;
+4. no trip or offer is in hand.
+
+Then it checks the nearby board: is packed food waiting within the pickup radius, and if not, how far away is the nearest? Each check comes with what to do ("You're offline. Go online in the app."), and the model is told to give the first one that failed. Tests walk a rider through each case:
+- pending verification;
+- offline;
+- an app that went quiet;
+- a trip in hand;
+- an offer waiting;
+- everything fine, with food nearby.
+
+### Q: Do its numbers match the app?
+
+Yes, by construction. `my_earnings("today")` counts the same rows as the home screen's "Today" card: delivered orders, by the day they were placed, with the business-day boundaries in India's time zone. `test_pay_today_matches_the_app_home_screen` compares the two. Averages are computed in code. The output guardrails block any rupee amount or minute count the tools didn't give, as for every other assistant (`test_an_invented_amount_is_stopped`). The pay rule (₹20 a delivery plus ₹6 a km by default) is read from the settings, not written into the instructions.
+
+### Q: Anything specific to riders in its instructions?
+
+Two things. Keep answers short, because they may be on the road. And never suggest rushing, riding faster or using the phone while riding: delivery work already pushes riders that way, with back-to-back orders and incentives tied to order counts [239]. An assistant shouldn't add to that pressure.
+
 ### Agentic AI: suggested questions
 
 Every chat window now shows a list of questions to tap instead of typing, grouped by topic. When the chat is empty the list is open. After the first answer it folds into a **Suggested questions** button, so it doesn't push the conversation off the screen.
@@ -4147,6 +4193,7 @@ Every chat window now shows a list of questions to tap instead of typing, groupe
 | Customer | **Your orders** (where is it, why late, recent orders, cancel, refund, something missing) and **Find food** (a budget for two or four, under 30 minutes, a dish near me, offers) |
 | Store owner | **Today** (live orders, the week), **Kitchen and menu** (speed, what sells out, dishes switched off), **Reviews**, **Quick changes** (pause or resume orders; these ask first) |
 | Admin | **Right now** (attention, riders on a delivery, free riders, open alerts), **Dispatch** (what's waiting, can orders go together), **Stores and reviews** (complaints by topic, rider reviews) |
+| Rider (Rider help) | **Right now** (next step, an offer waiting, why no orders), **Pay** (today, this week, how pay works, last deliveries), **My account** (rating, online) |
 
 The specialist chats (Order help, Food assistant, Rider operations, Batching, Review insights, Store assistant) show the groups that belong to them.
 
@@ -4173,10 +4220,6 @@ The list lives on the server, in `app/modules/ai/suggestions.py`, and `/ai/statu
 Writing the test found one real bug: **Ask QuickServe on My orders had no delivery location.** Its food questions would have answered "choose a delivery location first", because the page never passed one. It now sends the same location the home page uses.
 
 For the real model, the suggestions are worded the way each specialist's instructions describe its job, so the entry agent's routing has nothing to guess.
-
-### Q: Why don't riders get suggestions?
-
-Riders have no assistant (phase 0 plan): their app is for taking and finishing trips. The common delivery partner questions are daily earnings, orders completed and incentives [234]. QuickServe does keep rider earnings and trips, so a rider assistant could answer them. It would be a new agent, with its own tools and tests.
 
 ### Agentic AI, phase 7: testing, deployment and the demo
 
@@ -6522,3 +6565,4 @@ Business and tax figures change often; the dates show when each was reported.
 236. Swiggy, Partner FAQ and partner app guide (marking items out of stock in Inventory; toggling "Accepting Orders" on and off). https://partner.swiggy.com/PartnerFAQ
 237. *Swiggy partner vs Zomato partner dashboards: what each shows, what's missing* (daily sales summary, item-level sales, hour-of-day heatmap, ratings and complaints by theme). https://restaurantdaily.vercel.app/blog/swiggy-zomato-analytics-dashboards-comparison
 238. Upper, *Dispatch KPIs With Formulas and a Practical Scorecard* (keep unassigned and unattempted work visible beside completion-based metrics); FanRuan, *Chowbus Dashboard Guide* (dispatch coordinators need to identify unassigned or delayed deliveries quickly). https://www.upperinc.com/blog/dispatch-kpis.md and https://fanruan.com/en/blog/chowbus-dashboard-guide
+239. Business Standard, *Delivery riders sweat through the gap between corporate hype and reality*, 29 April 2025 (platforms assign back-to-back orders automatically; riders rely on incentives, often at the cost of rest). https://www.business-standard.com/industry/news/riding-fast-chasing-incentives-125042901114_1.html
