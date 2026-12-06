@@ -2,6 +2,7 @@ import { Link } from 'react-router'
 import { AssistantPanel } from '../ai/AssistantPanel'
 import { useMyOrders } from '../api/queries'
 import { useAuth } from '../auth/AuthProvider'
+import { useLocationPlace } from '../location/location'
 import { ErrorBox, Loading, TopBar } from '../components/ui'
 import { rupees } from '../lib/money'
 import { STATUS_LABEL } from '../lib/status'
@@ -9,6 +10,8 @@ import { STATUS_LABEL } from '../lib/status'
 export function OrdersPage() {
   const { loggedIn } = useAuth()
   const orders = useMyOrders(loggedIn)
+  // Food questions need a delivery point: the same one the home page uses.
+  const { place } = useLocationPlace()
   return (
     <div className="page narrow">
       <TopBar title="My orders" back={false} />
@@ -22,6 +25,7 @@ export function OrdersPage() {
               buttonClass="btn ghost"
               intro="Ask about an order, or find something to eat. Your question goes to the right helper."
               starters={['Where is my latest order?', 'Something for two under ₹400?']}
+              place={{ lat: place.lat, lng: place.lng, label: place.label }}
             />
           </div>
         )}
