@@ -73,6 +73,48 @@ describe('AssistantPanel', () => {
     expect(screen.queryByRole('note')).not.toBeInTheDocument()
   })
 
+  it('lists the suggested questions by topic, and a tap asks it', async () => {
+    const withSuggestions = {
+      ...STATUS(true),
+      assistants: [
+        {
+          id: 'customer_ordering',
+          title: 'Food assistant',
+          description: '',
+          suggestions: [
+            { topic: 'Find food', questions: ['Veg food for two under ₹250', 'What can I get in under 30 minutes?', 'Any offers today?'] },
+          ],
+        },
+      ],
+    }
+    const api = fakeApi((url) => {
+      if (url.pathname === '/api/v1/users/me') return { body: CUSTOMER }
+      if (url.pathname === '/api/v1/ai/status') return { body: withSuggestions }
+      if (url.pathname === '/api/v1/ai/chat')
+        return { body: { conversation_id: 'c', run_id: 'r', answer: 'Sharma Dhaba: 25-30 min.', outcome: 'answered', actions: [], pending: [] } }
+      return undefined
+    })
+    renderAt('/', [{ path: '/', element: panel() }])
+    await userEvent.click(await screen.findByRole('button', { name: 'Ask the food assistant' }))
+
+    const list = await screen.findByRole('group', { name: 'Suggested questions' })
+    const topic = within(list).getByRole('region', { name: 'Find food' })
+    // The page's own starter isn't listed twice.
+    expect(within(topic).queryByRole('button', { name: 'Veg food for two under ₹250' })).not.toBeInTheDocument()
+    await userEvent.click(within(topic).getByRole('button', { name: 'What can I get in under 30 minutes?' }))
+
+    expect(await screen.findByText('Sharma Dhaba: 25-30 min.')).toBeInTheDocument()
+    expect(api.calls.find((c) => c.path === '/api/v1/ai/chat')!.body).toMatchObject({ message: 'What can I get in under 30 minutes?' })
+
+    // After the first answer the list folds away, and comes back on request.
+    expect(screen.queryByRole('group', { name: 'Suggested questions' })).not.toBeInTheDocument()
+    const toggle = screen.getByRole('button', { name: 'Suggested questions' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(toggle)
+    expect(screen.getByRole('button', { name: 'Hide suggested questions' })).toHaveAttribute('aria-expanded', 'true')
+    expect(within(screen.getByRole('group', { name: 'Suggested questions' })).getByRole('button', { name: 'Any offers today?' })).toBeEnabled()
+  })
+
   it('asks a guest to log in', async () => {
     sessionStorage.clear()
     fakeApi(() => undefined)

@@ -40,7 +40,12 @@ describe('My orders', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Where is my latest order?' }))
     expect(await screen.findByText("It's being prepared.")).toBeInTheDocument()
     expect(screen.getByText('Passed to order help: done')).toBeInTheDocument()
-    expect(api.calls.find((c) => c.path === '/api/v1/ai/chat')!.body).toEqual({ message: 'Where is my latest order?', assistant: 'general' })
+    // The delivery point goes along, so a food question asked here works too.
+    expect(api.calls.find((c) => c.path === '/api/v1/ai/chat')!.body).toEqual({
+      message: 'Where is my latest order?',
+      assistant: 'general',
+      place: { lat: 30.7333, lng: 76.7794, label: 'Sector 22, Chandigarh' },
+    })
   })
 
   it("doesn't offer it to someone logged out", async () => {
