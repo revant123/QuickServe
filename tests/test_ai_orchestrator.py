@@ -288,3 +288,39 @@ def test_every_tool_schema_is_one_groq_accepts():
         schema = f["parameters"]
         assert schema.get("properties") or "required" not in schema, f["name"]
         assert schema["type"] == "object" and schema.get("additionalProperties") is False, f["name"]
+
+
+# ---------- After the handoff ----------
+
+
+def test_the_specialist_starts_from_the_question_not_the_transfer(client, db, customer, paid_order):
+    """Found on the live site with Groq: seeing the transfer as the last thing in the
+    conversation, the specialist answered "One moment, let me check" and called no tool.
+    Now it sees the person's message last, as if asked directly."""
+    h = login(client, customer)
+    first = ScriptedModel([call("list_my_recent_orders", limit=1), say("You have one order.")])
+    with provider.use_model(first):
+        cid = general(client, h, "show my orders").json()["conversation_id"]
+    model = ScriptedModel(
+        [call("transfer_to_order_support"), call("diagnose_order", order_id=str(paid_order.id)), say("It's waiting.")]
+    )
+    with provider.use_model(model):
+        r = client.post(
+            "/api/v1/ai/chat",
+            json={"message": "Where's my order?", "assistant": "general", "conversation_id": cid},
+            headers=h,
+        )
+    assert r.json()["outcome"] == "answered"
+    specialist = model.requests[1]
+    types = [i.get("type") for i in specialist.items if isinstance(i, dict)]
+    assert "function_call" not in types and "function_call_output" not in types  # no transfer, no old tool calls
+    assert specialist.user_texts()[-1] == "Where's my order?"  # the question is what it reads last
+    assert specialist.user_texts()[0] == "show my orders"  # the earlier conversation is still there
+
+
+def test_every_agent_is_told_to_answer_within_its_reply(client, customer):
+    model = ScriptedModel([call("transfer_to_customer_ordering"), say("Here you go.")])
+    with provider.use_model(model):
+        general(client, login(client, customer), "food please")
+    assert all("Answer within this reply" in (r.system or "") for r in model.requests)
+    assert all((r.system or "").count("Answer within this reply") == 1 for r in model.requests)  # once, not twice
