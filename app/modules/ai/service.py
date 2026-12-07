@@ -16,6 +16,7 @@ what was approved (AIContext.approved), from the server's record.
 import asyncio
 import json
 import logging
+import re
 import time
 import uuid
 from datetime import timedelta
@@ -24,6 +25,7 @@ from decimal import Decimal
 import openai
 from agents import (
     Agent,
+    Handoff,
     InputGuardrailTripwireTriggered,
     MaxTurnsExceeded,
     ModelBehaviorError,
@@ -39,16 +41,16 @@ from app.core.exceptions import Conflict, Forbidden, NotFound, ServiceUnavailabl
 from app.core.logging import log_event
 from app.core.metrics import AI_COST_USD, AI_RUN_SECONDS, AI_RUNS, AI_TOKENS
 from app.database.session import SessionLocal, transaction
-from app.modules.ai import catalog, limits, provider
+from app.modules.ai import catalog, limits, provider, routing
 from app.modules.ai.agents.batching import batching
 from app.modules.ai.agents.customer_ordering import customer_ordering
-from app.modules.ai.agents.orchestrator import ENTRY
+from app.modules.ai.agents.orchestrator import ENTRY, LABELS
 from app.modules.ai.agents.order_support import order_support
 from app.modules.ai.agents.review_insights import review_insights
 from app.modules.ai.agents.rider_help import rider_help
 from app.modules.ai.agents.rider_ops import rider_ops
 from app.modules.ai.agents.store_manager import store_manager
-from app.modules.ai.context import AIContext, Approved, Place
+from app.modules.ai.context import AIContext, Approved, Place, ToolAction
 from app.modules.ai.guardrails import CARD_REPLY, UNVERIFIED_REPLY, UNVERIFIED_REPLY_ADMIN
 from app.modules.ai.house_rules import add_house_rules
 from app.modules.ai.memory import ConversationMemory
@@ -139,11 +141,16 @@ def provider_message(exc: BaseException) -> str:
     return str(exc)
 
 
+def _count(usage, spent, name: str) -> int:
+    """This run's tokens or requests, plus any spent on a first try (a rescued handoff)."""
+    return sum(getattr(u, name, 0) or 0 for u in (usage, spent))
+
+
 def _record(ctx: AIContext, agent: str, model: str, outcome: str, started: float, usage, error: str | None) -> None:
     s = get_settings()
     latency = time.monotonic() - started
-    tokens_in = getattr(usage, "input_tokens", 0) or 0
-    tokens_out = getattr(usage, "output_tokens", 0) or 0
+    tokens_in = _count(usage, ctx.spent, "input_tokens")
+    tokens_out = _count(usage, ctx.spent, "output_tokens")
     cost = (
         Decimal(tokens_in) * s.ai_price_input_per_million_usd + Decimal(tokens_out) * s.ai_price_output_per_million_usd
     ) / Decimal(1_000_000)
@@ -157,7 +164,7 @@ def _record(ctx: AIContext, agent: str, model: str, outcome: str, started: float
                 model=model[:100],
                 outcome=outcome,
                 latency_ms=int(latency * 1000),
-                model_requests=getattr(usage, "requests", 0) or 0,
+                model_requests=_count(usage, ctx.spent, "requests"),
                 input_tokens=tokens_in,
                 output_tokens=tokens_out,
                 cost_usd=cost,
@@ -252,10 +259,28 @@ async def _run(assistant: str, agent: Agent, run_input, ctx: AIContext, memory: 
             answer, outcome = pending[0].summary, "needs_confirmation"
         else:
             answer, outcome = str(result.final_output), "answered"
+            target = _missed_handoff(assistant, agent, run_input, ctx, answer)
+            if target is not None:
+                return await _handoff_anyway(assistant, agent, target, run_input, ctx, memory, model, usage)
     except InputGuardrailTripwireTriggered:
         answer, outcome = CARD_REPLY, "input_blocked"
     except OutputGuardrailTripwireTriggered as exc:
         usage = exc.run_data.context_wrapper.usage if getattr(exc, "run_data", None) else None
+        # "Let me find something for four under ₹800, transferring you…" from the
+        # entry agent quotes the person's budget, and no tool has said 800 yet.
+        said = str(exc.guardrail_result.agent_output)
+        target = _missed_handoff(assistant, agent, run_input, ctx, said) if ctx.handled_by is None else None
+        if target is not None:
+            return await _handoff_anyway(assistant, agent, target, run_input, ctx, memory, model, usage)
+        # Which numbers had no tool behind them: numbers only, never the answer text.
+        log_event(
+            log,
+            logging.WARNING,
+            "ai output blocked",
+            agent=ctx.handled_by or agent_name,
+            guardrail=exc.guardrail_result.guardrail.get_name(),
+            ungrounded=exc.guardrail_result.output.output_info,
+        )
         answer = UNVERIFIED_REPLY_ADMIN if ctx.role is Role.ADMIN else UNVERIFIED_REPLY
         outcome = "output_blocked"
         agent_name = ctx.handled_by or agent_name
@@ -300,6 +325,57 @@ async def _run(assistant: str, agent: Agent, run_input, ctx: AIContext, memory: 
         actions=[ActionOut(tool=a.tool, label=a.label, status=a.status) for a in ctx.actions],
         pending=pending,
     )
+
+
+_PROMISE = re.compile(
+    r"\b(transferr?ing|transfer you|connect(ing)? you|pass(ing)? you|hand(ing)? you|one moment|let me (check|connect|transfer))\b",
+    re.IGNORECASE,
+)
+
+
+def _missed_handoff(assistant: str, agent: Agent, run_input, ctx: AIContext, answer: str) -> Agent | None:
+    """The specialist the general assistant should have handed off to but didn't.
+
+    Found on the live site: asked "Find biryani near me", the entry agent replied
+    "Transferring to customer ordering…" and called nothing, which the SDK treats
+    as the final answer. Only the entry agent of the general assistant, only a
+    first try (not a resumed run), only when it called no tool and no handoff,
+    and only when the message or its own reply clearly names a specialist this
+    role can reach. Greetings and "what can you do?" stay as they are."""
+    if assistant != GENERAL or agent not in ENTRY.values() or isinstance(run_input, RunState) or ctx.tool_calls:
+        return None
+    reachable = {h.agent_name: h for h in agent.handoffs if isinstance(h, Handoff)}
+    name = routing.pick(str(run_input), set(reachable))
+    if name is None and _PROMISE.search(answer):
+        name = routing.named(answer, set(reachable)) or routing.pick(answer, set(reachable))
+    return AGENTS.get(name) if name else None
+
+
+async def _handoff_anyway(
+    assistant: str,
+    entry: Agent,
+    specialist: Agent,
+    message: str,
+    ctx: AIContext,
+    memory: ConversationMemory,
+    model,
+    usage,
+) -> ChatOut:
+    """Do the handoff the entry agent only announced: drop its reply (and the
+    message, which the specialist's run stores again) from the conversation, show
+    and log the handoff like a real one, and let the specialist answer. The tokens
+    the first try used still count towards the run."""
+    for _ in range(6):  # the reply, any reasoning items, then the person's message
+        item = await memory.pop_item()
+        if item is None or (isinstance(item, dict) and item.get("role") == "user"):
+            break
+    tool = f"transfer_to_{specialist.name}"
+    ctx.handled_by = specialist.name
+    ctx.actions.append(ToolAction(tool=tool, label=LABELS[specialist.name], status="ok"))
+    ctx.tool_calls.append({"tool": tool, "status": "ok", "arguments": {}, "duration_ms": 0, "error": None})
+    ctx.spent = usage
+    log_event(log, logging.INFO, "ai handoff rescued", entry=entry.name, to=specialist.name)
+    return await _run(assistant, specialist, message, ctx, memory, model)
 
 
 def _ready(assistant: str, role: Role):

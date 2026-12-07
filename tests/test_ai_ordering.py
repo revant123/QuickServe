@@ -277,3 +277,50 @@ def test_a_delivery_time_the_tools_never_gave_is_stopped(client, customer, menu)
         [call("restaurants_near_me", within_minutes=None, cuisine=None), say("Sharma Dhaba delivers in 12 minutes.")],
     )
     assert r.json()["outcome"] == "output_blocked"
+
+
+def test_a_group_gets_the_share_per_person_worked_out(client, customer, menu):
+    h = login(client, customer)
+    r, model = chat(
+        client,
+        h,
+        "food for four under 800",
+        [
+            call("find_combos", people=4, budget_rupees=800, veg_only=False, craving=None, restaurant_id=None),
+            say("Here you go."),
+        ],
+    )
+    data = model.requests[1].last_output()["data"]
+    combo = data["combos"][0]
+    food = Decimal(combo["food_total_rupees"])
+    assert combo["food_per_person_rupees"] == str((food / 4).quantize(Decimal("1")))
+    if combo.get("bill"):
+        assert combo["bill"]["total_per_person_rupees"] == str(
+            (Decimal(combo["bill"]["total_rupees"]) / 4).quantize(Decimal("1"))
+        )
+
+
+def test_a_rescued_handoff_can_still_be_confirmed(client, db, customer, menu):
+    """The entry agent only announced the handoff; the service did it. The yes must
+    still resume in the food assistant, through the general assistant."""
+    h = login(client, customer)
+    model = ScriptedModel(
+        [
+            say("Transferring you to the ordering specialist."),
+            call("add_to_cart", menu_item_id=str(menu["dal"].id), quantity=1),
+        ]
+    )
+    with provider.use_model(model):
+        r = client.post(
+            "/api/v1/ai/chat",
+            json={"message": "add one dal tadka to my cart", "assistant": "general", "place": PLACE},
+            headers=h,
+        )
+    [pending] = r.json()["pending"]
+    with provider.use_model(ScriptedModel([say("Added.")])):
+        done = client.post(f"/api/v1/ai/confirmations/{pending['id']}", json={"approve": True}, headers=h)
+    assert done.status_code == 200, done.text
+    [line] = cart.get_cart(db, customer).items
+    assert (line.name, line.quantity) == ("Dal Tadka", 1)
+    row = db.execute(select(AIApproval)).scalar_one()
+    assert (row.status, row.requesting_agent) == ("EXECUTED", "customer_ordering")
