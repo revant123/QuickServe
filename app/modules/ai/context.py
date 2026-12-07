@@ -72,6 +72,9 @@ class AIContext:
     # The specialist the general assistant handed off to, so a run that fails after
     # a handoff is logged against the agent that was actually working.
     handled_by: str | None = None
+    # Usage from the entry agent's first try when the service did a handoff it only
+    # announced (service._handoff_anyway): still counted in the run's tokens.
+    spent: object | None = None
 
     def take_approval(self, action: str, entity_id: uuid.UUID) -> bool:
         """True once, if the person approved exactly this action on this entity."""
