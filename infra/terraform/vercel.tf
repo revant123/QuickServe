@@ -16,6 +16,10 @@ resource "vercel_project" "site" {
   root_directory = "frontend"
   node_version   = "26.x"
 
+  # The dashboard has this override too. frontend/vercel.json says the same
+  # ("outputDirectory": "dist"), and a test checks the two agree.
+  output_directory = "dist"
+
   git_repository = {
     type              = "github"
     repo              = "revant123/QuickServe"
