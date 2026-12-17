@@ -43,7 +43,7 @@ docker-compose.yml
 Dockerfile
 .dockerignore
 
-# Terraform code is not part of the app image
+# Infrastructure code (Terraform, Kubernetes) is not part of the app image
 infra/
 
 # The customer app has its own image (frontend/Dockerfile)

@@ -4,7 +4,7 @@ A walk-through of every assistant, about 10 minutes long. Each step says who to 
 
 | Where | What answers | Set up |
 |---|---|---|
-| The live site | The real model on Render | `AI_API_KEY`, `AI_BASE_URL` and `AI_MODEL` are set in the Render dashboard (not in `render.yaml`) |
+| The live site | The real model on Render | `AI_API_KEY`, `AI_BASE_URL` and `AI_MODEL` are set in the Render dashboard (not in Git; `infra/terraform` keeps them as they are) |
 | Your laptop, with a key | The real model | the same three values in `.env` |
 | Your laptop, offline | The **offline demo**: simple rules, no model, no internet | `AI_OFFLINE_DEMO=true` in `.env`, no key |
 

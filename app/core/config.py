@@ -169,7 +169,7 @@ class Settings(BaseSettings):
     slot_cache_ttl_seconds: int = 30
     # A simulated rider fleet for a demo site (app/modules/delivery/demo_fleet.py):
     # riders near every restaurant who stay online, accept offers and deliver.
-    # Never on for real riders; render.yaml turns it on for the live demo.
+    # Never on for real riders; infra/terraform/render.tf turns it on for the live demo.
     demo_fleet: bool = False
     # Rider locations (live tracking) are deleted after this many days. Alerts
     # keep the single point where they were noticed, for as long as the alert.
