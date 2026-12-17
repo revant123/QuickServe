@@ -110,6 +110,11 @@ run "vercel_builds_the_frontend_folder_from_main" {
   }
 
   assert {
+    condition     = vercel_project.site.output_directory == jsondecode(file("../../frontend/vercel.json")).outputDirectory
+    error_message = "vercel.tf and frontend/vercel.json disagree on the output directory."
+  }
+
+  assert {
     condition     = vercel_project.site.vercel_authentication.deployment_type == "standard_protection_new"
     error_message = "Previews stay behind a Vercel login; production stays public."
   }

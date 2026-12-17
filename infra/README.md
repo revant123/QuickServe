@@ -86,13 +86,23 @@ terraform init      # downloads the two providers, checked against .terraform.lo
 terraform plan
 ```
 
-The last line must be:
+The first time, the last line is:
 
 ```
-Plan: 3 to import, 0 to add, 0 to change, 0 to destroy.
+Plan: 3 to import, 0 to add, 1 to change, 0 to destroy.
 ```
 
-That means the code describes exactly what's running. **If it says anything else, stop** and read "When the plan isn't clean" below. Never apply a plan with `to destroy` in it (and `prevent_destroy` makes Terraform refuse one anyway).
+The one change must be `render_web_service.api` with nothing but this inside it:
+
+```
+      # Warning: this attribute value will be marked as sensitive and will not
+      # display in UI output after applying this change. The value is unchanged.
+      ~ env_vars = (sensitive value)
+```
+
+That isn't a change to Render. The imported state marks only each variable's value as secret, while the code marks the whole list, and Terraform shows the difference in markings as an update. When the values are equal and only the markings differ, Terraform writes the new markings to its state file and doesn't call the provider at all, so nothing is sent to Render and nothing redeploys. From the second plan on it says `No changes.`
+
+**If the plan shows anything else, stop** and read "When the plan isn't clean" below: a change to any other attribute, a change to the Vercel project, or anything `to destroy` (which `prevent_destroy` makes Terraform refuse anyway).
 
 **3. Apply.**
 
@@ -118,6 +128,8 @@ The plan step is the whole point: a pull request shows *what you meant*, the pla
 | `~ update in-place` on `env_vars`, only for one of the eleven settings | Someone changed it in the dashboard | Applying puts Terraform's value back. If the dashboard's value is the right one, change it in `render.tf` |
 | `~ update in-place` on `env_vars` with keys you don't recognise disappearing | Shouldn't happen (the module keeps every dashboard key) | Stop and check `terraform output dashboard_only_variables` against the dashboard |
 | `Error: Instance cannot be destroyed` (`prevent_destroy`) | Something in the code would delete or replace a live resource (a renamed service, a different region) | Don't remove `prevent_destroy`. Undo the change that caused it |
+| `Error: Output refers to sensitive values` (`dashboard_only_variables`) | You have the first version of this folder | `git pull`: fixed by releasing only the variable names with `nonsensitive()` |
+| `- output_directory = "dist" -> null` on the Vercel project | The code is missing a dashboard override | Fixed: `vercel.tf` now sets `dist`, matching `frontend/vercel.json` |
 | `401` / `403` / `Unauthorized` | A token is missing, expired or scoped to the wrong workspace or team | Check the two `export` lines |
 | `Cannot import non-existent remote object` | An ID in `variables.tf` doesn't match | Copy the right one from the dashboard URL |
 
