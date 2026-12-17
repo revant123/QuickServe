@@ -8,9 +8,9 @@ on:
   pull_request:
 
 # FinOps for CI: if you push twice quickly to a branch, cancel the older run
-# instead of paying (in minutes) for both. Never on main (Phase 16): a run on
-# main may be in the middle of deploying, and a deploy cut off halfway could
-# skip its smoke test and its rollback.
+# instead of paying (in minutes) for both. Never on main: Render deploys a
+# commit on main only once its checks pass, so a cancelled run would leave
+# that commit undeployed.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
@@ -276,7 +276,7 @@ jobs:
           platforms: ${{ env.PUBLISH == 'true' && 'linux/amd64,linux/arm64' || 'linux/amd64' }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
-          # Phase 16: /health reports the commit, so the deploy can prove the new version is live.
+          # /health reports the commit, so you can see which version is live.
           build-args: GIT_SHA=${{ github.sha }}
           # Reuse layers from earlier runs: faster builds, fewer CI minutes.
           cache-from: type=gha,scope=${{ matrix.image }}
@@ -293,83 +293,11 @@ jobs:
             echo "Pull it: \`docker pull ${IMAGE}:sha-${GITHUB_SHA::7}\`"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Phase 16: continuous DEPLOYMENT. Every merge to main that passes every
-  # check above goes live by itself, then gets smoke-tested on the real site.
-  # If the smoke test fails, the server rolls back to the previous version.
-  #
-  # Skipped (not failed) until you set the repository variables that
-  # `terraform output github_setup_commands` prints, and skipped again once you
-  # delete them after `terraform destroy`. Pull requests never deploy.
-  deploy:
-    needs: [publish, kubernetes, terraform]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.AWS_DEPLOY_ROLE_ARN != ''
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-
-    # The AWS role trusts ONLY jobs in this environment (repo:...:environment:production).
-    # GitHub also records every deploy on the repository's Environments page.
-    environment:
-      name: production
-      url: ${{ vars.LIVE_URL }}
-
-    # One deploy at a time, and never cancel one halfway: queue the next instead.
-    concurrency:
-      group: production
-      cancel-in-progress: false
-
-    permissions:
-      contents: read
-      id-token: write   # lets the job ask GitHub for an OIDC token to show AWS
-
-    env:
-      LIVE_URL: ${{ vars.LIVE_URL }}
-      DEPLOY_TARGET_PARAMETER: ${{ vars.DEPLOY_TARGET_PARAMETER }}
-
-    steps:
-      - uses: actions/checkout@v4
-
-      # No AWS keys stored anywhere: GitHub signs a token saying "this is
-      # revant123/QuickServe, environment production", and AWS swaps it for
-      # credentials that expire within the hour.
-      - name: Get short-lived AWS credentials (OIDC)
-        uses: aws-actions/configure-aws-credentials@v6
-        with:
-          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
-          role-session-name: deploy-${{ github.run_id }}
-          aws-region: ${{ vars.AWS_REGION }}
-
-      - name: Deploy this commit (blue/green on the server)
-        id: deploy
-        run: scripts/live_deploy.sh "sha-${GITHUB_SHA::7}"
-
-      - name: Smoke test the live site
-        id: smoke
-        run: |
-          python3 scripts/live_check.py --url "$LIVE_URL" --expect-commit "$GITHUB_SHA" | tee live-check.md
-          exit "${PIPESTATUS[0]}"
-
-      - name: Roll back if the live site is broken
-        # Only when the new version went live and THEN failed the smoke test.
-        # If the deploy itself failed, the old version never stopped serving.
-        if: failure() && steps.deploy.outcome == 'success'
-        run: |
-          echo "::error::The smoke test failed on the live site: rolling back."
-          scripts/live_deploy.sh rollback
-          python3 scripts/live_check.py --url "$LIVE_URL" --timeout 60
-
-      - name: Summary
-        if: always()
-        run: |
-          {
-            echo "### Live deploy: sha-${GITHUB_SHA::7} -> $LIVE_URL"
-            echo "Deploy: ${{ steps.deploy.outcome }}, smoke test: ${{ steps.smoke.outcome }}"
-            echo
-            cat live-check.md 2>/dev/null || true
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  # Phase 6: check the Terraform code. No AWS account or credentials needed:
-  # `terraform test` uses mock providers that invent fake IDs instead of
-  # calling AWS. Nothing is created and nothing is billed.
+  # Check the Terraform that manages the live site (infra/terraform: Render
+  # and Vercel). No account or token needed: `terraform test` uses mock
+  # providers that invent IDs instead of calling Render or Vercel. Nothing
+  # is read or changed on the live site; `terraform apply` is only ever run
+  # by a person (infra/README.md).
   terraform:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -379,30 +307,29 @@ jobs:
 
       - uses: hashicorp/setup-terraform@v3
         with:
-          terraform_version: "1.17.2"   # same version as the README asks you to install
+          terraform_version: "1.17.3"   # same version as infra/README.md
           terraform_wrapper: false
 
       - name: Format
-        run: terraform fmt -check -recursive -diff infra
+        run: terraform fmt -check -recursive -diff infra/terraform
 
-      - name: Validate and test every stack and module
+      - name: Validate and test the stack and its module
         run: |
           set -euo pipefail
-          for dir in infra/bootstrap infra/envs/dev infra/modules/*/; do
+          for dir in infra/terraform infra/terraform/modules/service_env; do
             echo "::group::$dir"
-            # -backend=false: don't touch the S3 state bucket; CI has no AWS access.
+            # -backend=false: never touch a state file.
             terraform -chdir="$dir" init -backend=false -input=false -no-color
             terraform -chdir="$dir" validate -no-color
             terraform -chdir="$dir" test -no-color
             echo "::endgroup::"
           done
 
-      - name: Lock files cover Linux, Mac and Windows
+      - name: Lock file covers Linux, Mac and Windows
         # A lock file made on one OS only would make `terraform init` fail on the others.
         run: |
-          for f in infra/bootstrap/.terraform.lock.hcl infra/envs/dev/.terraform.lock.hcl; do
-            test "$(git status --porcelain "$f")" = "" || { echo "::error::$f changed during init: run terraform providers lock"; exit 1; }
-          done
+          test "$(git status --porcelain infra/terraform/.terraform.lock.hcl)" = "" \
+            || { echo "::error::infra/terraform/.terraform.lock.hcl changed during init: run terraform providers lock"; exit 1; }
 
   # Phase 7: run the whole app on a real (throwaway) Kubernetes cluster.
   # kind = "Kubernetes in Docker": a full cluster inside one container, gone
