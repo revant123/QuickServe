@@ -11,16 +11,16 @@ I'm stating this up front because the git history shows it, and because I think 
 | | Me | Claude Code |
 |---|---|---|
 | **What to build** | Chose the project, the learning goals (ORM, DevOps, FinOps) and the order of the 16 phases | Suggested how to break each phase into steps |
-| **Constraints** | Hardware, ports, cost limits, what may go to AWS and when | Worked within them |
+| **Constraints** | Hardware, ports, cost limits, what may go to the cloud and when | Worked within them |
 | **Code** | Read the diffs, ran the app, asked for changes | Wrote the code, tests and docs on a feature branch |
 | **Correctness** | Required tests for every behaviour, against a real PostgreSQL and Redis | Wrote the tests and fixed what they caught |
 | **Merging** | Merged each PR myself, only with green CI | Never merged anything |
-| **Spending money** | Decides whether the AWS stack is applied (Phase 16: "applying it is your call") | Wrote the Terraform, tested with mocks in CI |
+| **Spending money** | Chose free hosting (Render and Vercel); the only one who runs `terraform apply` | Wrote the Terraform, tested with mocks in CI, never applied it |
 
 ## The loop for every phase
 
 ```
- plan the phase  →  feature branch  →  code + tests  →  CI (7 jobs)  →  my review  →  merge
+ plan the phase  →  feature branch  →  code + tests  →  CI (6 jobs)  →  my review  →  merge
       (me)            (Claude)          (Claude)         (automatic)      (me)        (me)
                                             ↑                                  │
                                             └────── changes I asked for ───────┘
@@ -29,7 +29,7 @@ I'm stating this up front because the git history shows it, and because I think 
 1. **Plan first.** Each phase starts with a goal and a definition of done: what can be shown at the end (a passing CI run, a dashboard, a URL). The roadmap is in the README (section 13).
 2. **One phase, one branch, one PR.** For example `feature/phase8-notifications-outbox`, `feature/phase10-netpol`, `fix/desktop-layout`. Fixes got their own small PRs (`fix/quickserve-port-5433`, `fix/deploy-exact-commit`), not edits slipped into a feature.
 3. **Tests come with the code.** A change without a test for its behaviour wasn't finished.
-4. **CI is the gate.** Seven jobs: backend tests, frontend, Docker, image publish, Terraform tests, a Kubernetes cluster run (kind) and deploy. A red pipeline means no merge.
+4. **CI is the gate.** Six jobs: backend tests, frontend, Docker, image publish, Terraform tests and a Kubernetes cluster run (kind). A red pipeline means no merge, and Render deploys a commit only after all of them pass.
 5. **Review, then merge.** I read the diff and ran it locally. Each phase also adds an interview-style Q&A section to the README, which I used to check that I could explain the change myself.
 
 ## Guardrails, because AI-written code has to earn trust
@@ -39,9 +39,9 @@ An agent writes code fast and sounds sure of itself even when it's wrong. These 
 - **290 backend tests against real PostgreSQL and Redis**, not mocks. They include concurrency tests with real threads, attacks on login, and Redis outages. There are also **52 frontend tests** and Playwright browser journeys.
 - **Lock files** (`requirements.lock`, `requirements-dev.lock`), so CI installs exactly what was tested.
 - **Migration round-trips:** every test run downgrades and re-upgrades the schema.
-- **Infrastructure tests:** Terraform modules have their own tests, and the Kubernetes manifests are deployed to a real kind cluster in CI.
-- **Budgets enforced in CI:** a 150 KB JavaScript limit for the frontend and a size check on the EC2 boot script.
-- **No secrets in the repo:** `.env.example` only. On AWS, GitHub deploys through OIDC (no stored access keys), and the demo passwords come from Parameter Store.
+- **Infrastructure tests:** the Terraform for Render and Vercel is tested with mock providers (and its environment-variable rule with real values), and the Kubernetes manifests are deployed to a real kind cluster in CI.
+- **Budgets enforced in CI:** a 150 KB JavaScript limit for the frontend.
+- **No secrets in the repo:** `.env.example` only. On Render the secrets live in the dashboard; Terraform reads them back so it never deletes them, but never writes them to Git.
 
 ## What the process caught
 
@@ -60,7 +60,7 @@ These are choices the agent wouldn't have made without me telling it about my si
 
 - **Ports 5433, then 5434** (PRs #2, #3), so QuickServe's database runs next to my other project, QuickKart.
 - **A "lite" Kubernetes overlay** (PR #17). The full stack didn't fit next to QuickKart on my 8 GB Mac, so we measured it: 1.90 GiB for the full stack, 1.44 GiB for lite.
-- **One EC2 server with blue/green containers instead of EKS**, to keep a student budget, with a budget alert set up first (`infra/bootstrap/`).
+- **Free hosting instead of AWS.** The AWS Terraform (one EC2 server with blue/green containers instead of EKS, a budget alert first) was replaced in December 2026 by Terraform for Render and Vercel's free plans, which run the demo at no cost. The AWS code is in Git history (commit `a2b970f`).
 
 ## What I can explain without the AI
 

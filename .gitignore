@@ -227,9 +227,10 @@ __marimo__/
 .vscode/
 *.log
 
-# Terraform (Phase 6)
-# Provider downloads and local state never go in Git. State holds secrets and
-# lives in the encrypted S3 bucket; .terraform.lock.hcl DOES go in Git.
+# Terraform (infra/terraform)
+# Provider downloads, state and plans never go in Git: the state holds the
+# Render service's environment variables in plain text, secrets included.
+# .terraform.lock.hcl DOES go in Git (like requirements.lock).
 **/.terraform/*
 *.tfstate
 *.tfstate.*
@@ -239,6 +240,6 @@ crash.log
 *.tfplan
 backend.hcl
 
-# Modules are not run on their own (except by `terraform test`), so only the
-# root stacks (bootstrap, envs/*) commit a provider lock file.
-infra/modules/**/.terraform.lock.hcl
+# The service_env module is only run by `terraform test` and has no providers,
+# so only the root stack (infra/terraform) commits a provider lock file.
+infra/terraform/modules/**/.terraform.lock.hcl

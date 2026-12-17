@@ -4,17 +4,17 @@
 
 **Built with Claude Code:** the agent wrote most of the code on feature branches; I planned each phase, reviewed every PR and merged all 24. [How I worked with it →](AI_WORKFLOW.md)
 
-A cloud-native food ordering and delivery platform built using Python, FastAPI, SQLAlchemy, and PostgreSQL. Developed with a modular monolith architecture, gradually incorporating Docker, CI/CD, AWS, Kubernetes, Terraform, monitoring, and FinOps practices.
+A cloud-native food ordering and delivery platform built using Python, FastAPI, SQLAlchemy, and PostgreSQL. Developed with a modular monolith architecture, gradually incorporating Docker, CI/CD, Kubernetes, Terraform, monitoring, and FinOps practices.
 
 It is built to learn three things properly:
 
 1. **How an ORM works**: what SQLAlchemy writes for you, what it hides, and where you still need SQL.
-2. **DevOps**: migrations, real-database tests, CI, health checks, connection pools, and later Docker, AWS, Terraform and Kubernetes.
+2. **DevOps**: migrations, real-database tests, CI, health checks, connection pools, and later Docker, Terraform and Kubernetes.
 3. **FinOps**: measuring what each order costs to serve, and spotting waste before it becomes a bill.
 
 The business logic is modelled on how Zomato and Swiggy behave: restaurants must accept orders within a time limit, items can be switched off "until 6 pm", every bill is itemised with fees and GST, and payments are safe to retry. The centrepiece is the **stock / consumed / cycle** inventory design, which makes best sellers, sell-through, waste tracking and restock suggestions possible.
 
-**Stack:** Python 3.11+, FastAPI, SQLAlchemy 2.x (2.0-style API, pinned at 2.1.9), PostgreSQL 16, Redis 7, Alembic, pytest, Docker, Kubernetes (Gateway API, Envoy Gateway, cert-manager), Terraform, Prometheus, Grafana, OpenTelemetry and Jaeger, GitHub Actions (deploying every merge to AWS through OIDC), Caddy with Let's Encrypt; React + TypeScript apps for customers, restaurants and riders (Vite, TanStack Query) served by nginx. **317 backend tests**, all run against real PostgreSQL and Redis, including concurrency tests with real threads, attacks on the login system and Redis outages, plus **65 frontend tests** and end-to-end browser journeys.
+**Stack:** Python 3.11+, FastAPI, SQLAlchemy 2.x (2.0-style API, pinned at 2.1.9), PostgreSQL 16, Redis 7, Alembic, pytest, Docker, Kubernetes (Gateway API, Envoy Gateway, cert-manager), Terraform, Prometheus, Grafana, OpenTelemetry and Jaeger, GitHub Actions, live on Render and Vercel (managed with Terraform); React + TypeScript apps for customers, restaurants and riders (Vite, TanStack Query) served by nginx. **317 backend tests**, all run against real PostgreSQL and Redis, including concurrency tests with real threads, attacks on the login system and Redis outages, plus **65 frontend tests** and end-to-end browser journeys.
 
 ---
 
@@ -29,7 +29,7 @@ The business logic is modelled on how Zomato and Swiggy behave: restaurants must
 7. [Login, tokens and permissions](#7-login-tokens-and-permissions)
 8. [Redis, the background worker and logs (Phase 4)](#8-redis-the-background-worker-and-logs-phase-4)
    - [Docker: the app in containers (Phase 5)](#docker-the-app-in-containers-phase-5)
-   - [AWS and Terraform (Phase 6)](#aws-and-terraform-phase-6)
+   - [AWS and Terraform (Phase 6, removed)](#aws-and-terraform-phase-6-removed)
    - [Kubernetes (Phase 7)](#kubernetes-phase-7)
    - [Monitoring (Phase 7b)](#monitoring-phase-7b)
    - [Notifications and the outbox pattern (Phase 8)](#notifications-and-the-outbox-pattern-phase-8)
@@ -41,8 +41,9 @@ The business logic is modelled on how Zomato and Swiggy behave: restaurants must
    - [Customer app (Phase 13)](#customer-app-phase-13)
    - [Restaurant and rider apps (Phase 14)](#restaurant-and-rider-apps-phase-14)
    - [Tracing (Phase 15)](#tracing-phase-15)
-   - [Live on AWS (Phase 16)](#live-on-aws-phase-16)
+   - [Live on AWS (Phase 16, removed)](#live-on-aws-phase-16-removed)
    - [Free hosting: backend on Render, frontend on Vercel](#free-hosting-backend-on-render-frontend-on-vercel)
+   - [Terraform for Render and Vercel](#terraform-for-render-and-vercel)
    - [Persistent Shopping Cart Architecture](#persistent-shopping-cart-architecture)
    - [Intelligent Delivery Slot Management and Automatic Order Batching](#intelligent-delivery-slot-management-and-automatic-order-batching)
 9. [DevOps already in the project](#9-devops-already-in-the-project)
@@ -249,8 +250,8 @@ Set `SQL_ECHO=true` in `.env` and restart uvicorn to see every SQL statement in 
 | Login, roles and permissions (Phase 3) | [Section 7](#7-login-tokens-and-permissions); `app/modules/auth/`, `app/core/security.py`, `tests/test_auth.py` |
 | Restaurant and rider apps (Phase 14) | [Partner and rider Q&A](#restaurant-and-rider-apps-phase-14); `app/modules/orders/dispatch.py` (rider pay and helpers; the pool and claims were replaced by push offers in the delivery-slots change), `app/modules/orders/kitchen.py` (order board, sales and payout), the delivery code in `app/modules/orders/service.py`, `frontend/src/partner/`, `frontend/src/rider/`, `tests/test_partners.py` |
 | Tracing (Phase 15) | [Tracing Q&A](#tracing-phase-15); `app/core/tracing.py` (setup, SQL spans, N+1 detector, trace helpers), `trace_parent` in `app/modules/outbox/`, `app/notifier.py`, `infra/k8s/tracing/` (Jaeger v2 and its config), `scripts/trace_check.py`, `tests/test_tracing.py` |
-| Free hosting: Render (backend) + Vercel (frontend) | [Free hosting Q&A](#free-hosting-backend-on-render-frontend-on-vercel); `render.yaml`, `scripts/render_start.sh`, `frontend/vercel.json`, `tests/test_render_vercel.py` |
-| Live on AWS with continuous deployment (Phase 16) | [Live on AWS Q&A](#live-on-aws-phase-16); [infra/README.md](infra/README.md#phase-16-live-with-https-and-automatic-deploys) (step by step); `infra/modules/app_server/templates/` (Caddyfile, boot script with blue/green `deploy.sh`), `infra/modules/github_deploy/` (OIDC role), the `deploy` job in `.github/workflows/ci.yml`, `scripts/live_deploy.sh`, `scripts/live_check.py` |
+| Free hosting: Render (backend) + Vercel (frontend) | [Free hosting Q&A](#free-hosting-backend-on-render-frontend-on-vercel); `infra/terraform/render.tf`, `scripts/render_start.sh`, `frontend/vercel.json`, `tests/test_render_vercel.py` |
+| Terraform for the live site (Render + Vercel) | [Terraform Q&A](#terraform-for-render-and-vercel); [infra/README.md](infra/README.md) (step by step); `infra/terraform/` (import blocks, `render.tf`, `vercel.tf`, `modules/service_env/`), 12 `terraform test` checks; the `terraform` job in CI; `tests/test_render_vercel.py` |
 | Delivery slots, batching before assignment, kitchen capacity | [Intelligent Delivery Slot Management](#intelligent-delivery-slot-management-and-automatic-order-batching); `app/modules/delivery/` (slots, planning, supply, availability, capacity, dispatcher, riders, admin), the delivery migration, `slots.book()` in `place_order`, `frontend/src/pages/CheckoutPage.tsx` (`SlotPicker`), `frontend/src/rider/RiderApp.tsx`, `tests/test_delivery.py` |
 | Persistent shopping cart (Amazon/Flipkart-style) | [Persistent Shopping Cart Architecture](#persistent-shopping-cart-architecture); `app/modules/cart/` (model, service, router), the `carts` / `cart_items` migration, `remove_ordered` in `app/modules/orders/service.py`, `frontend/src/cart/CartProvider.tsx`, `frontend/src/pages/CheckoutPage.tsx`, `tests/test_cart.py` |
 | Customer app (Phase 13) | [Customer app Q&A](#customer-app-phase-13); `frontend/` (React + TypeScript, types generated from `frontend/openapi.json`, nginx with CSP and cache headers), `infra/k8s/base/web.yaml`, the `web` route in `infra/k8s/gateway/routes.yaml`, `GET /orders` and `GET /restaurants/{id}`, `tests/test_openapi_contract.py`, `tests/test_app_endpoints.py`, the `frontend` job in CI |
@@ -262,7 +263,7 @@ Set `SQL_ECHO=true` in `.env` and restart uvicorn to see every SQL statement in 
 | Notification service with the outbox pattern (Phase 8) | [Outbox Q&A](#notifications-and-the-outbox-pattern-phase-8); `app/modules/outbox/`, `app/modules/notifications/`, `app/notifier.py`, `infra/k8s/base/notifier.yaml`, `tests/test_notifications.py` |
 | Monitoring and alerts (Phase 7b) | [Monitoring Q&A](#monitoring-phase-7b); `app/core/metrics.py`; `infra/k8s/monitoring/` (Prometheus config, `rules.yml` + `rules_test.yml`, Grafana dashboard); worker `--healthcheck`; `tests/test_metrics.py` |
 | Kubernetes (Phase 7) | [Kubernetes Q&A](#kubernetes-phase-7); `infra/k8s/` (Kustomize base + overlays, `deploy.sh`, `smoke_test.py`); `scripts/wait_for_migrations.py`; the `kubernetes` job in CI (kind cluster, zero-downtime rollout check) |
-| AWS infrastructure as code (Phase 6) | [AWS and Terraform Q&A](#aws-and-terraform-phase-6); `infra/` with [infra/README.md](infra/README.md); 26 `terraform test` checks (since Phase 16); the `terraform` job in CI |
+| AWS infrastructure (Phases 6 and 16) | Removed in December 2026: [what it was](#aws-and-terraform-phase-6-removed), and where it is in Git history |
 | Image published to a registry (Phase 5b) | [Registry Q&A](#q-where-does-the-image-go-after-ci-builds-it); the `publish` job in `.github/workflows/ci.yml`; `ghcr.io/revant123/quickserve` |
 | Dockerfile and the whole stack in Docker (Phase 5) | [Docker Q&A](#docker-the-app-in-containers-phase-5); `Dockerfile`, `.dockerignore`, `docker-compose.yml` (profile `app`), `requirements.lock`, [docs/docker.md](docs/docker.md), the `docker` job in CI |
 | Redis cache, rate limiting, logout, worker, JSON logs (Phase 4) | [Section 8](#8-redis-the-background-worker-and-logs-phase-4); `app/core/redis.py`, `app/core/logging.py`, `app/worker.py`, `app/modules/menu/cache.py` |
@@ -281,7 +282,7 @@ Set `SQL_ECHO=true` in `.env` and restart uvicorn to see every SQL statement in 
 | Caching, logs and metrics | Redis cache for the customer menu with invalidation; JSON logs with a request ID on every line; safe 500 responses; Prometheus metrics (RED + business), 6 tested alert rules, a Grafana dashboard with cost per order; Alertmanager emails with grouping, inhibition and a Watchdog; a rightsizing report priced in USD; OpenTelemetry traces from the gateway through the API, SQL, Redis and the outbox to the notifier, tail-sampled in Jaeger, with an N+1 detector | Browser spans, exemplars, real cost data (OpenCost) |
 | Apps | React + TypeScript apps for customers, restaurant partners (order board, menu, sales and payout, offers) and riders (online with location, offers with a countdown, two-order batches, delivery code, earnings), served by nginx through the Gateway, typed from the OpenAPI contract | Notifications in the app, `httpOnly` cookie login, push updates instead of polling, restaurant onboarding |
 | Analytics | Best sellers ranked by sales rate while in stock, sell-through, restock suggestion that corrects for sold-out cycles | Revenue reports, dashboards |
-| DevOps | Alembic migrations (tested up and down), multi-stage Dockerfile running as a non-root user, the whole stack in Docker Compose (database, Redis, migration job, API, worker), CI that tests the code, smoke-tests the built containers and publishes a two-chip image tagged by commit to ghcr.io, AWS infrastructure in Terraform (tested with mocks, not yet applied), Kubernetes manifests deployed and tested on a kind cluster in every CI run (rolling update with zero failed requests), liveness/readiness checks, pinned and locked dependencies, an HTTPS front door (Gateway API with Envoy Gateway, certificates from cert-manager, host routing, an edge rate limit), network policies (default deny, one allow-list per component, enforcement proven in CI) | Applying the Terraform to a real AWS account, mTLS between pods |
+| DevOps | Alembic migrations (tested up and down), multi-stage Dockerfile running as a non-root user, the whole stack in Docker Compose (database, Redis, migration job, API, worker), CI that tests the code, smoke-tests the built containers and publishes a two-chip image tagged by commit to ghcr.io, Terraform for the live Render and Vercel setup (adopts what's running; tested with mock providers), Kubernetes manifests deployed and tested on a kind cluster in every CI run (rolling update with zero failed requests), liveness/readiness checks, pinned and locked dependencies, an HTTPS front door (Gateway API with Envoy Gateway, certificates from cert-manager, host routing, an edge rate limit), network policies (default deny, one allow-list per component, enforcement proven in CI) | `terraform plan` posted on pull requests, mTLS between pods |
 
 Everything except browsing restaurants and menus needs a login. Orders belong to the logged-in customer, and who may change an order's status is decided by the login token, never by the request body. See [section 7](#7-login-tokens-and-permissions).
 
@@ -603,9 +604,9 @@ flowchart LR
 
     push2["git push or pull request"] --> tf
 
-    subgraph terraform["job: terraform (no AWS account needed)"]
-        tf["terraform fmt -check"] --> val["init -backend=false and validate, every stack and module"]
-        val --> tftest["terraform test: 18 checks with mock AWS"]
+    subgraph terraform["job: terraform (no Render or Vercel account needed)"]
+        tf["terraform fmt -check"] --> val["init -backend=false and validate, the stack and its module"]
+        val --> tftest["terraform test: 7 checks with mock providers, 5 on the variable rule"]
     end
 
     push3["git push or pull request"] --> kc
@@ -644,39 +645,21 @@ flowchart LR
 
 Start order, enforced by `depends_on`: `db` healthy → `migrate` finishes with exit code 0 → `api` and `worker` start. If the migration fails, the API never starts with a half-updated schema.
 
-### 3.9 Where it's heading (planned, Phases 6 to 8)
+### 3.9 How the live site runs
 
 ```mermaid
-flowchart TB
-    user["Customers and restaurants"] --> lb
-
-    subgraph aws["AWS, built with Terraform"]
-        subgraph public["Public subnet"]
-            lb["Load balancer / Nginx, HTTPS"]
-        end
-        subgraph private["Private subnets"]
-            app1["QuickServe container"]
-            app2["QuickServe container"]
-            redis[("Redis: menu cache")]
-            rds[("RDS PostgreSQL")]
-        end
-        secrets["Secrets Manager"]
-        budgets["AWS Budgets and Cost Explorer"]
-    end
-
-    lb --> app1
-    lb --> app2
-    app1 --> redis
-    app2 --> redis
-    app1 --> rds
-    app2 --> rds
-    app1 -.-> secrets
-    app2 -.-> secrets
-    prom["Prometheus and Grafana"] -.->|"scrape metrics"| app1
-    prom -.->|"scrape metrics"| app2
+flowchart LR
+    user["Customers, restaurants, riders"] -->|"HTTPS"| V["Vercel CDN: the React apps"]
+    V -->|"/api, /docs, /health: rewrite, same origin"| R["Render web service: API + worker + notifier"]
+    R --> P[("Postgres: database quickserve, on QuickKart's server")]
+    R --> K[("Key Value: Redis number 1, on QuickKart's")]
+    gh["GitHub: merge to main"] -->|"deploys after CI passes"| R
+    gh -->|"deploys on push"| V
+    tf["Terraform: infra/terraform"] -.->|"settings, applied by a person"| R
+    tf -.->|"settings, applied by a person"| V
 ```
 
-The app already runs in containers (3.8); the AWS part of this diagram is the plan for the phases in the [roadmap](#13-roadmap).
+The live demo is the free-plan version of the image the rest of this README builds: one Render web service and the static apps on Vercel ([Free hosting](#free-hosting-backend-on-render-frontend-on-vercel), [Terraform for Render and Vercel](#terraform-for-render-and-vercel)). The full stack, with Prometheus, Grafana, Alertmanager and Jaeger, runs on Kubernetes on a laptop and in CI ([Phase 7](#kubernetes-phase-7)).
 
 ---
 
@@ -1323,109 +1306,11 @@ docker run --rm -p 8002:8000 \
 
 This is exactly what a server does: download a tested image and give it settings through environment variables. Nothing is built on the server.
 
-### AWS and Terraform (Phase 6)
+### AWS and Terraform (Phase 6, removed)
 
-The Terraform code that builds QuickServe on AWS is in [`infra/`](infra/), with step-by-step deploy and teardown instructions in [infra/README.md](infra/README.md). These are the questions behind it.
+Phase 6 was QuickServe's first infrastructure as code: Terraform for AWS (a budget alert and an S3 state bucket first, a VPC with no NAT gateway, private RDS PostgreSQL, one Graviton EC2 server, secrets in Parameter Store, Session Manager instead of SSH), checked in CI with mock AWS. The live site ended up on Render's and Vercel's free plans instead, so in December 2026 the AWS code was removed and replaced by [Terraform for Render and Vercel](#terraform-for-render-and-vercel), which keeps the same habits: plan before apply, provider versions pinned in a lock file, mock-provider tests in CI.
 
-```mermaid
-flowchart LR
-    you["Browser"] -->|"HTTP :80"| app
-
-    subgraph aws["AWS, ap-south-1 (Mumbai), built by Terraform"]
-        subgraph vpc["VPC 10.20.0.0/16"]
-            subgraph pub["Public subnet"]
-                app["EC2 t4g.small: Docker running api, worker, redis"]
-            end
-            subgraph priv["Private subnets (2 zones), no internet route"]
-                rds[("RDS PostgreSQL 16, db.t4g.micro")]
-            end
-        end
-        ssm["Parameter Store: database_url, jwt_secret_key"]
-        budget["Budget alert: email at 50%, 80%, forecast 100%"]
-        s3[("S3: Terraform state, versioned, encrypted")]
-    end
-
-    ghcr["ghcr.io image (arm64)"] -->|"docker pull"| app
-    app -->|"5432, TLS, only from the app's security group"| rds
-    app -.->|"reads secrets at deploy"| ssm
-    laptop["Your Mac: terraform apply"] -.-> s3
-    laptop -.->|"Session Manager, no SSH"| app
-```
-
-### Q: Is anything running on AWS right now?
-
-No. This phase is the code only, and it has never been applied. CI checks it on every pull request with fake ("mock") AWS, which needs no account and costs nothing. Deploying is a separate, deliberate step that starts with a budget alert ([infra/README.md](infra/README.md)).
-
-### Q: Why Terraform instead of clicking through the AWS console?
-
-Clicking can't be reviewed, repeated or undone reliably. With Terraform, the whole environment is text in Git: a pull request shows exactly what will change, `terraform plan` previews it before anything happens, and `terraform destroy` removes every piece it made, so nothing is forgotten and left billing. Building the same thing twice gives the same result, which is what lets a team run identical dev, staging and production environments.
-
-### Q: What is Terraform "state", and why keep it in S3?
-
-State is Terraform's memory: a file mapping each resource in the code to the real thing in AWS (this `aws_db_instance` is database `quickserve-dev-db`). Without it Terraform can't tell what to change or delete. Kept on one laptop, it's lost with the laptop and nobody else can work on the infrastructure. So it lives in an S3 bucket with **versioning** (every change keeps the previous copy), **encryption** and **all public access blocked**. Locking stops two people applying at once; Terraform's S3 backend now does this with a lock file in the bucket (`use_lockfile = true`), and the older DynamoDB lock table is deprecated [42].
-
-One honest catch: the state contains the database password and the JWT secret in plain text, because Terraform generated them. That's why the bucket is private, encrypted and accessed only over HTTPS. Newer Terraform can keep some secrets out of state with "write-only" arguments; that's a later improvement.
-
-### Q: Why is there a separate `bootstrap` stack?
-
-Two things must exist before anything else. The **budget alert** comes first, so the very first mistake emails you. The **state bucket** can't store the state of the run that creates it, so bootstrap keeps its own tiny state on your laptop. You run it once per AWS account and keep it; `prevent_destroy` stops an accidental `destroy` from deleting the bucket. Budgets that only send alerts are free [48].
-
-### Q: Why is the database in a private subnet, and why is there no NAT gateway?
-
-A **private subnet** has no route to the internet in either direction, so the database can't be reached from outside even if a password leaks. On top of that, its **security group** accepts port 5432 only from the app server's security group: not from the internet, not from your laptop. The app connects with `sslmode=require`, so the traffic is encrypted even inside the VPC.
-
-A **NAT gateway** would let private machines reach the internet. It bills for every hour it exists plus every GB through it (AWS's own example uses USD 0.045 per hour and per GB [37]), and it's the classic surprise on a learner's bill. Nothing here needs it: the database never calls out, and the app server sits in a public subnet behind a security group that only opens port 80.
-
-### Q: How do I get a shell on the server without SSH?
-
-**Session Manager**, part of AWS Systems Manager. The server has no SSH key and port 22 is closed. `aws ssm start-session` opens a shell through AWS, checked against your login, and every session can be logged. Session Manager has no extra charge [38]. There's no key file to lose or leak, and one fewer port for attackers to scan.
-
-### Q: Where do the secrets live, and how does the app get them?
-
-In **Parameter Store** as `SecureString` (encrypted) parameters under `/quickserve/dev/`. When `deploy.sh` runs, it reads them with the server's own permissions and writes a root-only env file for the containers. The secrets are never in the image, never in Git and never in the boot script (a test checks that). The server's permission policy allows reading `/quickserve/dev/*` and nothing else.
-
-Why Parameter Store and not Secrets Manager? Standard parameters cost nothing [38]; Secrets Manager charges USD 0.40 per secret per month [39] and adds automatic rotation, which a two-secret dev environment doesn't need yet. The app runs with `ENVIRONMENT=dev`, so the check from Phase 3 applies: it refuses to start with the built-in development JWT secret.
-
-### Q: If someone breaks into a container, can they steal the server's AWS access?
-
-That's the classic cloud attack: from inside a compromised app, ask the instance metadata service (IMDS) at 169.254.169.254 for the server's temporary AWS keys. Two settings block it. **IMDSv2 required** means a token must be fetched first with a PUT request, which simple request-forgery bugs can't send. **Hop limit 1** means that token's reply dies after one network hop; a Docker container is one hop further away than the server itself, so only the host (and its deploy script) can get credentials [41].
-
-### Q: Why one EC2 server with Docker, and not ECS, Kubernetes or a load balancer?
-
-Cost and learning order. This setup runs the **same image and the same steps** as Docker Compose (migrate, then API and worker), so the only new things are AWS's network, database and permissions. A load balancer, ECS or EKS each add an always-on hourly charge before serving a single order. Phase 7 brings Kubernetes, health probes and zero-downtime rolling deploys on Minikube, for free on your Mac, and only then on a cloud cluster.
-
-### Q: Why ARM (t4g), and what is "standard" CPU credit mode?
-
-The `g` in `t4g` means Graviton (ARM), cheaper per hour than the comparable Intel types, which is why CI builds an ARM image (Phase 5b). The `t` means *burstable*: the server earns CPU credits while idle and spends them in bursts. AWS launches T4g in **unlimited** mode by default, where running hot for long bills extra "surplus credits" [40]. We set **standard** mode: the server slows down instead of charging more. For a demo, a slow minute is better than a surprise bill.
-
-### Q: How do you test Terraform code without an AWS account?
-
-With `terraform test` and **mock providers**. A mock provider stands in for AWS and invents fake IDs instead of calling it [43], so the checks run in CI for free. 18 tests check the rules that matter:
-
-- the database isn't public and only the app's security group can reach it;
-- secrets are encrypted and never baked into the boot script;
-- the server requires IMDSv2 with hop limit 1, uses standard credits and only opens port 80;
-- private subnets have no internet route, and the default security group allows nothing;
-- the budget has three alerts;
-- bad input is rejected: an Intel instance type (the image is ARM), a malformed IP range, one availability zone, or no alert email.
-
-`terraform fmt` and `terraform validate` run first, and the provider lock files (`.terraform.lock.hcl`, Terraform's version of `requirements.lock`) pin the AWS provider version for every OS.
-
-### Q: What will it cost to run?
-
-| Piece | Mumbai on-demand price | If left on for a month |
-|---|---|---|
-| EC2 `t4g.small` | about USD 0.011 per hour [47] | ~USD 8 |
-| RDS `db.t4g.micro`, single-AZ | about USD 0.021 per hour [46] | ~USD 15 |
-| Public IPv4 address | USD 0.005 per hour [44] | ~USD 3.65 |
-| Disks (16 GB + 20 GB gp3) | | a few dollars |
-| Parameter Store, Session Manager, budget alerts | free [38] [48] | 0 |
-
-That's roughly **USD 30 a month if forgotten**, or about **USD 0.15 for a 3-hour session** followed by `terraform destroy`. Prices change, so check the AWS Pricing Calculator before applying. The FinOps lesson: the cheapest resource is the one that doesn't exist while you're not using it.
-
-### Q: How do I log in to AWS from the terminal without access keys?
-
-`aws login` (AWS CLI 2.32 or newer) reuses your console sign-in and gives the CLI short-lived credentials that rotate automatically, so there's no long-lived access key saved on your Mac to leak [45]. The exact commands are in [infra/README.md](infra/README.md).
+The Phase 6 Q&A (what state is and why it's sensitive, private subnets, IMDSv2, ARM and CPU credits, what it would have cost) is still in Git history: `git show a2b970f:README.md`, with the code under `a2b970f:infra/`. Its references stay in the list at the end.
 
 ### Kubernetes (Phase 7)
 
@@ -1522,7 +1407,7 @@ Compose starts containers on one machine and mostly leaves them alone. Kubernete
 - **Autoscaling.** More pods under load, fewer when quiet.
 - **One format for every cloud.** The same manifests run on minikube, EKS, GKE or AKS.
 
-The cost is more concepts and more YAML. For one small app on one server, Compose (or Phase 6's single EC2 server) is simpler and cheaper.
+The cost is more concepts and more YAML. For one small app on one server, Compose (or one free Render web service, as the live demo uses) is simpler and cheaper.
 
 ### Q: What are all these objects? How do they map to Docker Compose?
 
@@ -3492,220 +3377,15 @@ Things to try:
 
 ---
 
-### Live on AWS (Phase 16)
+### Live on AWS (Phase 16, removed)
 
-Until now QuickServe ran on your laptop and in CI's throwaway clusters. Phase 16 puts it on the internet, at an HTTPS address you can send to anyone. It does that with the Phase 6 Terraform and **one server**, and from then on GitHub Actions ships every merge to main by itself:
+Phase 16 put the Phase 6 Terraform online: Caddy with Let's Encrypt on a free DuckDNS name, blue/green API containers on one server, and a GitHub Actions `deploy` job that shipped every merge through OIDC (no stored AWS keys), smoke-tested the live URL and rolled back on failure. It needed a fully activated AWS account, and the demo runs on Render's and Vercel's free plans instead. So in December 2026 the AWS Terraform, the `deploy` job, `scripts/live_deploy.sh` and `scripts/live_check.py` (whose checks assumed Caddy in front) were removed.
 
-```mermaid
-flowchart LR
-    M[Merge to main] --> CI[CI: tests, Docker, Kubernetes, Terraform]
-    CI --> P[Publish images<br/>sha-&lt;commit&gt;]
-    P --> D[Deploy job<br/>OIDC, no keys]
-    D -->|SSM: quickserve-deploy<br/>tag=sha-...| S[deploy.sh on the server]
-    S --> C{new API ready?}
-    C -- no --> K[remove it<br/>old version keeps serving]
-    C -- yes --> W[swap: Caddy sends traffic<br/>to the new container]
-    W --> T[smoke test<br/>the live URL]
-    T -- fails --> R[roll back to the<br/>previous version]
-    T -- passes --> L[live]
-```
-
-On the server, Caddy is the only thing with public ports:
-
-```
-internet ──443/80──► Caddy (Let's Encrypt certificate, HSTS, request IDs)
-                       ├─► quickserve-api-blue  or  quickserve-api-green  (/api, /docs, /health)
-                       └─► quickserve-web  (the React app: customer, partner and rider screens)
-worker, notifier, Redis and Jaeger run beside them. Jaeger's UI listens on 127.0.0.1 only.
-PostgreSQL is RDS, in a private subnet (Phase 6).
-```
-
-### Q: Is this continuous delivery or continuous deployment?
-
-Deployment, and the difference matters. In Martin Fowler's definitions, continuous deployment sends every change through the pipeline and into production automatically. Continuous delivery only means you're *able* to deploy at any time, and the business may choose a slower pace [137]. Jez Humble, co-author of *Continuous Delivery*, adds that continuous deployment implies continuous delivery, but not the other way round [138].
-
-QuickServe does continuous deployment: no human presses "deploy". That's only safe because of everything before it. Phases 1 to 15 built about 300 tests, a Docker check, a full Kubernetes run and Terraform tests, and the deploy job waits for all of them. The rest of this section is about the other half: making each deploy **boring**, **reversible** and **checked**.
-
-To measure how well this works, the industry uses the four DORA metrics: deployment frequency, lead time for changes, change failure rate and failed deployment recovery time [139]. In QuickServe's terms:
-- Deployment frequency is every merge.
-- Lead time is the length of one CI run (about 20 minutes).
-- Change failure rate is how often the smoke test triggers a rollback.
-- Recovery time is one rollback (about a minute).
-
-### Q: How does GitHub log in to AWS without a password or access key?
-
-With **OIDC** (OpenID Connect), and it's the most important security decision in this phase. The old way was to create an IAM user, generate an access key and paste it into GitHub secrets. That key works from anywhere, forever, until someone notices it leaked. AWS's own IAM best practices say the opposite: workloads should get temporary credentials through IAM roles [140]. The Well-Architected Framework lists long-term access keys for machines, where temporary credentials would work, as an anti-pattern [141]. GitHub documents OIDC as the way for workflows to reach AWS without keeping AWS credentials as long-lived secrets [142].
-
-How it works on every deploy:
-1. The deploy job asks GitHub for a signed token that says which repository and environment it is (`permissions: id-token: write`).
-2. AWS checks the signature, then checks the claims against the role's trust policy (`infra/modules/github_deploy`).
-3. If they match, AWS hands out credentials that expire within the hour. There's nothing stored anywhere to leak.
-
-The trust policy is an **exact match**, with no wildcards:
-
-```
-token.actions.githubusercontent.com:aud = sts.amazonaws.com
-token.actions.githubusercontent.com:sub = repo:revant123@149621150/QuickServe@1461084605:environment:production
-```
-
-The numbers are there because of a GitHub change: repositories created after July 15, 2026 get a new default subject that includes the owner's and the repository's numeric IDs, written as `owner@id/name@id` [143]. QuickServe was created in November 2026, so its tokens use that format.
-
-**This was nearly a bug.** The old name-only format (`repo:revant123/QuickServe:...`), which most tutorials still show, would have made AWS refuse every deploy. Reading the current documentation caught it before any test could. The IDs are also safer: if this repository were ever deleted and someone else created one with the same name, their tokens would carry different numbers.
-
-Because the subject names the **environment**, a pull request can't get credentials (it doesn't run in `production`), and neither can a workflow on any other branch. Terraform tests check all of this: no wildcards, the exact subject, and only `ssm:` actions.
-
-### Q: What can the deploy role actually do?
-
-Much less than "deploy". The tempting setup is to let the role run `AWS-RunShellScript` on the server. That would mean anyone who can push to main has root on the server, with any command they like. Instead, Terraform creates **one SSM document**, `quickserve-dev-deploy`, which runs `/opt/quickserve/deploy.sh {{ tag }}` and nothing else. Its `tag` parameter has an `allowedPattern` of `^(sha-[0-9a-f]{7,40}|rollback)$`. According to AWS, input that doesn't match the pattern stops the command before it starts, and the pattern is checked twice: by the API, and again by the agent on the server [144]. So `sha-abc1234; rm -rf /` never reaches a shell. A Terraform test proves real tags pass and these don't: `main`, `sha-$(id)`, a tag with a newline, and a 6-digit sha.
-
-The role's whole permission list:
-
-| Action | On |
-|---|---|
-| `ssm:SendCommand` | this one server **and** this one document |
-| `ssm:GetParameter` | `/quickserve/dev/deploy_target` (which server and document to use; Terraform keeps it current) |
-| `ssm:GetCommandInvocation`, `ssm:ListCommandInvocations` | `*` (read-only; IAM can't narrow these) |
-
-There's no EC2 access, no IAM access and no secrets. The server reads its own secrets from Parameter Store at deploy time, as in Phase 6.
-
-### Q: How does a deploy avoid downtime on one server?
-
-With **blue/green** inside one machine. In Fowler's description, blue/green means keeping two production environments that are as alike as possible, with only one of them live at any time, so the cut-over is a switch rather than an install [145]. On one small server the two environments are two API containers, `quickserve-api-blue` and `quickserve-api-green`. `deploy.sh` (in `infra/modules/app_server/templates/user_data.sh.tftpl`) does this:
-
-1. **Pull both images first.** If a pull fails, nothing has changed.
-2. **Run the migrations** (`alembic upgrade head`) in a one-off container.
-3. **Start the new colour** next to the old one, then poll its `/health/ready` for up to 60 seconds. If it never gets ready, the script deletes it, prints its last log lines and exits with an error. **The old colour never stopped serving.**
-4. **Let Caddy switch.** Caddy always lists both colours, checks each one's `/health/ready` every 2 seconds, and sends traffic only to a healthy one (`lb_policy first`, `health_uri`). These are Caddy's active health checks and load-balancing retries [146].
-5. **Stop the old colour** with `docker stop -t 20`. SIGTERM lets requests already in progress finish. A request that can't connect during the swap is retried for up to 10 seconds (`lb_try_duration`) instead of failing.
-6. **Swap the worker, notifier and web containers.** Then record the new tag (and keep the previous one for rollback) and delete old images so the 16 GB disk doesn't fill up.
-
-**Tested, not assumed.** Before writing this, I ran the real boot script in a sandbox against a local PostgreSQL, with a stand-in for the AWS CLI, while 4 threads requested `/health/ready`, a restaurant search, the home page and `/health` every 20 ms:
-
-| What happened | Requests during it | Failures |
-|---|---|---|
-| Deploy a new version (with a migration: Phase 15's `trace_parent` column) | 11,364 | **0** (the answers switch from the old commit to the new one partway through) |
-| Deploy a version whose API never gets ready | 12,950 | **0**: rejected after 60 s, the old version kept serving |
-| Deploy a tag that doesn't exist | n/a | the pull fails, nothing changes |
-| Roll back | 11,198 | **0** |
-
-One limit: once a request has reached a backend, Caddy by default retries it only if it's a GET, because repeating anything else could repeat its effect [146]. A POST (placing an order) that's in flight on the old container finishes there, because `docker stop` waits for it, but a POST that hits a connection reset can fail. That's a reason the payment endpoint takes an `Idempotency-Key` (Phase 2): the app can safely retry it.
-
-### Q: What about the database during a deploy?
-
-It's the hard part of blue/green. For a few seconds the **old** code runs against the **new** schema, and after a rollback it does so indefinitely. The rule that makes this safe is **expand, then contract**, which Fowler calls parallel change: a breaking change is split into three steps (expand, migrate, contract) so that old and new versions can run at the same time [147].
-- **Expand:** add the new column or table, nullable or with a default, and keep the old one.
-- **Migrate:** the new code uses the new column. The old code ignores it.
-- **Contract:** drop the old column in a **later** deploy, once no running code reads it.
-
-Every QuickServe migration so far has been an expand. Phase 15's `trace_parent`, for example, is a nullable column that the Phase 14 code doesn't know about. The rollback test above ran exactly that: the Phase 14 code ran happily on the Phase 15 schema.
-
-That's also why **a rollback skips the migrations**. The older code has never heard of the newer revisions (Alembic would stop with "can't locate revision"), and it doesn't need them undone. A downgrade that drops a column would destroy data written since the deploy. Rolling back code is cheap and safe, while rolling back a schema is neither.
-
-### Q: How does the site get HTTPS?
-
-**Caddy** does it by itself. Its automatic HTTPS gets certificates for every site in the config, keeps them renewed and redirects HTTP to HTTPS, with no extra setup [148]. Given a host name, it talks to Let's Encrypt, proves it controls the name, installs the certificate and renews it before it expires. The certificates live in a Docker volume, so a restart doesn't request new ones.
-
-The proof is the **HTTP-01 challenge**: Let's Encrypt asks for a file at `http://<domain>/.well-known/acme-challenge/<token>`. Let's Encrypt only does this check on port 80: the ACME standard doesn't allow other ports, because that would be less secure [149]. That's why the security group opens port 80 even though everything is HTTPS. If you restrict `allowed_http_cidrs` to your own IP, Let's Encrypt can't reach the server either, and you get no certificate. Terraform's variable description warns about this.
-
-The name comes from **DuckDNS**, which is free. Two things make it work well:
-- **It updates itself.** The server sets its own DNS record on every boot (`update-dns.sh` with your token from Parameter Store, run by a systemd unit), because a stopped and started EC2 instance gets a new public IP.
-- **Rate limits are per name.** Let's Encrypt decides what counts as one domain from the Public Suffix List [150], and duckdns.org is on that list [151]. So `quickserve-you.duckdns.org` gets its own allowance instead of sharing duckdns.org's with thousands of others. The limit that can still bite is asking for the same certificate again and again: that allowance refills by only one certificate every 34 hours [150]. Apply and destroy a dozen times in one day and you'll wait. For a 1–2 week demo it never comes up.
-
-The smoke test checks the result from outside, every deploy:
-- the certificate is valid for more than 7 days, verified like a browser does;
-- `http://` returns a 308 redirect to `https://`;
-- the `Strict-Transport-Security` header is set.
-
-### Q: Why one server instead of EKS, if Phase 7 was all about Kubernetes?
-
-Because of money, which is FinOps' whole point. The Amazon EKS control plane alone costs USD 0.10 per cluster per hour [152], about USD 73 a month before a single worker node. You'd also pay for nodes, a load balancer, and NAT or VPC endpoints so private nodes can pull images.
-
-QuickServe's live stack, with prices from `infra/README.md` (Mumbai region, on-demand):
-
-| | Per hour | 2 weeks |
-|---|---|---|
-| `t4g.small` server (2 Graviton vCPUs, 2 GiB) | ≈ $0.011 | ≈ $3.70 |
-| RDS `db.t4g.micro` PostgreSQL | ≈ $0.021 | ≈ $7.05 |
-| Public IPv4 address (charged since February 2024 [153]) | $0.005 | ≈ $1.70 |
-| Disks (16 GB + 20 GB gp3) | | ≈ $1.50 |
-| DuckDNS, Let's Encrypt, Parameter Store, Session Manager | free | $0 |
-| **Total** | **≈ $0.04** | **≈ $14** |
-
-The same two weeks of an EKS control plane alone would be about $34. The Kubernetes manifests aren't wasted. They're what you'd move to when one server stops being enough, and CI still deploys them to a real cluster on every pull request. That's the trade-off an SDE-1 should be able to explain: **pick the smallest thing that meets the need, and know what you'd change at which scale.**
-
-A few smaller FinOps decisions on the server:
-- **Swap instead of a bigger server.** A deploy briefly runs two API containers. 1 GiB of swap on the disk you already pay for absorbs that spike. A `t4g.medium` would double the server bill for RAM used for 30 seconds per deploy.
-- **Standard CPU credits** (Phase 6). The server slows down instead of billing for extra burst.
-- **Image cleanup.** Only the current and previous versions are kept on disk.
-- **Jaeger keeps 10% of ordinary traces** (`trace_sample_percent`), plus every error and slow request.
-
-### Q: What does the smoke test check, and what happens when it fails?
-
-`scripts/live_check.py` uses only the standard library, so it runs anywhere Python runs. It retries for up to 2 minutes, then checks:
-
-1. `/health` reports **the commit just deployed**. That's why the image now has a `GIT_SHA` build argument and `/health` returns `commit`. Without this, the old container still answering would look like a successful deploy.
-2. `/health/ready` reports the database as reachable.
-3. `/` is the React app.
-4. A real API call (restaurants near Sector 22) works, which tests the API, PostgreSQL and the routing together.
-5. HTTPS: the certificate is valid, HTTP redirects to HTTPS, and the HSTS header is set.
-
-If any check fails after a successful deploy, the job runs `live_deploy.sh rollback`, checks again, and the run goes red. The rollback works the same way as a deploy (blue/green, no downtime) but skips the migrations. If the **deploy** itself failed (the new API never got ready), there's nothing to roll back, because the old version never stopped. The job's summary shows the table of checks either way.
-
-Two GitHub Actions details keep this safe:
-- **Deploys never cancel each other.** Before this phase, the whole CI workflow cancelled an older run when a newer one started (FinOps for CI minutes). On main that could cut off a deploy before its smoke test or rollback, so cancelling now happens only on branches. The deploy job has its own `concurrency: production` queue.
-- **No AWS variables, no deploy.** The job runs only on pushes to main, and only when the repository variable `AWS_DEPLOY_ROLE_ARN` exists. Before you apply Terraform, and after you destroy it, the job is skipped rather than failing.
-
-### Q: What about the demo passwords in this README?
-
-On a laptop they're fine. On the internet they'd let anyone sign in as the demo admin. So `scripts/seed.py` now refuses to run outside `local`, `test` and `ci` unless it gets `SEED_CUSTOMER_PASSWORD` and `SEED_STAFF_PASSWORD`, each at least 12 characters (and the reviewer accounts get random passwords there too). Terraform generates both and stores them in Parameter Store. `/opt/quickserve/seed.sh` on the server reads them and passes them into the container without putting them on a command line. The seed output prints `$SEED_STAFF_PASSWORD` instead of the value, so it never lands in a log.
-
-- **Customer password:** fine to share with someone trying the app (`terraform output -raw demo_customer_password`).
-- **Staff password** (owner, rider, admin): for you only.
-
-A test covers both the refusal and the split. On the simulated server, the live password logged in and the public `customer-pass-123` got 401.
-
-### Q: Which bugs did this phase find?
-
-**Caddy couldn't start on the real network layout.** Caddy needs a fixed IP so the API can trust its `X-Forwarded-For` (Phase 9's "trust exactly one hop": `TRUSTED_PROXY_CIDRS=172.30.0.2/32`). On the first simulated boot, `docker run --ip 172.30.0.2` failed with "Address already in use". Docker hands out addresses in order, so the first container started on the network had taken .2. On the real server that would have been Redis, and HTTPS would never have come up. **Fix:** create the network with `--ip-range 172.30.0.128/25`, so automatic addresses start at .128 and .2 stays free. Then a request carrying a forged `X-Forwarded-For: 6.6.6.6` was logged with its real address, not the forged one.
-
-**The boot script was too big for EC2.** With the Caddy and Jaeger configs inside, the rendered script is about 15.4 KB. EC2 accepts at most 16 KB of user data, measured before base64 encoding [154], so one more feature would have broken `terraform apply`. **Fix:** Terraform sends it gzip-compressed (`base64gzip`). cloud-init recognises gzip-compressed user data and unpacks it before running it, a feature meant for exactly this size limit [155]. It's about a third of the size now, and a Terraform test fails if it ever gets near the limit again.
-
-**The OIDC subject format**, described above: found by reading the docs, not by a test.
-
-### Q: How do I deploy it?
-
-Step by step in [infra/README.md](infra/README.md#phase-16-live-with-https-and-automatic-deploys). In short:
-
-1. Create a free DuckDNS name and copy your token.
-2. Put `domain` and `duckdns_token` in `terraform.tfvars`, then run `terraform apply` (about 10 minutes, mostly the database).
-3. Run the `gh variable set ...` lines that `terraform output github_setup_commands` prints. From then on, every merge deploys itself.
-4. Seed: `aws ssm start-session ...`, then `sudo /opt/quickserve/seed.sh`.
-5. Open `https://quickserve-you.duckdns.org`. To see live traces, `terraform output -raw jaeger_tunnel_command` opens Jaeger at http://localhost:16686 through Session Manager.
-6. When you're done: `gh variable delete AWS_DEPLOY_ROLE_ARN`, then `terraform destroy`.
-
-### Q: How is it tested?
-
-- **Backend:** 290 tests (5 new):
-  - `/health` reports the version and commit;
-  - the seed refuses public passwords on a live server and splits customer and staff passwords.
-- **Terraform** (mock AWS, free, on every pull request):
-  - `github_deploy`: an exact subject with no wildcards, the immutable ID format, only `ssm:` actions, the read-only `*` statement;
-  - `app_server`: user data under 16 KB, Caddy on 80/443 only, Jaeger on localhost, the trusted proxy IP, and the deploy document's tag pattern (real tags pass, injection attempts fail);
-  - `envs/dev`: ports 80 and 443 only, the new secrets are SecureStrings, `deploy_target` points at the deploy document, the site URL is HTTPS with a domain.
-- **The boot script:** shellcheck on the script and on each script it writes. It also ran for real in a sandbox: first boot, a blue/green deploy, a failed deploy, a missing image and a rollback, each under load (the table above). The smoke test ran against it with Caddy's local certificate authority.
-- **CI:** the deploy job runs on main once the repository variables exist. Until then it's skipped, so this PR's CI proves everything up to the deploy.
-
-### Q: What's not built yet?
-
-- **Staging.** Real teams deploy to staging first, run heavier tests there, then promote the same image. It's the same Terraform with a second `envs/staging`, at twice the cost.
-- **Canary releases.** Send 5% of traffic to the new version and watch the error rate before switching everyone.
-- **A manual approval gate.** GitHub environments can require a reviewer before `production` runs, which turns continuous deployment back into continuous delivery with one click.
-- **Alerts from the live server.** Prometheus, Grafana and Alertmanager run in Kubernetes, but not on the single server. CloudWatch agent or Grafana Cloud's free tier would cover it.
-- **Backups you've tested.** RDS keeps automatic backups, but a restore you've never tried isn't a backup plan.
+The full Q&A (the OIDC trust policy, the least-privilege SSM document, blue/green on one server, expand/contract migrations, ACME, costs) is in Git history: `git show a2b970f:README.md`. Bugs 12 and 13 in [section 11](#11-bugs-the-tests-caught-while-building-this) came from this phase, and its references stay in the list at the end.
 
 ### Free hosting: backend on Render, frontend on Vercel
 
-Phase 16's AWS setup needs a fully activated AWS account. This is the free alternative, and the one the demo runs on: the API on **Render**, the React app on **Vercel**. Both deploy from GitHub by themselves. Nothing here replaces the AWS or Kubernetes setups; it's a third way to run the same image.
+This is where the demo runs: the API on **Render**, the React app on **Vercel**, both on free plans. Both deploy from GitHub by themselves, and Terraform manages their settings ([next section](#terraform-for-render-and-vercel)). Kubernetes (Phase 7) is still how the full stack runs on a laptop and in CI; the AWS setup (Phases 6 and 16) was removed in favour of this.
 
 ```mermaid
 flowchart LR
@@ -3739,7 +3419,7 @@ The script also runs `alembic upgrade head` on every start, because the free pla
 
 ### Q: Who delivers on the demo site?
 
-A **simulated rider fleet**, switched on by `DEMO_FLEET=true` in `render.yaml`. The seed creates two riders per restaurant (`<restaurant>-1@fleet.quickserve.dev`, `-2@...`), waiting within about 500 m of it, with a random bike or bicycle and a bag for one or two orders. Their password is the staff password.
+A **simulated rider fleet**, switched on by `DEMO_FLEET=true` in `infra/terraform/render.tf`. The seed creates two riders per restaurant (`<restaurant>-1@fleet.quickserve.dev`, `-2@...`), waiting within about 500 m of it, with a random bike or bicycle and a bag for one or two orders. Their password is the staff password.
 
 Without riders, every delivery window would be **Not available**, because the rider check comes first. The fleet keeps the site orderable with nobody holding the rider app. Every worker pass (15 s), `app/modules/delivery/demo_fleet.py`:
 1. marks the fleet online, as a heartbeat;
@@ -3760,15 +3440,20 @@ It goes through the same code as a real rider: the dispatcher offers to it, `dis
 
 ### Q: How do I deploy it?
 
-1. **Render:** sign in at https://dashboard.render.com with GitHub. **New → Blueprint**, pick `revant123/QuickServe`. Render reads `render.yaml` (one web service; it uses `quickkart-db` and `quickkart-redis`, which must exist in the same workspace) and asks for two values:
-   - `SEED_CUSTOMER_PASSWORD`, at least 12 characters, safe to share;
-   - `SEED_STAFF_PASSWORD`, at least 12 characters, keep it to yourself.
+It's deployed, and `infra/terraform` manages it. On a new account, or to rebuild it from nothing:
 
-   Click **Apply**. The first build takes about 5–10 minutes. When it's done, the service's `/health` (ours: `https://quickserve-api-h4n9.onrender.com/health`) answers `{"status":"alive",...}`. Render adds a few characters to the address when the plain name is taken; whatever it gives, that address goes in the four rewrites in `frontend/vercel.json`.
+1. **Render:** sign in at https://dashboard.render.com with GitHub. **New → Web Service**, pick `revant123/QuickServe`, language **Docker**, region **Singapore**, instance type **Free**. Under **Environment**, add the values that never go in Git:
+   - `DATABASE_URL` and `REDIS_URL`: the internal connection strings of the Postgres and Key Value it shares (each one's **Connect** menu);
+   - `JWT_SECRET_KEY`: a long random string;
+   - `SEED_CUSTOMER_PASSWORD` (at least 12 characters, safe to share) and `SEED_STAFF_PASSWORD` (at least 12, keep it to yourself);
+   - optionally `AI_API_KEY`, `AI_BASE_URL` and `AI_MODEL` for the assistant.
+
+   Click **Deploy**. Render adds a few characters to the address when the plain name is taken; whatever it gives, that address goes in the four rewrites in `frontend/vercel.json`.
 2. **Vercel:** sign in at https://vercel.com with GitHub. **Add New → Project**, import `revant123/QuickServe`, set **Root Directory** to `frontend`, and click **Deploy**. The settings come from `frontend/vercel.json`.
-3. Open the Vercel address and log in as `customer@quickserve.dev` with your customer password. To make delivery slots available, log in as `rider@quickserve.dev` in a second browser, open `/rider` and tap **Go online**.
+3. **Terraform:** put the new service's ID and the Vercel team and project IDs in `infra/terraform/terraform.tfvars` (ignored by Git), then `terraform plan` and `terraform apply` ([infra/README.md](infra/README.md)). Terraform adopts both and sets the rest: the start command, the health check, deploy-only-after-CI, previews off and the eleven settings. On a new service the plan shows those as changes; on the existing one it must be clean.
+4. Open the Vercel address and log in as `customer@quickserve.dev` with your customer password. To make delivery slots available, log in as `rider@quickserve.dev` in a second browser, open `/rider` and tap **Go online**.
 
-From then on, every merge to `main` redeploys both. Render waits until GitHub's checks pass on the commit (`autoDeployTrigger: checksPass`).
+From then on, every merge to `main` redeploys both. Render waits until GitHub's checks pass on the commit (`auto_deploy_trigger = "checksPass"` in `render.tf`).
 
 ### Q: I merged a pull request but the live site didn't change. Why?
 
@@ -3783,7 +3468,89 @@ The two halves can drift apart here. **Vercel deploys the frontend on every push
 How to check:
 - **The commit the API is running:** `https://quickserve-api-h4n9.onrender.com/health` shows `"commit"`. Compare it with the latest commit on `main` on GitHub.
 - **Did the checks pass on that commit?** Look at the green tick or red cross next to it on GitHub.
-- **Render dashboard → the service → Events** lists each deploy, including ones that were skipped. `tests/test_render_vercel.py` checks the two files against each other and against the code: free plans, the rewrite target, the secrets never in Git, the same security headers as nginx.
+- **Render dashboard → the service → Events** lists each deploy, including ones that were skipped. `tests/test_render_vercel.py` checks `infra/terraform` and `frontend/vercel.json` against each other and against the code: free plans, the rewrite target, the secrets never in Git, the same security headers as nginx.
+
+### Terraform for Render and Vercel
+
+Until December 2026 the live site was set up in two dashboards and a Render Blueprint (`render.yaml`). [`infra/terraform/`](infra/terraform/) now describes it as code: the Render web service and the Vercel project, **adopted as they are**, with tests in CI. How to run it, step by step, is in [infra/README.md](infra/README.md). These are the questions behind it.
+
+```mermaid
+flowchart LR
+    you["You: terraform plan, read it, then apply"] -->|"RENDER_API_KEY"| RA["Render API"]
+    you -->|"VERCEL_API_TOKEN"| VA["Vercel API"]
+    RA --> S["web service quickserve-api<br/>free, Singapore, Docker"]
+    VA --> P["project quick-serve<br/>root frontend/, branch main"]
+    P --> D["quick-serve-rho.vercel.app"]
+    st[("terraform.tfstate<br/>your laptop, not Git")] -.- you
+    gh["GitHub: merge to main"] -->|"deploys the code, as before"| S
+    gh -->|"deploys the code, as before"| P
+    S -.->|"never managed by Terraform"| Q[("QuickKart's Postgres and Key Value")]
+```
+
+### Q: What does Terraform manage, and what does it leave alone?
+
+Three resources: the Render web service `quickserve-api`, the Vercel project `quick-serve` and its address `quick-serve-rho.vercel.app`. For the service that's the plan and region, the Docker build, the start command, the health check, deploy-only-after-CI, previews off, and eleven non-secret environment variables (`render.tf`). For the project, the framework, the root directory `frontend`, the repository and production branch, and who may open preview deployments (`vercel.tf`).
+
+It deliberately leaves alone:
+- **QuickKart's Postgres and Key Value.** QuickServe only borrows them ([why](#q-why-does-quickserve-use-quickkarts-database-server)). If Terraform managed them, a deleted block or a careless `apply` could delete QuickKart's data, so the code never imports or even reads them, and a test fails if a Postgres or Key Value resource ever appears.
+- **Secret values.** They stay in the Render dashboard (next question but one).
+- **Build settings, rewrites and headers.** They're in `frontend/vercel.json`, next to the code they build.
+- **Releases.** Render and Vercel still deploy every merge by themselves. Terraform changes *settings*, which change rarely.
+
+### Q: Terraform normally creates things. How does it take over a service that already exists?
+
+With **import blocks** (`imports.tf`). Each one says "this resource already exists; here is its ID". Terraform processes them during `plan`, so you see the import before anything is recorded, and the ID has to be known at plan time [244]. The Render service is imported by its `srv-` ID [251]; the Vercel project by `team_id/project_id` [252].
+
+The first `terraform plan` must end with `3 to import, 0 to add, 0 to change, 0 to destroy`, which means the code describes exactly what's running. Vercel's guide for adopting projects asks for the same check before applying, because destroying a `vercel_project` deletes the project [252]. Any `change` line is a difference between the code and a dashboard, to settle before applying ([infra/README.md](infra/README.md#when-the-plan-isnt-clean) has a table).
+
+After the first `apply`, the blocks do nothing: importing into the same address again is a harmless no-op, and HashiCorp suggests leaving them as a record of where each resource came from [244]. Here they also make a lost state file harmless: the next plan adopts the same three resources again.
+
+### Q: Why does Terraform read the secrets back instead of just leaving them out?
+
+Because leaving them out would delete them. The Render provider's source was read before any configuration was written, and its update code sends the service's **complete** list of environment variables on every update [250]. A variable missing from `env_vars` is gone afterwards. So the obvious design, "Terraform owns its settings, the dashboard owns the secrets", would have wiped `DATABASE_URL`, `JWT_SECRET_KEY`, `AI_API_KEY` and both seed passwords on the first `apply` that changed anything. The plan would have shown it, but only as a list of `(sensitive value)` lines that are easy to skim past.
+
+So there is one rule, in `modules/service_env`:
+
+> the variables sent to Render = what the service has now, with Terraform's settings laid on top
+
+A `render_web_service` **data source** reads the service's current variables on every plan (it only reads). The module merges Terraform's eleven settings over them. The effects:
+- changing a setting in `render.tf` changes it on Render;
+- a setting someone changed by hand is put back, and the plan shows that first;
+- a variable added in the dashboard is kept; nothing set there is ever removed;
+- to delete a variable, delete it in the dashboard.
+
+The module also refuses setting names that look like secrets (`SECRET`, `PASSWORD`, `API_KEY`, `TOKEN`, `..._URL`), so one can't be committed by accident. It's a guard against the obvious, not a guarantee.
+
+### Q: Where is the state, and is it safe?
+
+On your laptop: `infra/terraform/terraform.tfstate`, ignored by Git. It contains the service's environment variables in plain text. The provider reads every variable to compare it, Terraform stores resource attributes in the state, and local state is a plain-text JSON file [246]. That's true of any Terraform that manages this service, with or without the merge rule. HashiCorp's advice is to treat state as sensitive data and keep it out of Git [246]. Treat it like a password file.
+
+For one person and three resources, a local file is the honest choice. A team would use a remote backend, so that two people never apply from different copies; the AWS setup kept its state in an encrypted S3 bucket for that reason.
+
+### Q: `render.yaml` was infrastructure as code too. Why replace it?
+
+Render recommends Blueprints where you can use them, and the Terraform provider when you manage Render alongside other infrastructure [247]. Here there are two platforms. Terraform gives one tool for Render and Vercel, a plan you read before every change, imports, `prevent_destroy` and tests.
+
+What you can't do is run both on one service. A Blueprint with Auto Sync re-applies its file on every push, and a change made outside it that conflicts with the file is overwritten on the next sync [248]. So this change deletes `render.yaml`, and the Blueprint has to stop syncing: set **Auto Sync** to **No** in its settings, or disconnect it. Neither deletes anything. A sync never deletes an existing resource, even when its definition leaves the file or the Blueprint is disconnected [248], and disconnecting only stops the syncing [249].
+
+The trade-off: a Blueprint needs no tokens and no state file. Terraform costs both. In return you get a reviewed plan before every change, and the same workflow for Vercel.
+
+### Q: What stops a typo from deleting the live site?
+
+`prevent_destroy` on all three resources: Terraform rejects any plan that would destroy them [245], including a change that forces a replacement. It has one limit: it doesn't protect a resource whose block has been deleted from the code [245]. To hand a resource back to the dashboard without deleting it, replace its block with a `removed` block with `destroy = false` [255] ([infra/README.md](infra/README.md#stopping-using-terraform)). And only a person runs `terraform apply`, after reading the plan.
+
+### Q: Why doesn't CI run `terraform apply`?
+
+Because CI would need Render and Vercel tokens that can change or delete the live site, stored as GitHub secrets. And what Terraform manages changes perhaps once a month, while code already deploys itself (Render after the checks pass, Vercel on every push). So CI only checks the Terraform (`fmt`, `validate`, `test`), and a person applies it. A sensible next step is a job that posts `terraform plan` on each pull request.
+
+### Q: How is it tested without a Render or Vercel account?
+
+In three layers:
+- **`terraform test` with mock providers** [43]: 7 checks on the free plan in Singapore, deploy-after-CI, the start script and health check, previews off, the Vercel root directory and branch, that `frontend/vercel.json` forwards `/api` to this service, and that a malformed ID is rejected before any API call. Mocks can't import, so `override_resource` stands in for the three adopted resources.
+- **The merge rule, with real values** (5 checks in `modules/service_env/tests`): dashboard variables kept unchanged, Terraform's settings win, an empty service gets only the settings, and a secret or a URL with a password in it is refused. It's a separate module because the mocks return an empty map for the data source's nested `env_vars`, so overriding them had no effect (found while writing the first version of these tests).
+- **`tests/test_render_vercel.py`** reads the `.tf` files: free plan in Singapore, no Postgres or Key Value resource anywhere, the start script exists and runs every piece, every setting is one the app reads, no secret in Git, every resource has `prevent_destroy` and an import. Each check was seen failing on purpose: the plan switched to `starter`, a `render_postgres` added, `prevent_destroy` turned off.
+
+What isn't tested: the real imports against the live services. That's the first `terraform plan` on your laptop, which needs the two tokens: a Render API key from Account Settings [253] and a Vercel access token, shown only once [254].
 
 ---
 
@@ -4267,7 +4034,7 @@ The answer lists the tool's data as short lines, with every number copied exactl
 
 | Where | How | Why |
 |---|---|---|
-| Render | `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` in the dashboard | Not in `render.yaml`: values in the file are re-applied on every Blueprint sync, so a key typed in the dashboard would be overwritten [177]. Check with `GET /api/v1/ai/status`. |
+| Render | `AI_API_KEY`, `AI_BASE_URL`, `AI_MODEL` in the dashboard | Not in Git. `infra/terraform` keeps whatever the dashboard has and never writes these ([why](#q-why-does-terraform-read-the-secrets-back-instead-of-just-leaving-them-out)). Check with `GET /api/v1/ai/status`. |
 | Docker Compose | `AI_API_KEY: ${AI_API_KEY:-}` and the same for the others, in the shared app block | Compose fills `${VAR:-default}` from your shell or from the `.env` file next to the Compose file [232], so the key never goes in `docker-compose.yml`. `docker compose --profile app config` shows all five app services getting the values. |
 | Your laptop | `.env`, copied from `.env.example` | `.env.example` now documents `AI_OFFLINE_DEMO`. |
 | Kubernetes | Not wired up | The manifests read settings from a ConfigMap and a Secret (`envFrom`); add the AI values to the Secret if you deploy there. |
@@ -4969,7 +4736,7 @@ None of it needs an API key, so CI never calls a provider.
 ### Q: How do I switch it on?
 
 1. Get a free API key in Google AI Studio (or console.groq.com).
-2. Set `AI_API_KEY`, `AI_BASE_URL` and `AI_MODEL`: locally in `.env`, on Render under the service's **Environment** tab. Not in `render.yaml`: a value there is re-applied on every Blueprint sync and would overwrite yours.
+2. Set `AI_API_KEY`, `AI_BASE_URL` and `AI_MODEL`: locally in `.env`, on Render under the service's **Environment** tab. Not in Git: `infra/terraform` keeps the dashboard's values and never writes these.
 3. `GET /api/v1/ai/status` should say `"configured": true`. Then `POST /api/v1/ai/chat` with `{"message": "Why hasn't my order arrived?"}` as a logged-in customer (try it from `/docs`).
 
 The customer and admin chat panels come in phase 2.
@@ -5834,7 +5601,7 @@ Because the features that make this app correct (row locks, `SKIP LOCKED`, parti
 
 ### Q: What runs in Docker Compose?
 
-PostgreSQL 16 and Redis 7 always, the same major versions as CI and, later, AWS. With `--profile app` [34] it also builds the app image and runs the migration job, the API and the worker ([the Docker Q&A](#docker-the-app-in-containers-phase-5)). Without the profile, you run the app on your machine with `--reload` for fast edit-and-retry. The Compose file already shows two production habits: a **healthcheck** for each service (`pg_isready`, `redis-cli ping`), so dependants wait until they're truly ready, and **resource limits**, which on a laptop protect your machine and in the cloud are what you pay for.
+PostgreSQL 16 and Redis 7 always, the same major versions as CI. With `--profile app` [34] it also builds the app image and runs the migration job, the API and the worker ([the Docker Q&A](#docker-the-app-in-containers-phase-5)). Without the profile, you run the app on your machine with `--reload` for fast edit-and-retry. The Compose file already shows two production habits: a **healthcheck** for each service (`pg_isready`, `redis-cli ping`), so dependants wait until they're truly ready, and **resource limits**, which on a laptop protect your machine and in the cloud are what you pay for.
 
 ### Q: What does the CI pipeline do, and why each step?
 
@@ -5916,7 +5683,7 @@ Now compare it with revenue per order. Real platforms charge a flat platform fee
 - **Does cost grow slower than orders?** If orders double and cost per order falls, the system scales efficiently. If cost per order climbs, something is wasteful.
 - **Which component dominates?** Usually the database, then compute, then logs and data transfer.
 
-The dashboard already shows it live (Phase 7b), and Phase 8b prices what each pod reserves against what it uses. Measuring it with real AWS prices comes when the Phase 6 Terraform is applied. For a small app the single instance usually wins on cost, and seeing that with your own numbers is the lesson.
+The dashboard already shows it live (Phase 7b), and Phase 8b prices what each pod reserves against what it uses. The live demo runs on free plans, so there's no real bill to divide yet; real prices come with a paid plan. For a small app the single instance usually wins on cost, and seeing that with your own numbers is the lesson.
 
 ### Q: How does the inventory design connect to FinOps?
 
@@ -5954,14 +5721,8 @@ Explaining the cycle data this way shows you understand FinOps as a way of think
 | CI writes the image size to every run's summary | A size jump is seen in review, not on the bill |
 | Image built for ARM as well as Intel | Keeps cheaper AWS Graviton servers an option [36] |
 | Two-chip build only on `main`, layer cache shared between runs | The slow emulated ARM build doesn't run on every pull request; fewer CI minutes |
-| Budget alert created before any other AWS resource | The first mistake costs an email, not a bill |
-| No NAT gateway; database in private subnets | Avoids an always-on hourly charge plus per-GB processing [37] |
-| Parameter Store instead of Secrets Manager | USD 0 instead of USD 0.40 per secret per month [38] [39] |
-| `t4g` Graviton with `standard` CPU credits | Cheaper per hour, and no surplus-credit charges [40] |
-| Single-AZ `db.t4g.micro`, storage autoscaling off, no final snapshot in dev | Smallest PostgreSQL; the bill can't grow by itself; nothing left billing after `destroy` |
-| `default_tags` on every AWS resource (`project`, `environment`) | Cost Explorer can split the bill by project and environment |
-| Old state versions expire after 90 days | Versioning without paying to keep every version forever |
-| `terraform destroy` after every session | ~USD 0.15 per session instead of ~USD 30 per month |
+| Live demo on Render's and Vercel's free plans, sharing QuickKart's free Postgres and Key Value | USD 0 a month; the price is a service that sleeps when idle and a database that expires [173] |
+| Worker and notifier inside the API's container on Render | Background workers have no free plan [175]; one free web service runs all three |
 | Kubernetes requests sized per pod (API 100m CPU / 192 Mi) | Requests decide how many nodes a cloud cluster needs, and so the bill [52] |
 | Autoscaler between 2 and 5 API pods | Pays for extra pods only under load, with a hard ceiling |
 | `ttlSecondsAfterFinished` on the migration Job, `revisionHistoryLimit: 5` | Finished Jobs and old ReplicaSets don't pile up |
@@ -5977,7 +5738,7 @@ Explaining the cycle data this way shows you understand FinOps as a way of think
 | Alertmanager and Mailpit at 10m CPU / 32 Mi each, Mailpit capped at 500 emails | The alerting stack costs almost nothing and can't grow without bound |
 | Limits on every container in Compose (API 1 CPU / 512 MB, worker 0.5 CPU / 256 MB) | First guesses for the Kubernetes requests and limits that decide node count in Phase 7 |
 
-### Q: How do I avoid a surprise AWS bill?
+### Q: If this ever moves to AWS, how do I avoid a surprise bill?
 
 - **Know the free tier you actually have.** AWS changed it on 15 July 2025. New accounts get up to USD 200 in credits (USD 100 at sign-up and up to USD 100 more for exploring services) and can choose a Free plan that lasts up to 6 months or until the credits run out [21]. When a Free plan ends, AWS closes the account and keeps the content for 90 days [22]. Many tutorials still describe the old 12-month free tier.
 - **Set an AWS Budget alert before creating anything.** It's an alert, not a spending cap.
@@ -6096,8 +5857,6 @@ quickserve/
 │   ├── race_demo.py              naive vs atomic stock counter, live
 │   ├── show_sql.py               print the SQL our ORM code generates
 │   ├── trace_check.py            places an order and checks its trace in Jaeger (Phase 15)
-│   ├── live_deploy.sh            deploy (or roll back) the live AWS server through SSM (Phase 16)
-│   ├── live_check.py             smoke test of the live site after each deploy (Phase 16)
 │   └── create_test_db.sql        runs on first Postgres container start
 ├── tests/                        531 tests, real PostgreSQL and Redis (AI tests use a scripted model)
 ├── frontend/                     the apps (Phases 13-14): React + TypeScript (Vite)
@@ -6110,7 +5869,7 @@ quickserve/
 │   ├── openapi.json              the API contract, exported by scripts/export_openapi.py
 │   ├── Dockerfile, nginx.conf    static files on nginx-unprivileged; CSP and cache headers
 │   └── scripts/check-size.mjs    150 KB JavaScript budget, enforced in CI
-├── infra/                        Terraform for AWS (Phases 6 and 16); start with infra/README.md
+├── infra/                        terraform/ (the live site), k8s/, compose/; start with infra/README.md
 │   ├── k8s/                      Kubernetes (Phase 7): base/ manifests, overlays/ (lite = Mac default, local = full,
 │   │                             ci, ci-lite), components/lite, deploy.sh,
 │   │                             smoke_test.py, rightsizing.py (Phase 8b: requests vs real use)
@@ -6120,12 +5879,10 @@ quickserve/
 │   │                             addons.sh installs Envoy Gateway + cert-manager, gateway_check.sh tests it
 │   │   ├── network-policies/     who may talk to whom (Phase 10); netpol_check.sh proves it, smoke.sh runs tests
 │   │   └── tracing/              Jaeger v2 and its collector config, shared with Docker Compose (Phase 15)
-│   ├── bootstrap/                budget alert + S3 state bucket, once per account
-│   ├── envs/dev/                 network, database, secrets, app server (+ tests/)
-│   └── modules/                  budget, network, database, app_server (Caddyfile + boot script with
-│                                 blue/green deploy.sh), github_deploy (OIDC role); each with tests/
+│   └── terraform/                the Render web service and Vercel project, adopted with import blocks;
+│                                 modules/service_env (environment-variable rule), tests/ (mock providers)
 ├── docs/docker.md                the Dockerfile explained line by line
-├── .github/workflows/ci.yml      seven jobs: test, frontend, docker, publish (two images to ghcr.io), terraform, kubernetes (kind), deploy (Phase 16)
+├── .github/workflows/ci.yml      six jobs: test, frontend, docker, publish (two images to ghcr.io), terraform (Render + Vercel, mock providers), kubernetes (kind)
 ├── Dockerfile                    two-stage image, runs as user "app"
 ├── .dockerignore                 keeps venv/, .git/, tests and .env out of the image
 ├── docker-compose.yml            db + redis; profile "app" adds migrate, api, worker, notifier, jaeger and more
@@ -6210,7 +5967,7 @@ Each phase ends with something you can show: a passing CI run, a live URL, a das
 | **4. Redis, jobs, logging** (done) | Redis menu cache invalidated on owner changes, worker running the timeout job every 30 seconds, login rate limiting and logout in Redis, JSON logs with request IDs | Cache invalidation, at-least-once jobs, rate limiting, log cost |
 | **5. Docker and CI/CD** (done) | Multi-stage Dockerfile, non-root user, runtime lock file, Compose with `db` + `redis` + `migrate` + `api` + `worker`, CI builds the image and smoke-tests the running stack | Image layers and size, container networking, migrations as a one-off job, graceful shutdown |
 | **5b. Image registry** (done) | CI publishes the image to GitHub Container Registry after both other jobs pass, tagged with the commit ID, for Intel and ARM | Immutable tags, least-privilege CI tokens, multi-architecture images |
-| **6. AWS and Terraform** (code done and tested; applying it is your call) | Budget alert and S3 state bucket (bootstrap), VPC with public/private subnets and no NAT, RDS PostgreSQL 16, Parameter Store secrets, one Graviton EC2 server running the ghcr.io image, Session Manager instead of SSH, 18 mock-based `terraform test` checks in CI | IAM least privilege, public vs private subnets, remote state and locking, IMDSv2, `plan`/`apply`/`destroy` |
+| **6. AWS and Terraform** (done; removed December 2026, replaced by Terraform for Render and Vercel) | Budget alert and S3 state bucket (bootstrap), VPC with public/private subnets and no NAT, RDS PostgreSQL 16, Parameter Store secrets, one Graviton EC2 server running the ghcr.io image, Session Manager instead of SSH, 18 mock-based `terraform test` checks in CI | IAM least privilege, public vs private subnets, remote state and locking, IMDSv2, `plan`/`apply`/`destroy` |
 | **7. Kubernetes** (done) | Kustomize manifests for minikube: Deployments, StatefulSet, Services, migration Job with wait-for-migrations init containers, ConfigMap and Secret, HPA, PDB, probes wired to `/health` and `/health/ready`, locked-down pods; CI deploys to kind and checks a zero-downtime rollout and self-healing | Requests vs limits, liveness vs readiness, rolling updates, what happens when a pod dies |
 | **7b. Monitoring** (done) | Prometheus metrics on a private port (RED + business + worker heartbeat), counters that move only after commit, Prometheus with recording and alert rules (unit-tested with promtool), a Grafana dashboard with cost per order, CI that checks scraping, alerts and the dashboard | The four golden signals, percentiles, cardinality, alert fatigue, unit metrics |
 | **8. Notification service** (done) | Transactional outbox written with every order change, a separate notifier process (own Deployment, metrics, liveness, alerts) that turns events into notifications: per-order ordering, retries with backoff, dead letters, idempotent consumer, retention; notifications API | Dual writes, the outbox pattern, at-least-once delivery, idempotency, poison messages, event-carried state |
@@ -6223,7 +5980,8 @@ Each phase ends with something you can show: a passing CI run, a live URL, a das
 | **14. Restaurant and rider apps** (done) | Partner app: order board with the accept countdown, reject reasons, menu switches and restocks, the day's sales with commission and payout, restaurant-funded offers, accepting-orders switch. Rider app: pool without addresses, race-safe claims, one active delivery per rider (partial unique index), pickup once ready, delivery with the customer's code (limited tries), earnings | Pull vs push dispatch, conditional UPDATE races, partial unique indexes, secure random codes and brute-force limits, aggregate FILTER, business days and time zones, payout maths |
 | **15. Tracing** (done) | OpenTelemetry traces from Envoy through the API, SQL, Redis, the outbox and the notifier, viewed in Jaeger v2; trace IDs in logs, responses and error messages; tail sampling (errors, slow, N+1, a share of the rest); an N+1 detector; CI checks one order's trace end to end | Distributed tracing, context propagation through the outbox, the cost of tracing |
 | **Delivery slots and batching** (done) | Delivery windows offered only when the online riders can still deliver every open order on time (simulated, not counted) and the kitchen has room; greedy-insertion batches of two from one restaurant, finalized before a rider is offered them; push offers with expiry; admin dials in one table; one generic answer to customers | Time slot management, customer acceptance mechanisms, insertion heuristics, the meal delivery routing problem, advisory locks, cache invalidation by generation number |
-| **16. Live on AWS** (done; applying it is your call) | Caddy with Let's Encrypt on a free DuckDNS name, blue/green API containers on one server (tested under load: zero failed requests across deploy, failed deploy and rollback), GitHub Actions deploying every merge through OIDC and a locked-down SSM document, a smoke test of the live URL with automatic rollback, live demo passwords from Parameter Store, Jaeger through a Session Manager tunnel | Continuous deployment vs delivery, OIDC instead of access keys, expand/contract migrations, ACME and rate limits, why one server instead of EKS |
+| **16. Live on AWS** (done; removed December 2026: the demo runs on Render and Vercel) | Caddy with Let's Encrypt on a free DuckDNS name, blue/green API containers on one server (tested under load: zero failed requests across deploy, failed deploy and rollback), GitHub Actions deploying every merge through OIDC and a locked-down SSM document, a smoke test of the live URL with automatic rollback, live demo passwords from Parameter Store, Jaeger through a Session Manager tunnel | Continuous deployment vs delivery, OIDC instead of access keys, expand/contract migrations, ACME and rate limits, why one server instead of EKS |
+| **Terraform for Render and Vercel** (done) | The live Render web service and Vercel project adopted with import blocks, `prevent_destroy` on all three resources, an environment-variable rule that never deletes a dashboard secret, mock-provider and real-value tests in CI, the Blueprint retired | Importing existing infrastructure, reading a provider's source before trusting it, secrets in state, one source of truth per resource |
 
 ---
 
@@ -6235,9 +5993,9 @@ Each phase ends with something you can show: a passing CI run, a live URL, a das
 
 **How do you find an N+1 query?** Count queries per request and the most repeated statement (same text with placeholders). QuickServe flags a request when one statement runs 10 or more times: a warning log, a metric by route, and an attribute that makes the tail sampler keep the trace.
 
-**Continuous delivery vs continuous deployment?** Delivery: every change *can* go to production at any time, and a person decides when. Deployment: every change that passes the pipeline *does* go, automatically. QuickServe deploys every merge, which is safe only because of the gates in front (tests, Kubernetes run, Terraform tests) and behind (blue/green swap only once the new version is ready, a smoke test of the live URL, automatic rollback).
+**Continuous delivery vs continuous deployment?** Delivery: every change *can* go to production at any time, and a person decides when. Deployment: every change that passes the pipeline *does* go, automatically. QuickServe deploys every merge: Render deploys a commit only after all of CI passes (tests, Docker, Kubernetes run, Terraform tests), and Vercel deploys the frontend on every push. Its infrastructure settings, by contrast, are continuous delivery: Terraform changes go live only when a person runs `apply`.
 
-**How does CI deploy to AWS without storing AWS keys?** OIDC. GitHub signs a short-lived token naming the repository and environment, and AWS exchanges it for credentials that expire within the hour, but only if the claims match the role's trust policy exactly (`sub = repo:owner@id/name@id:environment:production`, since GitHub's July 2026 format). The role can run one SSM document whose only parameter must match `^(sha-[0-9a-f]{7,40}|rollback)$`.
+**How do you bring infrastructure that already exists under Terraform?** Write the resource blocks, add an `import` block with each resource's ID, and run `terraform plan`: it must say `N to import, 0 to add, 0 to change, 0 to destroy` before you apply. Any `change` is a difference between the code and reality to settle first. Add `prevent_destroy` to anything live, and read how the provider updates a resource before trusting it: Render's sends a service's whole list of environment variables on every update, so QuickServe merges its settings over the current ones instead of leaving the secrets out.
 
 **How do you change a database schema without downtime?** Expand, then contract. Add the new column or table in a way the old code ignores, deploy the code that uses it, and drop the old one in a later deploy. Then old and new code can run side by side during a blue/green swap, and a rollback needs no schema downgrade (a downgrade could destroy data written since the deploy).
 
@@ -6590,3 +6348,15 @@ Business and tax figures change often; the dates show when each was reported.
 241. Groq Community, *gpt-oss-120b ignoring tools* (users report tool_choice=required being ignored and plain-text replies instead of tool calls; Groq's reply: a model's tool calling comes from its post-training and prompting, and Groq can't force a model to call a tool even with tool_choice=required). https://community.groq.com/t/gpt-oss-120b-ignoring-tools/385
 242. Sabiá-3 Technical Report, arXiv:2410.12049, section 2.5 (describes the Berkeley Function-Calling Leaderboard: AST and executable checks, multi-turn tasks, and two hallucination categories, irrelevance detection when no function should be called, and relevance when at least one should). https://arxiv.org/abs/2410.12049
 243. Gemini Team, Google, *Gemini 1.5: Unlocking multimodal understanding across millions of tokens of context*, arXiv:2403.05530, section 6.1.5 and Table 12 (function calling on BFCL splits; relevance scores of 67.5%, 75.4% and 83.3% for the models compared). https://arxiv.org/abs/2403.05530
+244. HashiCorp, *Import* (Terraform language, v1.8): import blocks are processed during `plan`, the ID must be known at plan time, importing into the same address again is a harmless no-op, and blocks can stay as a record of the resource's origin. https://developer.hashicorp.com/terraform/language/v1.8.x/import
+245. HashiCorp, *The lifecycle meta-argument*: `prevent_destroy` rejects any plan that would destroy the object, but doesn't stop a destroy if the resource's configuration is removed. https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle
+246. HashiCorp, *Sensitive data in state*: the state holds all resource attributes; local state is a plain-text JSON file; treat state as sensitive and keep it out of Git. https://developer.hashicorp.com/terraform/language/state/sensitive-data
+247. Render documentation, *Render Terraform Provider* (Blueprints recommended where possible; the provider for managing Render alongside other infrastructure). https://render.com/docs/terraform-provider
+248. Render documentation, *Blueprints (IaC)* (syncing never deletes an existing resource, even when it leaves the file or the Blueprint is disconnected; changes made outside a Blueprint that conflict with it are overwritten on the next sync; Auto Sync setting). https://render.com/docs/infrastructure-as-code
+249. Render API reference, *Disconnect Blueprint* (stops automatic syncing from `render.yaml`; does not delete the services it managed). https://api-docs.render.com/reference/disconnect-blueprint
+250. render-oss, *terraform-provider-render* v1.9.2 source, `internal/provider/common/client.go`: `UpdateService` calls `updateEnvVars`, which replaces the service's environment variables with exactly the list in the configuration. https://github.com/render-oss/terraform-provider-render/blob/v1.9.2/internal/provider/common/client.go
+251. Terraform Registry, *render-oss/render* v1.9.2, `render_web_service` (runtime_source.docker, `auto_deploy_trigger`, `env_vars`; import by service ID). https://registry.terraform.io/providers/render-oss/render/latest/docs/resources/web_service
+252. Terraform Registry, *vercel/vercel* v5.33, *Adopt existing Vercel projects* and `vercel_project` (import as `team_id/project_id`; check the plan shows 0 to add, change and destroy; destroying the resource deletes the project). https://registry.terraform.io/providers/vercel/vercel/latest/docs/guides/adopt-existing-projects
+253. Render documentation, *API keys* (created from Account Settings, for a chosen workspace). https://render.com/docs/api-keys
+254. Vercel documentation, *Access tokens* (Account Tokens page; choose a scope and expiry; the value is shown only once). https://vercel.com/docs/accounts/access-tokens
+255. HashiCorp, *Remove a resource from state* (replace the resource block with a `removed` block and `destroy = false` to stop managing it without destroying it; Terraform 1.7+). https://developer.hashicorp.com/terraform/language/state/remove
