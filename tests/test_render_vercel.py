@@ -1,7 +1,9 @@
 """The free-hosting setup: Render runs the backend, Vercel serves the frontend.
 
 These check the configuration files against each other and against the code,
-so a rename in one place can't silently break the deploy."""
+so a rename in one place can't silently break the deploy. The Terraform that
+manages both (infra/terraform) has its own tests too (`terraform test`, in
+CI's terraform job); these are the checks that need the Python side."""
 
 import json
 import os
@@ -10,12 +12,12 @@ from pathlib import Path
 
 import psycopg
 import pytest
-import yaml
 
 from app.core.config import Settings
 
 ROOT = Path(__file__).resolve().parents[1]
-BLUEPRINT = yaml.safe_load((ROOT / "render.yaml").read_text())
+TERRAFORM = ROOT / "infra" / "terraform"
+RENDER_TF = (TERRAFORM / "render.tf").read_text()
 VERCEL = json.loads((ROOT / "frontend" / "vercel.json").read_text())
 SECRET = "x" * 40
 
@@ -66,25 +68,37 @@ def test_the_start_script_creates_our_database_once(monkeypatch, capsys):
         ensure_database.main()
 
 
-def _api():
-    return next(s for s in BLUEPRINT["services"] if s["type"] == "web")
+def _setting(name: str) -> str:
+    """A string attribute of the Render service in render.tf (name = "value")."""
+    match = re.search(rf'^\s*{name}\s*=\s*"([^"]*)"', RENDER_TF, re.MULTILINE)
+    assert match, f"{name} not found in infra/terraform/render.tf"
+    return match.group(1)
 
 
-def _env(service) -> dict:
-    return {e["key"]: e for e in service["envVars"]}
+def _api_settings() -> dict[str, str]:
+    """The environment variables Terraform owns: the api_settings map in render.tf."""
+    block = re.search(r"api_settings = \{(.*?)\n  \}", RENDER_TF, re.DOTALL).group(1)
+    return dict(re.findall(r'^\s*([A-Z_]+)\s*=\s*"([^"]*)"', block, re.MULTILINE))
+
+
+def _all_terraform() -> str:
+    """Every .tf file of the stack, with # comments removed (they explain, they don't run)."""
+    lines = (line.split("#", 1)[0] for f in sorted(TERRAFORM.rglob("*.tf")) for line in f.read_text().splitlines())
+    return "\n".join(lines)
 
 
 def test_render_runs_on_the_free_plan_near_india():
-    assert [(s["plan"], s["region"]) for s in BLUEPRINT["services"]] == [("free", "singapore")]
+    assert (_setting("plan"), _setting("region")) == ("free", "singapore")
     # The free plan allows one free Postgres and one free Key Value per workspace,
-    # and QuickKart has them: this Blueprint must not try to create more.
-    assert "databases" not in BLUEPRINT
-    assert all(s["type"] != "keyvalue" for s in BLUEPRINT["services"])
+    # and QuickKart has them: Terraform must never create, import or read them.
+    code = _all_terraform()
+    for kind in ("render_postgres", "render_redis", "render_key_value"):
+        assert kind not in code, f"{kind} would touch QuickKart's datastores"
+    assert "quickkart" not in code.lower()  # QuickKart is only ever mentioned in comments
 
 
 def test_the_start_script_exists_and_runs_every_piece():
-    api = _api()
-    script = ROOT / api["dockerCommand"].split()[-1]
+    script = ROOT / _setting("start_command").split()[-1]
     text = script.read_text()
     for step in (
         "alembic upgrade head",
@@ -93,33 +107,46 @@ def test_the_start_script_exists_and_runs_every_piece():
         "exec uvicorn app.main:app",
     ):
         assert step in text
-    assert api["healthCheckPath"] == "/health"
-    assert api["autoDeployTrigger"] == "checksPass"  # only commits whose CI passed
+    assert _setting("health_check_path") == "/health"
+    assert _setting("auto_deploy_trigger") == "checksPass"  # only commits whose CI passed
+    assert (ROOT / _setting("dockerfile_path")).is_file()
 
 
-def test_render_wires_the_database_cache_and_secrets():
-    api, env = _api(), _env(_api())
-    assert env["DATABASE_URL"]["fromDatabase"]["name"] == "quickkart-db"
-    assert env["DATABASE_NAME"]["value"] == "quickserve"  # our own database on that server
-    assert env["REDIS_URL"]["fromService"] == {
-        "type": "keyvalue",
-        "name": "quickkart-redis",
-        "property": "connectionString",
-    }
-    assert env["REDIS_DB"]["value"] == "1"  # QuickKart uses 0
-    assert env["JWT_SECRET_KEY"] == {"key": "JWT_SECRET_KEY", "generateValue": True}
-    # Never in Git: Render asks for them when the Blueprint is created.
-    for key in ("SEED_CUSTOMER_PASSWORD", "SEED_STAFF_PASSWORD"):
-        assert env[key]["sync"] is False and "value" not in env[key]
-    assert env["DEMO_FLEET"]["value"] == "true"  # the demo site's simulated riders
-    assert env["ENVIRONMENT"]["value"] not in ("local", "test", "ci")  # so the seed refuses public passwords
-    assert api["name"] == "quickserve-api"
+def test_render_gets_our_own_database_and_redis_number_and_no_secrets():
+    env = _api_settings()
+    assert env["DATABASE_NAME"] == "quickserve"  # our own database on QuickKart's server
+    assert env["REDIS_DB"] == "1"  # QuickKart uses 0
+    assert env["DEMO_FLEET"] == "true"  # the demo site's simulated riders
+    assert env["ENVIRONMENT"] not in ("local", "test", "ci")  # so the seed refuses public passwords
+    # Never in Git: these stay in the Render dashboard and Terraform keeps them.
+    for key in (
+        "DATABASE_URL",
+        "REDIS_URL",
+        "JWT_SECRET_KEY",
+        "SEED_CUSTOMER_PASSWORD",
+        "SEED_STAFF_PASSWORD",
+        "AI_API_KEY",
+    ):
+        assert key not in env
+    # Every setting Terraform owns is one the app actually reads.
+    fields = {name.upper() for name in Settings.model_fields}
+    assert set(env) - {"SEED_ON_START"} <= fields
+    assert "SEED_ON_START" in (ROOT / "scripts" / "render_start.sh").read_text()  # read by the shell script
+
+
+def test_every_live_resource_is_protected_from_deletion():
+    code = _all_terraform()
+    resources = re.findall(r'^resource "([a-z_]+)" "([a-z_]+)"', code, re.MULTILINE)
+    assert len(resources) == 3
+    assert code.count("prevent_destroy = true") == len(resources)
+    imports = re.findall(r"^\s*to = ([a-z_]+\.[a-z_]+)", code, re.MULTILINE)
+    assert sorted(imports) == sorted(f"{kind}.{name}" for kind, name in resources)  # adopted, not created
 
 
 def test_vercel_forwards_the_api_to_the_render_service():
     # Render adds a few characters when the plain name is taken: quickserve-api-h4n9.
     api_url = "https://quickserve-api-h4n9.onrender.com"
-    assert api_url.startswith(f"https://{_api()['name']}")
+    assert api_url.startswith(f"https://{_setting('name')}")
     targets = {r["source"]: r["destination"] for r in VERCEL["rewrites"]}
     assert targets["/api/:path*"] == f"{api_url}/api/:path*"
     assert targets["/health"] == f"{api_url}/health"

@@ -43,7 +43,7 @@ x-app: &app
 
 services:
   db:
-    image: postgres:16-alpine        # same major version as CI and (later) AWS RDS
+    image: postgres:16-alpine        # same major version as CI and Render
     container_name: quickserve-db
     environment:
       POSTGRES_USER: postgres

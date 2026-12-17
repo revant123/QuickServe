@@ -80,7 +80,7 @@ def demo_passwords(environment: str | None = None, env: dict[str, str] | None = 
         raise SystemExit(
             f"ENVIRONMENT={environment}: the demo passwords in scripts/seed.py are public. Set "
             f"SEED_CUSTOMER_PASSWORD and SEED_STAFF_PASSWORD (at least {MIN_LIVE_PASSWORD_LENGTH} characters each). "
-            "On the AWS server, run /opt/quickserve/seed.sh, which reads them from Parameter Store."
+            "On Render, set them in the dashboard (Environment); infra/terraform keeps them there."
         )
     return {email: customer if role is Role.CUSTOMER else staff for email, (_n, role, _p) in DEMO_USERS.items()}
 
