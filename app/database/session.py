@@ -7,6 +7,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
+from app.core.query_log import install_query_log
 
 settings = get_settings()
 
@@ -21,6 +22,8 @@ engine = create_engine(
     pool_timeout=settings.db_pool_timeout_seconds,
     pool_pre_ping=True,  # detect connections the DB or a firewall dropped
 )
+if settings.query_log != "off":
+    install_query_log(engine, settings.query_log)
 
 # expire_on_commit=False: after commit, objects keep their loaded values, so a
 # router can still read order.total_amount without triggering another SELECT.
