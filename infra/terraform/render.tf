@@ -27,6 +27,9 @@ locals {
     NOTIFIER_METRICS_PORT = "0"
     TRACING_ENABLED       = "false"
 
+    # Print each request's SQL in the service's Logs, without values: all, slow or off.
+    QUERY_LOG = "all"
+
     # 512 MB of memory holds three Python processes: keep their pools small.
     DB_POOL_SIZE    = "3"
     DB_MAX_OVERFLOW = "5"

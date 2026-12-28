@@ -15,6 +15,7 @@ from app.core.config import get_settings
 from app.core.exceptions import DomainError, TooManyRequests
 from app.core.logging import configure_logging, log_event, new_request_id, request_id_var
 from app.core.metrics import HTTP_DURATION, HTTP_REQUESTS, route_label, start_metrics_server, track_db_pool
+from app.core.query_log import current_request
 from app.core.redis import redis_is_up
 from app.core.tracing import configure_tracing, current_trace_id, install_query_audit, query_audit, report_queries
 from app.database.session import engine
@@ -51,6 +52,9 @@ async def request_context(request: Request, call_next):
     """Runs around every request: give it an ID, time it, write one log line."""
     request_id = new_request_id(request.headers.get("X-Request-ID"))
     token = request_id_var.set(request_id)
+    # For the query log. Health checks run all day, so they count as background work.
+    is_probe = request.url.path.startswith("/health")
+    request_token = current_request.set(None if is_probe else f"{request.method} {request.url.path}")
     started = time.perf_counter()
     with query_audit() as queries:
         try:
@@ -90,6 +94,7 @@ async def request_context(request: Request, call_next):
         duration_ms=duration_ms,
         queries=queries.total,  # SQL statements this request ran (Phase 15)
     )
+    current_request.reset(request_token)
     request_id_var.reset(token)
     return response
 
