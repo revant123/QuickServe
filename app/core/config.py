@@ -12,6 +12,7 @@ without a redeploy is cheaper to operate.
 
 from decimal import Decimal
 from functools import lru_cache
+from typing import Literal
 from urllib.parse import urlsplit, urlunsplit
 
 from pydantic import SecretStr, field_validator, model_validator
@@ -35,6 +36,10 @@ class Settings(BaseSettings):
 
     # Print every SQL statement SQLAlchemy sends. Turn this on while learning.
     sql_echo: bool = False
+
+    # One log line per SQL statement, without its values (app/core/query_log.py):
+    # all, slow (200 ms or more, plus failures) or off.
+    query_log: Literal["all", "slow", "off"] = "off"
 
     # --- Login tokens (JWT) ---
     # Anyone who knows this secret can create valid tokens for ANY user, so in a

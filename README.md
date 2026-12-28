@@ -217,6 +217,8 @@ python -m app.worker --once        # run the timeout job one time
 
 Set `SQL_ECHO=true` in `.env` and restart uvicorn to see every SQL statement in the terminal. It's the fastest way to learn what the ORM is doing.
 
+`QUERY_LOG=all` prints one line per statement instead: its time, row count, the request that ran it, and the SQL without its values. That makes it safe for the live site, where you can search the logs for `[query]`. `QUERY_LOG=slow` keeps only failures and statements that took 200 ms or more. See `app/core/query_log.py`.
+
 ### If something goes wrong
 
 | Error | Fix |
@@ -5817,6 +5819,7 @@ quickserve/
 │   │   ├── redis.py              shared Redis client (short timeouts, fail fast)
 │   │   ├── logging.py            JSON logs, request IDs, trace IDs
 │   │   ├── metrics.py            Prometheus metrics, counted only after commit
+│   │   ├── query_log.py          one log line per SQL statement (QUERY_LOG)
 │   │   ├── tracing.py            OpenTelemetry setup, SQL spans, N+1 detector, traceparent helpers (Phase 15)
 │   │   ├── exceptions.py         domain errors -> HTTP codes in one place
 │   │   └── money.py              Decimal rounding for bills
