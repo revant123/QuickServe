@@ -3661,3 +3661,28 @@ img.avatar {
 .spark-floating {
   bottom: -22px;
 }
+
+/* Shown while the free Render server wakes up (components/WakingNotice.tsx). */
+.waking-notice {
+  position: fixed;
+  left: 50%;
+  top: 12px;
+  transform: translateX(-50%);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(92vw, 520px);
+  padding: 12px 16px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-lift);
+  font-size: 0.95rem;
+  line-height: 1.4;
+}
+
+.waking-notice .spinner {
+  flex: none;
+}
