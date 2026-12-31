@@ -176,5 +176,23 @@ def test_the_frontend_keeps_its_security_headers_on_vercel():
     nginx = (ROOT / "frontend" / "security-headers.conf").read_text()
     csp_in_nginx = re.search(r'Content-Security-Policy "([^"]+)"', nginx).group(1)
     headers = {h["key"]: h["value"] for h in VERCEL["headers"][0]["headers"]}
-    assert headers["Content-Security-Policy"] == csp_in_nginx
+    # One difference, on purpose: Vercel lets the page knock on Render directly
+    # to wake the free API (frontend/src/api/wake.ts). nginx serves the API on
+    # the same origin, so it doesn't need that.
+    api_origin = _render_origin()
+    assert headers["Content-Security-Policy"].replace(f" {api_origin}", "") == csp_in_nginx
+    assert f"connect-src 'self' {api_origin};" in headers["Content-Security-Policy"]
     assert headers["X-Content-Type-Options"] == "nosniff"
+
+
+def _render_origin() -> str:
+    """The Render API's origin, read from the /api rewrite."""
+    api = next(r for r in VERCEL["rewrites"] if r["source"] == "/api/:path*")
+    return re.match(r"https://[^/]+", api["destination"]).group(0)
+
+
+def test_the_page_wakes_the_same_render_service_it_proxies_to():
+    build = VERCEL["buildCommand"]
+    wake = re.search(r"VITE_WAKE_URL=(\S+)", build).group(1)
+    assert wake == _render_origin() + "/health"
+    assert build.endswith("npm run build && node scripts/check-size.mjs")
