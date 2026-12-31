@@ -7,7 +7,7 @@
 #   export RENDER_API_KEY=...      # Render: Account Settings -> API Keys
 #   export VERCEL_API_TOKEN=...    # Vercel: Account Settings -> Tokens
 #   terraform init
-#   terraform plan                 # must say: 3 to import, 0 to add, 0 to change, 0 to destroy
+#   terraform plan                 # first time: 3 to import, 1 to change (env_vars only), 0 to destroy
 #   terraform apply
 #
 # Step by step, and what to do if the plan says anything else: infra/README.md.

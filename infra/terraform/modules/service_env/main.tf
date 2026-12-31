@@ -19,6 +19,7 @@ variable "current" {
   type        = map(string)
   default     = {}
   nullable    = false
+  sensitive   = true # secrets are in here; Terraform hides them in every plan and output
 }
 
 variable "settings" {
@@ -35,9 +36,12 @@ variable "settings" {
 output "env_vars" {
   description = "Ready for render_web_service.env_vars."
   value       = { for name, value in merge(var.current, var.settings) : name => { value = value } }
+  sensitive   = true
 }
 
 output "kept_names" {
   description = "Names Terraform keeps from the dashboard without owning them."
-  value       = sort(setsubtract(keys(var.current), keys(var.settings)))
+  # The names aren't secret, only the values: nonsensitive() releases the
+  # names, and the values never leave the module except into env_vars.
+  value = sort(setsubtract(nonsensitive(keys(var.current)), keys(var.settings)))
 }
