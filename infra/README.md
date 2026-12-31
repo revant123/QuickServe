@@ -6,7 +6,7 @@
 | `k8s/` | Kubernetes manifests (minikube on your laptop, kind in CI). See "Kubernetes (Phase 7)" in the main README. |
 | `compose/` | The nginx config Docker Compose uses to put the app and the API on one origin. |
 
-The AWS Terraform (Phases 6 and 16: VPC, RDS, one EC2 server, GitHub OIDC deploys) was removed in December 2026, when the live site settled on Render and Vercel. It's still in Git history: `git show a2b970f:infra/README.md`, and the code under `a2b970f:infra/`.
+The AWS Terraform (Phases 6 and 16: VPC, RDS, one EC2 server, GitHub OIDC deploys) was removed in December 2026, when the live site settled on Render and Vercel. It's still in Git history: `git show 4f4c737:infra/README.md`, and the code under `4f4c737:infra/`.
 
 ## What Terraform manages
 

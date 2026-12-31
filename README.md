@@ -1312,7 +1312,7 @@ This is exactly what a server does: download a tested image and give it settings
 
 Phase 6 was QuickServe's first infrastructure as code: Terraform for AWS (a budget alert and an S3 state bucket first, a VPC with no NAT gateway, private RDS PostgreSQL, one Graviton EC2 server, secrets in Parameter Store, Session Manager instead of SSH), checked in CI with mock AWS. The live site ended up on Render's and Vercel's free plans instead, so in December 2026 the AWS code was removed and replaced by [Terraform for Render and Vercel](#terraform-for-render-and-vercel), which keeps the same habits: plan before apply, provider versions pinned in a lock file, mock-provider tests in CI.
 
-The Phase 6 Q&A (what state is and why it's sensitive, private subnets, IMDSv2, ARM and CPU credits, what it would have cost) is still in Git history: `git show a2b970f:README.md`, with the code under `a2b970f:infra/`. Its references stay in the list at the end.
+The Phase 6 Q&A (what state is and why it's sensitive, private subnets, IMDSv2, ARM and CPU credits, what it would have cost) is still in Git history: `git show 4f4c737:README.md`, with the code under `4f4c737:infra/`. Its references stay in the list at the end.
 
 ### Kubernetes (Phase 7)
 
@@ -3383,7 +3383,7 @@ Things to try:
 
 Phase 16 put the Phase 6 Terraform online: Caddy with Let's Encrypt on a free DuckDNS name, blue/green API containers on one server, and a GitHub Actions `deploy` job that shipped every merge through OIDC (no stored AWS keys), smoke-tested the live URL and rolled back on failure. It needed a fully activated AWS account, and the demo runs on Render's and Vercel's free plans instead. So in December 2026 the AWS Terraform, the `deploy` job, `scripts/live_deploy.sh` and `scripts/live_check.py` (whose checks assumed Caddy in front) were removed.
 
-The full Q&A (the OIDC trust policy, the least-privilege SSM document, blue/green on one server, expand/contract migrations, ACME, costs) is in Git history: `git show a2b970f:README.md`. Bugs 12 and 13 in [section 11](#11-bugs-the-tests-caught-while-building-this) came from this phase, and its references stay in the list at the end.
+The full Q&A (the OIDC trust policy, the least-privilege SSM document, blue/green on one server, expand/contract migrations, ACME, costs) is in Git history: `git show 4f4c737:README.md`. Bugs 12 and 13 in [section 11](#11-bugs-the-tests-caught-while-building-this) came from this phase, and its references stay in the list at the end.
 
 ### Free hosting: backend on Render, frontend on Vercel
 

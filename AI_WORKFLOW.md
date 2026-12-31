@@ -60,7 +60,7 @@ These are choices the agent wouldn't have made without me telling it about my si
 
 - **Ports 5433, then 5434** (PRs #2, #3), so QuickServe's database runs next to my other project, QuickKart.
 - **A "lite" Kubernetes overlay** (PR #17). The full stack didn't fit next to QuickKart on my 8 GB Mac, so we measured it: 1.90 GiB for the full stack, 1.44 GiB for lite.
-- **Free hosting instead of AWS.** The AWS Terraform (one EC2 server with blue/green containers instead of EKS, a budget alert first) was replaced in December 2026 by Terraform for Render and Vercel's free plans, which run the demo at no cost. The AWS code is in Git history (commit `a2b970f`).
+- **Free hosting instead of AWS.** The AWS Terraform (one EC2 server with blue/green containers instead of EKS, a budget alert first) was replaced in December 2026 by Terraform for Render and Vercel's free plans, which run the demo at no cost. The AWS code is in Git history (commit `4f4c737`).
 
 ## What I can explain without the AI
 
