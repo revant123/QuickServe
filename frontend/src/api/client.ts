@@ -8,6 +8,7 @@
  */
 import createClient, { type Middleware } from 'openapi-fetch'
 import type { components, paths } from './schema'
+import { fetchAwake } from './wake'
 
 export type Schemas = components['schemas']
 
@@ -62,11 +63,12 @@ const auth: Middleware = {
 }
 
 // Same origin: in development Vite forwards /api to the API; in Kubernetes the
-// Gateway does. The browser never makes a cross-origin call, so no CORS.
-// fetch is looked up on every call (not captured once), so tests can stub it.
+// Gateway does; on Vercel a rewrite does. The browser never makes a
+// cross-origin call, so no CORS. fetchAwake looks fetch up on every call (not
+// captured once), so tests can stub it, and waits if the API is asleep.
 export const api = createClient<paths>({
   baseUrl: typeof window === 'undefined' ? '' : window.location.origin,
-  fetch: (request) => globalThis.fetch(request),
+  fetch: (request) => fetchAwake(request),
 })
 api.use(auth)
 
@@ -95,6 +97,9 @@ export function errorMessage(body: unknown, status: number): string {
       return field ? `${String(field)}: ${first.msg ?? 'invalid'}` : (first.msg ?? 'Invalid input')
     }
   }
+  // No JSON from the API: Render's front door answered while the free server
+  // was asleep (see wake.ts), so this is waiting, not a fault.
+  if ([429, 502, 503, 504].includes(status)) return 'Our server is still waking up. Please try again in a minute.'
   if (status >= 500) return 'Something went wrong on our side. Please try again.'
   return `Request failed (${status})`
 }

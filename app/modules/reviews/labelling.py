@@ -67,6 +67,9 @@ class LabelRun:
     notices: int = 0
 
 
+USER_AGENT = "QuickServe/1.0 (+https://github.com/revant123/quickserve)"
+
+
 class LabelError(Exception):
     """The model couldn't be reached, or its answer wasn't usable."""
 
@@ -93,6 +96,10 @@ def ask_model(reviews: list[tuple[int, str]], settings: Settings) -> dict[int, t
         headers={
             "Content-Type": "application/json",
             "Authorization": f"Bearer {settings.ai_api_key.get_secret_value()}",
+            # urllib's default "Python-urllib/3.x" is refused with a 403 by
+            # Cloudflare in front of some providers (Groq does this), so name
+            # the app instead.
+            "User-Agent": USER_AGENT,
         },
         method="POST",
     )

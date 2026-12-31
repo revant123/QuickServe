@@ -621,3 +621,23 @@ def test_labelling_never_loads_the_agents_sdk():
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip().splitlines()[-1] == "False"
+
+
+def test_labelling_names_itself_instead_of_python_urllib(monkeypatch):
+    """Groq's Cloudflare answers 403 to urllib's default User-Agent, so every
+    labelling call on the live site fell back to keywords."""
+    from app.core.config import Settings
+
+    sent = []
+
+    def fake_urlopen(request, timeout):
+        sent.append(request)
+        raise labelling.urllib.error.URLError("stop here")
+
+    monkeypatch.setattr(labelling.urllib.request, "urlopen", fake_urlopen)
+    s = Settings(ai_api_key=SecretStr("x"), ai_model="m", ai_base_url="http://127.0.0.1:9/v1")
+    with pytest.raises(labelling.LabelError):
+        labelling.ask_model([(1, "cold")], s)
+    [request] = sent
+    assert request.get_header("User-agent") == labelling.USER_AGENT
+    assert not request.get_header("User-agent").startswith("Python-urllib")

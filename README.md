@@ -3431,12 +3431,35 @@ It goes through the same code as a real rider: the dispatcher offers to it, `dis
 
 ### Q: What does the free plan cost me in behaviour?
 
-- **The first visit after a quiet spell is slow.** A free web service spins down after 15 minutes without traffic, and spinning up takes up to a minute [173]. An open rider app sends a heartbeat every 30 seconds, which keeps the API awake while you demo.
-- **The database expires.** A free Render Postgres is deleted 30 days after creation unless you upgrade it [173]. The shared one (QuickKart's) was created on 29 November 2026, so it expires on 29 December 2026. Fine for a 1–2 week demo; the seed recreates the demo data on a new one.
+- **The first visit after a quiet spell is slow.** A free web service spins down after 15 minutes without traffic, and spinning up takes up to a minute [173]. An open rider app sends a heartbeat every 30 seconds, which keeps the API awake while you demo. While it wakes, requests can fail with a 429; the next question explains what the app does about that.
+- **The database expires.** A free Render Postgres is deleted 30 days after creation unless you upgrade it [173]. The shared one (QuickKart's) was created on 29 November 2026 and has since been replaced by a new one, created on 26 December 2026, which expires on 25 January 2027. Fine for a 1–2 week demo; the seed recreates the demo data on a new one.
 - **Two free web services share 750 hours a month** [173]. QuickKart and QuickServe both sleep when idle and use no hours then, but if both were kept awake all month they'd run out.
 - **The cache keeps nothing.** Free Key Value has 25 MB and no persistence [175]. QuickServe only caches and counts there (slot lists, login failures), so a restart just empties it.
 - **Background jobs pause while the service sleeps.** Unpaid orders past their deadline are expired when it wakes up (the timeout job catches up).
 - **Rate limits by IP are coarse.** Behind Vercel and Render, the address the API sees is a proxy's, not the customer's. The per-account login limit still applies.
+
+### Q: Why did the live site say "Request failed (429)", and what does the app do now?
+
+**What 429 means.** HTTP status 429 is "Too Many Requests": the server is telling the client to slow down [261]. That made no sense here, because the site had one visitor.
+
+**Where it came from.** Not from QuickServe:
+
+- QuickServe's own 429s (too many login attempts, too many AI questions) always have a JSON body with a reason, so the screen shows that reason. "Request failed (429)" is what `errorMessage()` printed when there was **no** JSON at all.
+- The API's logs had no 429s, but its instance name changed many times a day (`…-mmjs5`, `…-jdbtq`, `…-wqsvv`, …). Each change is the service waking up after being asleep.
+- On 31 December 2026 the first `/health` after a quiet spell took 99 seconds; the next took 0.5 seconds.
+
+Render's docs say a Free web service spins down after 15 minutes without traffic, and the next request takes about a minute to spin it up [258]. A browser that opens the page gets a "loading" page while that happens [259]. Our app doesn't open pages on Render, though: it makes `fetch` calls through Vercel, so it got a bare error from Render's front door instead. The docs don't say which status that is; ours was 429. So this part is an inference from the evidence, not a documented rule.
+
+**What the app does now** (`frontend/src/api/wake.ts`):
+
+1. **Tell "asleep" apart from a real answer.** A 429, 502, 503 or 504 **without JSON** came from Render's or Vercel's front door. With JSON, it's QuickServe's own answer and is shown as before.
+2. **Wake the API once.** However many requests failed, one wake-up runs. It knocks on Render directly (`VITE_WAKE_URL`, set in `frontend/vercel.json`), then asks our own `/health` until it answers, for up to two minutes. The knock uses `mode: "no-cors"`: it only has to arrive, and its reply isn't read [263]. The page's Content-Security-Policy allows that one extra address in `connect-src` [264]. The page also knocks once as soon as it opens, so the server is usually awake by the time someone taps something.
+3. **Repeat only what's safe to repeat.** A GET is sent again: RFC 9110 calls GET and HEAD *safe*, meaning repeating them changes nothing on the server [260]. A POST (say, placing an order) is not safe. It's sent again only after a 429 from the front door, because that means it never reached QuickServe. After a 502, 503 or 504, or no reply at all, it might already have run, so it's never repeated; the person sees "Our server is still waking up" and can check before trying again.
+4. **Say what's happening.** While it waits, `WakingNotice` shows "Our kitchen is waking up…" instead of an error.
+
+**Why not ping the server every 10 minutes to keep it awake?** It works technically, but it has two costs. On Render's community forum, a reply to someone doing exactly this asked them not to keep a free service awake artificially, and pointed to paid instances instead [262]. And an awake service uses free instance hours, which this workspace's services share [258]. The paid Starter plan doesn't spin down at all [259]; that is the real fix if the demo must always be instant.
+
+**A second bug found in the same logs.** Review labelling asks the AI model with Python's `urllib`, which sends `User-Agent: Python-urllib/3.x` by default. Groq's API sits behind Cloudflare, and Cloudflare answers that User-Agent with `403 Forbidden` (error 1010); other Groq users hit the same thing [265]. Every labelling run fell back to keywords. `labelling.py` now sends `User-Agent: QuickServe/1.0`, and a test checks it.
 
 ### Q: How do I deploy it?
 
@@ -6370,3 +6393,11 @@ Business and tax figures change often; the dates show when each was reported.
 255. HashiCorp, *Remove a resource from state* (replace the resource block with a `removed` block and `destroy = false` to stop managing it without destroying it; Terraform 1.7+). https://developer.hashicorp.com/terraform/language/state/remove
 256. HashiCorp, Terraform v1.17.3 source, `internal/terraform/node_resource_abstract_instance.go`: in `apply`, an update whose before and after values are equal and only differ on their sensitivity is written to state without communicating with the provider; `refresh` re-applies the prior state's marks to the refreshed value. https://github.com/hashicorp/terraform/blob/v1.17.3/internal/terraform/node_resource_abstract_instance.go
 257. HashiCorp Discuss, *Terraform marks entire blocks as sensitive even though only one attribute is sensitive*. https://discuss.hashicorp.com/t/terraform-marks-entire-blocks-as-sensitive-even-though-only-one-attribute-is-sensitive/76519
+258. Render documentation, *Deploy for Free* (Free web services spin down after 15 minutes without inbound traffic; the next request spins them up, which takes about a minute; spun-down services don't use Free instance hours). https://render.com/docs/free
+259. Render, *Do Render apps sleep or have cold starts?* (only Free web services spin down; browsers see an interstitial loading page during spin-up; paid compute plans don't spin down). https://render.com/articles/do-render-apps-sleep-or-have-cold-starts
+260. IETF, RFC 9110, *HTTP Semantics*, §9.2.1 Safe Methods and §9.2.2 Idempotent Methods (GET, HEAD, OPTIONS and TRACE are safe; a client can retry them automatically). https://www.rfc-editor.org/rfc/rfc9110#section-9.2.1
+261. IETF, RFC 6585, *Additional HTTP Status Codes*, §4 429 Too Many Requests. https://www.rfc-editor.org/rfc/rfc6585#section-4
+262. Render Community, *Does my application web service get rate limited?* (reply: free compute spins down after 15 minutes; to keep a service active, use paid instances rather than keeping it awake artificially). https://community.render.com/t/does-my-application-web-service-get-rate-limited/22445
+263. MDN Web Docs, *Request: mode property* (`no-cors` sends the request but returns an opaque response the page can't read). https://developer.mozilla.org/en-US/docs/Web/API/Request/mode
+264. MDN Web Docs, *Content-Security-Policy: connect-src* (which URLs `fetch` may reach from the page). https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Content-Security-Policy/connect-src
+265. Groq Community, *Cloudflare Blocking Urllib.request without User-Agent* (urllib's default User-Agent gets `HTTP Error 403: Forbidden`, error code 1010, from api.groq.com; sending a User-Agent fixes it). https://community.groq.com/t/cloudflare-blocking-urllib-request-without-user-agent/860
