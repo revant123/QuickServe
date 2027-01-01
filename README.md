@@ -2,6 +2,8 @@
 
 [![CI](https://github.com/revant123/quickserve/actions/workflows/ci.yml/badge.svg)](https://github.com/revant123/quickserve/actions/workflows/ci.yml)
 
+**Live demo: [quick-serve-rho.vercel.app](https://quick-serve-rho.vercel.app/)** (free hosting: the first visit after a quiet spell takes about a minute to wake up)
+
 **Built with Claude Code:** the agent wrote most of the code on feature branches; I planned each phase, reviewed every PR and merged all 24. [How I worked with it →](AI_WORKFLOW.md)
 
 A cloud-native food ordering and delivery platform built using Python, FastAPI, SQLAlchemy, and PostgreSQL. Developed with a modular monolith architecture, gradually incorporating Docker, CI/CD, Kubernetes, Terraform, monitoring, and FinOps practices.
@@ -14,7 +16,18 @@ It is built to learn three things properly:
 
 The business logic is modelled on how Zomato and Swiggy behave: restaurants must accept orders within a time limit, items can be switched off "until 6 pm", every bill is itemised with fees and GST, and payments are safe to retry. The centrepiece is the **stock / consumed / cycle** inventory design, which makes best sellers, sell-through, waste tracking and restock suggestions possible.
 
-**Stack:** Python 3.11+, FastAPI, SQLAlchemy 2.x (2.0-style API, pinned at 2.1.9), PostgreSQL 16, Redis 7, Alembic, pytest, Docker, Kubernetes (Gateway API, Envoy Gateway, cert-manager), Terraform, Prometheus, Grafana, OpenTelemetry and Jaeger, GitHub Actions, live on Render and Vercel (managed with Terraform); React + TypeScript apps for customers, restaurants and riders (Vite, TanStack Query) served by nginx. **317 backend tests**, all run against real PostgreSQL and Redis, including concurrency tests with real threads, attacks on the login system and Redis outages, plus **65 frontend tests** and end-to-end browser journeys.
+**Stack:** Python 3.11+, FastAPI, SQLAlchemy 2.x (2.0-style API, pinned at 2.1.9), PostgreSQL 16, Redis 7, Alembic, pytest, Docker, Kubernetes (Gateway API, Envoy Gateway, cert-manager), Terraform, Prometheus, Grafana, OpenTelemetry and Jaeger, GitHub Actions, live on Render and Vercel (managed with Terraform); React + TypeScript apps for customers, restaurants and riders (Vite, TanStack Query) served by nginx. The AI assistants use the OpenAI Agents SDK with Gemini, Groq or OpenAI. **906 passing tests: 747 backend tests**, all run against real PostgreSQL and Redis, including concurrency tests with real threads, attacks on the login system and Redis outages, plus **159 frontend tests** (Vitest, React Testing Library) and end-to-end browser journeys.
+
+## Highlights
+
+- **Three React apps** for customers, restaurants and riders, on one versioned REST API with JWT login and role-based access. The cart is stored on the server, so it follows the customer across devices.
+- **AI assistants for customers, stores, riders and admins:** 7 specialist agents with 41 tools over platform data. Each has its own instructions and can only use its role's tools ([how it works](#agentic-ai-phase-6-one-assistant-per-role-the-orchestrator)).
+- **Guardrails:** card numbers are blocked before they reach the model, and so is any rupee amount in an answer that no tool returned. Actions such as cancelling an order wait for the user to confirm.
+- **AI cost control:** the provider is a setting, not code. Tokens and estimated cost are recorded for every run, messages are limited per person and per day, and up to 20 reviews are labelled in one model request.
+- **Delivery slots** open only when riders and the kitchen are free. Nearby orders are batched into one trip, and orders a restaurant doesn't accept in time are rejected and refunded automatically.
+- **Order history is one query, however many orders.** Loading each order's restaurant and items separately would take 101 queries for 50 orders (the N+1 problem).
+- **Problem: two riders taking one trip deadlocked.** Fixed by locking the offer rows in one fixed order ([bug 14](#11-bugs-the-tests-caught-while-building-this)).
+- **Problem: the live model announced a handoff but never made it.** A keyword-based backstop now completes it, only within the user's role ([what testing found](#q-did-the-demo-work-on-the-live-site)).
 
 ---
 
@@ -139,7 +152,7 @@ python -m app.worker                # terminal 2 (venv active): runs the order t
 |---|---|
 | http://127.0.0.1:8000/health/ready | `{"status":"ready","database":"ok","redis":"ok"}` |
 | http://127.0.0.1:8000/docs | Swagger UI with every endpoint |
-| `pytest -q` (in another terminal, venv active) | `204 passed` |
+| `pytest -q` (in another terminal, venv active) | `747 passed` |
 
 ### Step 9: Place your first order in Swagger
 
@@ -585,7 +598,7 @@ flowchart LR
         pg["Start PostgreSQL 16 and Redis 7 service containers"] --> inst["pip install -r requirements-dev.lock"]
         inst --> lint["ruff check and ruff format --check"]
         lint --> mig["alembic upgrade head and alembic check"]
-        mig --> pyt["pytest: 204 tests"]
+        mig --> pyt["pytest: 747 tests"]
     end
 
     subgraph docker["job: docker"]
@@ -2920,7 +2933,7 @@ Open http://localhost:8002 and use **"Fill in the demo customer"** on the login 
 cd frontend
 npm ci
 npm run dev        # http://localhost:5180, changes show up instantly
-npm test           # the 38 tests
+npm test           # the 159 tests
 ```
 
 The app starts at Sector 22, Chandigarh. Tap the location at the top to switch to Sector 35, Phase 7 Mohali or your real location (rounded to about 10 m before it's sent).
@@ -5646,7 +5659,7 @@ PostgreSQL 16 and Redis 7 always, the same major versions as CI. With `--profile
 | `ruff check` and `ruff format --check` | Style arguments end; obvious bugs (unused imports, shadowed names) caught before review |
 | `alembic upgrade head` + `alembic check` | **Fails if someone changed a model but forgot to create a migration**, a very common production incident |
 | PostgreSQL 16 and Redis 7 **service containers** | Tests run against the same database and cache as production |
-| `pytest` | All 204 tests, including the concurrency, login-attack and Redis-outage tests |
+| `pytest` | All 747 tests, including the concurrency, login-attack and Redis-outage tests |
 | `concurrency: cancel-in-progress` | Two quick pushes cancel the older run instead of paying for both |
 | `timeout-minutes: 10` | A hung job can't burn CI minutes forever |
 | A second job, `docker`, in parallel | Builds the image and smoke-tests the whole stack in containers ([details](#q-what-does-the-ci-docker-job-prove-that-the-tests-dont)) |
@@ -5892,7 +5905,7 @@ quickserve/
 │   ├── show_sql.py               print the SQL our ORM code generates
 │   ├── trace_check.py            places an order and checks its trace in Jaeger (Phase 15)
 │   └── create_test_db.sql        runs on first Postgres container start
-├── tests/                        531 tests, real PostgreSQL and Redis (AI tests use a scripted model)
+├── tests/                        747 tests, real PostgreSQL and Redis (AI tests use a scripted model)
 ├── frontend/                     the apps (Phases 13-14): React + TypeScript (Vite)
 │   ├── src/api/                  openapi-fetch client, generated schema.d.ts, TanStack Query hooks
 │   ├── src/pages/                customer: home, search, menu, cart, checkout, order, my orders, login
