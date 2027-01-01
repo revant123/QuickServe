@@ -115,6 +115,37 @@ def release_for_order(db: Session, order_id: uuid.UUID) -> bool:
     return True
 
 
+def reapply(db: Session, order: Order) -> None:
+    """The order came back to life (its payment landed late): use the coupon again,
+    unless someone else has had the last use meanwhile. order_id is unique, so the
+    released row is switched back on rather than adding a second one."""
+    redemption = db.execute(
+        select(CouponRedemption)
+        .where(CouponRedemption.order_id == order.id, CouponRedemption.status == RedemptionStatus.RELEASED)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).scalar_one_or_none()
+    if redemption is None:
+        return
+    coupon = db.execute(
+        update(Coupon)
+        .where(
+            Coupon.id == redemption.coupon_id,
+            or_(Coupon.max_uses_total.is_(None), Coupon.times_used < Coupon.max_uses_total),
+        )
+        .values(times_used=Coupon.times_used + 1)
+        .returning(Coupon.max_uses_per_user, Coupon.first_order_only)
+    ).one_or_none()
+    if (
+        coupon is None
+        or _uses_by(db, redemption.coupon_id, order.customer_id) >= coupon.max_uses_per_user
+        or (coupon.first_order_only and _has_previous_order(db, order.customer_id, exclude=order.id))
+    ):
+        raise CouponRejected(f"{order.coupon_code} can't be used any more")
+    redemption.status = RedemptionStatus.APPLIED
+    redemption.released_at = None
+
+
 def create_coupon(db: Session, data: CouponCreate, user: User) -> Coupon:
     """Admins create platform-funded coupons (for all restaurants, or one).
     Owners create coupons for their own restaurant, which they pay for."""

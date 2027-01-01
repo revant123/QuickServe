@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.config import Settings, get_settings
 from app.core.exceptions import Conflict
 from app.database.session import transaction
-from app.modules.delivery import tracking
+from app.modules.delivery import presence, tracking
 from app.modules.delivery.availability import invalidate
 from app.modules.delivery.config import get_config
 from app.modules.delivery.dispatcher import kick
@@ -85,7 +85,10 @@ def set_status(db: Session, rider: User, body: RiderStatusIn) -> RiderProfile:
             profile.longitude = Decimal(str(body.location.lng))
         invalidate(db)  # riders changed: slot answers may change
     if body.online:
+        presence.beat(rider.id)  # before the pass below, or it would skip them as silent
         kick(db)  # a batch may have been waiting for exactly this rider
+    else:
+        presence.clear(rider.id)
     return profile
 
 
@@ -102,6 +105,7 @@ def heartbeat(db: Session, rider: User, location: GeoPoint) -> RiderProfile:
         profile.longitude = Decimal(str(location.lng))
         profile.last_seen_at = now
         tracking.record(db, profile, location, source, getattr(location, "accuracy_m", None), now)
+    presence.beat(rider.id)
     return profile
 
 

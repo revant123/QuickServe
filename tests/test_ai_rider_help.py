@@ -9,7 +9,7 @@ from decimal import Decimal
 
 from app.modules.ai import provider, rider_self
 from app.modules.ai.tools.rider_self_tools import RIDER_HELP_TOOLS
-from app.modules.delivery import riders
+from app.modules.delivery import presence, riders
 from app.modules.orders.model import Order
 from app.modules.orders.model import OrderStatus as S
 from app.modules.orders.service import change_status
@@ -122,6 +122,7 @@ def test_food_waiting_nearby_passes_every_check(db, rider, ready):
         "UPDATE rider_profiles SET account_status = 'ACTIVE', is_online = true, last_seen_at = now(), "
         f"latitude = {lat}, longitude = {lng}",
     )
+    presence.beat(rider.id)  # the app is open
     out = rider_self.why_no_offers(db, rider)
     assert out["first_problem"] is None, out
     assert out["checks"][-1]["detail"].startswith("1 pickup(s) within")

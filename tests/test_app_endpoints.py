@@ -2,11 +2,13 @@
 
 import uuid
 
-from sqlalchemy import text, update
+from sqlalchemy import select, text, update
+from sqlalchemy.orm import lazyload
 
-from app.modules.orders.model import Order
+from app.modules.orders.model import Order, OrderItem
 from app.modules.orders.service import list_my_orders, place_order
-from app.modules.users.model import Role
+from app.modules.restaurants.model import Restaurant
+from app.modules.users.model import Role, User
 from tests.conftest import TEST_PASSWORD
 from tests.helpers import order_payload
 from tests.test_orm_behaviour import count_queries
@@ -34,9 +36,10 @@ def test_my_orders_newest_first_with_restaurant_name_and_item_count(db, restaura
     assert rows[0].restaurant_name == restaurant.name
     assert rows[0].item_count == 4 and rows[1].item_count == 2
     assert rows[0].grand_total == second.grand_total
+    assert [(i.name, i.quantity) for i in rows[0].items] == [("Butter Naan", 1), ("Dal Makhani", 3)]
 
 
-def test_my_orders_is_one_query_however_many_orders(db, restaurant, make_item, customer):
+def test_my_orders_takes_three_queries_however_many_orders(db, restaurant, make_item, customer):
     item = make_item("Butter Naan", "50.00", stock=100)
     for _ in range(8):
         place_order(db, order_payload(restaurant, (item, 1)), customer)
@@ -45,8 +48,30 @@ def test_my_orders_is_one_query_however_many_orders(db, restaurant, make_item, c
     with count_queries() as queries:
         rows = list_my_orders(db, customer, limit=20, offset=0)
     assert len(rows) == 8
-    # Loading orders, then each one's restaurant and items, would be 1 + 2 x 8 = 17.
-    assert len(queries) == 1, queries
+    # Orders, dishes, restaurants. Order by order it would be 1 + 2 x 8 = 17.
+    assert len(queries) == 3, queries
+
+
+def test_a_page_of_50_orders_is_3_queries_not_101(db, restaurant, make_item, customer):
+    item = make_item("Butter Naan", "50.00", stock=100)
+    for _ in range(50):
+        place_order(db, order_payload(restaurant, (item, 2)), customer)
+    me = customer.id
+
+    db.expunge_all()
+    with count_queries() as one_by_one:  # the N+1 version, really run
+        mine = db.scalars(select(Order).where(Order.customer_id == me).options(lazyload(Order.items))).all()
+        for o in mine:
+            db.scalar(select(Restaurant.name).where(Restaurant.id == o.restaurant_id))
+            db.scalars(select(OrderItem).where(OrderItem.order_id == o.id)).all()
+    assert len(one_by_one) == 101
+
+    db.expunge_all()
+    user = db.get(User, me)
+    with count_queries() as queries:
+        rows = list_my_orders(db, user, limit=50, offset=0)
+    assert len(queries) == 3, queries
+    assert len(rows) == 50 and rows[0].items[0].model_dump() == {"name": "Butter Naan", "quantity": 2}
 
 
 def test_my_orders_http(client, restaurant, make_item, customer, owner):

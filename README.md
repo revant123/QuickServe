@@ -16,7 +16,7 @@ It is built to learn three things properly:
 
 The business logic is modelled on how Zomato and Swiggy behave: restaurants must accept orders within a time limit, items can be switched off "until 6 pm", every bill is itemised with fees and GST, and payments are safe to retry. The centrepiece is the **stock / consumed / cycle** inventory design, which makes best sellers, sell-through, waste tracking and restock suggestions possible.
 
-**Stack:** Python 3.11+, FastAPI, SQLAlchemy 2.x (2.0-style API, pinned at 2.1.9), PostgreSQL 16, Redis 7, Alembic, pytest, Docker, Kubernetes (Gateway API, Envoy Gateway, cert-manager), Terraform, Prometheus, Grafana, OpenTelemetry and Jaeger, GitHub Actions, live on Render and Vercel (managed with Terraform); React + TypeScript apps for customers, restaurants and riders (Vite, TanStack Query) served by nginx. The AI assistants use the OpenAI Agents SDK with Gemini, Groq or OpenAI. **906 passing tests: 747 backend tests**, all run against real PostgreSQL and Redis, including concurrency tests with real threads, attacks on the login system and Redis outages, plus **159 frontend tests** (Vitest, React Testing Library) and end-to-end browser journeys.
+**Stack:** Python 3.11+, FastAPI, SQLAlchemy 2.x (2.0-style API, pinned at 2.1.9), PostgreSQL 16, Redis 7, Alembic, pytest, Docker, Kubernetes (Gateway API, Envoy Gateway, cert-manager), Terraform, Prometheus, Grafana, OpenTelemetry and Jaeger, GitHub Actions, live on Render and Vercel (managed with Terraform); React + TypeScript apps for customers, restaurants and riders (Vite, TanStack Query) served by nginx. The AI assistants use the OpenAI Agents SDK with Gemini, Groq or OpenAI. **927 passing tests: 767 backend tests**, all run against real PostgreSQL and Redis, including concurrency tests with real threads, attacks on the login system and Redis outages, plus **160 frontend tests** (Vitest, React Testing Library) and end-to-end browser journeys.
 
 ## Highlights
 
@@ -25,7 +25,9 @@ The business logic is modelled on how Zomato and Swiggy behave: restaurants must
 - **Guardrails:** card numbers are blocked before they reach the model, and so is any rupee amount in an answer that no tool returned. Actions such as cancelling an order wait for the user to confirm.
 - **AI cost control:** the provider is a setting, not code. Tokens and estimated cost are recorded for every run, messages are limited per person and per day, and up to 20 reviews are labelled in one model request.
 - **Delivery slots** open only when riders and the kitchen are free. Nearby orders are batched into one trip, and orders a restaurant doesn't accept in time are rejected and refunded automatically.
-- **Order history is one query, however many orders.** Loading each order's restaurant and items separately would take 101 queries for 50 orders (the N+1 problem).
+- **Order history takes 3 queries, not 101.** For a page of 50 orders with their dishes, `selectinload` fetches orders, dishes and restaurants in one query each, instead of two more per order (the N+1 problem). A test runs both versions and counts.
+- **Late payments are never lost.** If a payment lands after the hold on the stock expired, the stock, slot and coupon are reserved again; if anything is gone, the money is returned ([how](#q-what-if-the-payment-lands-after-the-hold-expired)).
+- **Offline riders don't hold up food.** The rider app beats every 10 seconds into a Redis key that lives for 30. When it goes silent, its unanswered offer moves to the next rider.
 - **Problem: two riders taking one trip deadlocked.** Fixed by locking the offer rows in one fixed order ([bug 14](#11-bugs-the-tests-caught-while-building-this)).
 - **Problem: the live model announced a handoff but never made it.** A keyword-based backstop now completes it, only within the user's role ([what testing found](#q-did-the-demo-work-on-the-live-site)).
 
@@ -152,7 +154,7 @@ python -m app.worker                # terminal 2 (venv active): runs the order t
 |---|---|
 | http://127.0.0.1:8000/health/ready | `{"status":"ready","database":"ok","redis":"ok"}` |
 | http://127.0.0.1:8000/docs | Swagger UI with every endpoint |
-| `pytest -q` (in another terminal, venv active) | `747 passed` |
+| `pytest -q` (in another terminal, venv active) | `767 passed` |
 
 ### Step 9: Place your first order in Swagger
 
@@ -557,6 +559,7 @@ stateDiagram-v2
     [*] --> PLACED: order placed, stock reserved
     PLACED --> PAID: payment succeeds
     PLACED --> PAYMENT_FAILED: pay_by passes, stock released
+    PAYMENT_FAILED --> PAID: payment lands late, everything reserved again
     PLACED --> CANCELLED: customer cancels, stock released
     PAID --> ACCEPTED: restaurant accepts
     PAID --> REJECTED: restaurant rejects or 4 minute timeout, stock released and refund
@@ -598,7 +601,7 @@ flowchart LR
         pg["Start PostgreSQL 16 and Redis 7 service containers"] --> inst["pip install -r requirements-dev.lock"]
         inst --> lint["ruff check and ruff format --check"]
         lint --> mig["alembic upgrade head and alembic check"]
-        mig --> pyt["pytest: 747 tests"]
+        mig --> pyt["pytest: 767 tests"]
     end
 
     subgraph docker["job: docker"]
@@ -957,6 +960,15 @@ CREATE UNIQUE INDEX uq_payments_one_success_per_order ON payments (order_id) WHE
 
 Failed attempts are kept, and the customer can retry with a new key until `pay_by`. A concurrency test found a real bug here; see section 11.
 
+### Q: What if the payment lands after the hold expired?
+
+It happens with real money: the customer approves a UPI request a minute after the 10-minute window closed. By then the timeout job has cancelled the order and put the dishes back on sale. Simply refusing would leave a charge nobody handles, so `pay()` does one of two things, under the order's row lock:
+
+1. **Keep the order.** Up to 15 minutes late (`LATE_PAYMENT_GRACE_SECONDS`), it reserves everything again with the same atomic updates as a new order: each dish, a delivery slot, the coupon. All of it works, and the order goes to `PAID`, or none of it does (a savepoint).
+2. **Return the money.** If a dish sold out, no slot is left, the coupon is used up, the restaurant closed or the payment is later than that, it's recorded as `REFUNDED` with the reason, and the stock is left as it was.
+
+The gateway is simulated, so "return" means the payment row is marked `REFUNDED`. `tests/test_late_payments.py` covers each case, including two late payments racing for the last portion: one wins, the other is refunded.
+
 ---
 
 ## 7. Login, tokens and permissions
@@ -1112,6 +1124,7 @@ Redis is an in-memory key-value store: reads and writes take microseconds, keys 
 | `login:fail:email:<email>` | Failed logins for one account | 15 minutes from the first failure |
 | `login:fail:ip:<ip>` | Failed logins from one IP address | 15 minutes from the first failure |
 | `auth:revoked:<token id>` | A token that was logged out | When that token would have expired anyway |
+| `rider:online:<rider id>` | The rider app is open (a heartbeat every 10 s) | 30 seconds (`RIDER_PRESENCE_TTL_SECONDS`) |
 
 PostgreSQL stays the **source of truth** for everything that matters: orders, stock and money never live only in Redis. You can look inside while the app runs with `docker compose exec redis redis-cli --scan`.
 
@@ -2933,7 +2946,7 @@ Open http://localhost:8002 and use **"Fill in the demo customer"** on the login 
 cd frontend
 npm ci
 npm run dev        # http://localhost:5180, changes show up instantly
-npm test           # the 159 tests
+npm test           # the 160 tests
 ```
 
 The app starts at Sector 22, Chandigarh. Tap the location at the top to switch to Sector 35, Phase 7 Mohali or your real location (rounded to about 10 m before it's sent).
@@ -5254,6 +5267,8 @@ flowchart TB
 
 **Who counts as available.** A rider whose app said "online" **and** has reported in the last 20 minutes (`rider_stale_minutes`). The app sends its location every 30 seconds. If it was killed, or the phone died, the heartbeats stop and the rider drops out by themselves. Nobody has to remember to go offline.
 
+**Who gets offers is stricter.** Twenty minutes is right for planning slots, but far too slow for an offer: a dead phone would be offered trip after trip, holding each one for 45 seconds. So the app also sends `POST /rider/heartbeat` every 10 seconds, which sets a Redis key that expires after **30 seconds** (`app/modules/delivery/presence.py`). A rider without that key gets no offers, and an offer they haven't answered is taken back at the next dispatch pass (every 15 s, or sooner after an event) and goes to the next rider. If Redis is down, the 20-minute rule is used alone. Browsers slow down timers in a tab that has been hidden for a few minutes, so a rider has to keep the app on screen to keep getting offers.
+
 **What each rider already has.** For every online rider, `supply.snapshot` works out **when they'll be free and where they'll be**: ride to the restaurant (unless they've already picked up), wait until the food is ready, then each door in order, plus 3 minutes per handover. A rider with nothing on is free now, where they are. A rider who never shared a location is assumed to be 2 km from any restaurant (`assumed_rider_distance_km`). Their **vehicle capacity** (`max_orders`, 1–4, set by an admin) caps how many orders they can carry at once.
 
 **The question, asked as a simulation, not a count.** "Are there riders?" is the wrong question: three riders 10 km away can't make a 7:30 promise. So the check builds the plan:
@@ -5373,7 +5388,8 @@ Phase 14's partial unique index "one active order per rider" no longer fits, sin
 | POST | `/orders`, `/orders/quote` | customer | New field `delivery_slot_start` (null = ASAP). The quote adds `slot_available`; the order is refused with the generic `409` |
 | GET | `/rider/me` | rider | Online?, the offer to answer, the batch in hand (stops in order), today's earnings |
 | PUT | `/rider/status` | rider | Go online (with location; `409` if the rider has never said where they are) or offline (`409` while holding a delivery; an open offer lapses) |
-| POST | `/rider/location` | rider | Heartbeat every ~30 s while online, and how the rider moves their chosen spot |
+| POST | `/rider/location` | rider | Location every ~30 s while online, and how the rider moves their chosen spot |
+| POST | `/rider/heartbeat` | rider | "The app is open", every 10 s while online; kept in Redis for 30 s |
 | GET | `/rider/nearby` | rider | **Orders near you:** finished batches at restaurants within the pickup radius, grouped by restaurant (section 15) |
 | POST | `/rider/batches/{id}/take` | rider | Take a batch from the board, first come first served (`409` if taken, out of range, or too big for the bag) |
 | POST | `/rider/offers/{id}/accept`, `/reject` | rider | Answer an offer (`409` if it expired) |
@@ -5659,7 +5675,7 @@ PostgreSQL 16 and Redis 7 always, the same major versions as CI. With `--profile
 | `ruff check` and `ruff format --check` | Style arguments end; obvious bugs (unused imports, shadowed names) caught before review |
 | `alembic upgrade head` + `alembic check` | **Fails if someone changed a model but forgot to create a migration**, a very common production incident |
 | PostgreSQL 16 and Redis 7 **service containers** | Tests run against the same database and cache as production |
-| `pytest` | All 747 tests, including the concurrency, login-attack and Redis-outage tests |
+| `pytest` | All 767 tests, including the concurrency, login-attack and Redis-outage tests |
 | `concurrency: cancel-in-progress` | Two quick pushes cancel the older run instead of paying for both |
 | `timeout-minutes: 10` | A hung job can't burn CI minutes forever |
 | A second job, `docker`, in parallel | Builds the image and smoke-tests the whole stack in containers ([details](#q-what-does-the-ci-docker-job-prove-that-the-tests-dont)) |
@@ -5905,7 +5921,7 @@ quickserve/
 │   ├── show_sql.py               print the SQL our ORM code generates
 │   ├── trace_check.py            places an order and checks its trace in Jaeger (Phase 15)
 │   └── create_test_db.sql        runs on first Postgres container start
-├── tests/                        747 tests, real PostgreSQL and Redis (AI tests use a scripted model)
+├── tests/                        767 tests, real PostgreSQL and Redis (AI tests use a scripted model)
 ├── frontend/                     the apps (Phases 13-14): React + TypeScript (Vite)
 │   ├── src/api/                  openapi-fetch client, generated schema.d.ts, TanStack Query hooks
 │   ├── src/pages/                customer: home, search, menu, cart, checkout, order, my orders, login
@@ -5983,7 +5999,7 @@ quickserve/
 | POST | `/cart/merge` | customer | Fold the guest cart in after login; reports combined, capped, skipped, or a restaurant conflict |
 | POST | `/cart/validate` | customer | Re-check now (checkout does this); `acknowledge_prices` clears price notices |
 | POST | `/orders` | customer | Place an order (reserves stock, all or nothing) |
-| GET | `/orders?limit=&offset=` | customer | Your orders, newest first, with restaurant name and item count (one query) |
+| GET | `/orders?limit=&offset=` | customer | Your orders, newest first, with restaurant name, dishes and item count (three queries) |
 | GET | `/orders/{id}`, `/orders/{id}/timeline` | its customer, owner, its rider, admin | Order with bill (the delivery code only for its customer); status history |
 | PATCH | `/orders/{id}/status` | owner, its rider, admin | Status changes allowed for your role; `DELIVERED` needs the customer's `delivery_code` |
 | GET | `/restaurants/{id}/delivery-slots?lat=&lng=` | logged in | Delivery windows, each just available or not; `POST /orders` takes `delivery_slot_start` (null = ASAP) |

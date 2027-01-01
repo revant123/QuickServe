@@ -8,8 +8,8 @@ from datetime import datetime, timedelta
 from decimal import Decimal
 
 from opentelemetry import trace
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import Session, selectinload
 
 from app.core.config import Settings, get_settings
 from app.core.exceptions import (
@@ -44,7 +44,7 @@ from app.modules.menu import repository as menu_repo
 from app.modules.menu.model import MenuItem
 from app.modules.orders import repository as repo
 from app.modules.orders.model import Order, OrderItem, OrderStatus, OrderStatusEvent
-from app.modules.orders.schema import OrderCreate, OrderSummary, TimeoutReport
+from app.modules.orders.schema import OrderCreate, OrderSummary, OrderSummaryItem, TimeoutReport
 from app.modules.orders.state_machine import (
     ACTORS,
     AUTO_REJECT_REASON,
@@ -302,47 +302,40 @@ def get_order(db: Session, order_id: uuid.UUID, user: User) -> Order:
 
 
 def list_my_orders(db: Session, user: User, limit: int, offset: int) -> list[OrderSummary]:
-    """The customer app's "My orders": one query for the whole page.
+    """The customer app's "My orders", with the dishes in each order.
 
-    The tempting version loads each order, then its restaurant, then its items:
-    1 + 2N queries for N orders (the N+1 problem). Here a JOIN brings the
-    restaurant's name and a correlated subquery counts the items, so a page of
-    20 orders is one round trip. ix_orders_customer_newest returns the rows
-    already newest first.
+    The tempting version loads the orders, then each one's restaurant, then each
+    one's dishes: 1 + 2N queries, so 101 for a page of 50 (the N+1 problem).
+    selectinload() fetches each of those for the whole page at once (WHERE ... IN),
+    so it's always three: orders, dishes, restaurants. ix_orders_customer_newest
+    returns the rows already newest first.
     """
-    item_count = (
-        select(func.coalesce(func.sum(OrderItem.quantity), 0))
-        .where(OrderItem.order_id == Order.id)
-        .correlate(Order)
-        .scalar_subquery()
-    )
-    rows = db.execute(
-        select(
-            Order.id,
-            Order.restaurant_id,
-            Restaurant.name,
-            Order.status,
-            Order.grand_total,
-            item_count,
-            Order.created_at,
-        )
-        .join(Restaurant, Restaurant.id == Order.restaurant_id)
+    orders = db.execute(
+        select(Order)
         .where(Order.customer_id == user.id)
+        .options(
+            selectinload(Order.items),
+            selectinload(Order.restaurant).load_only(Restaurant.name),
+        )
         .order_by(Order.created_at.desc(), Order.id)
         .limit(limit)
         .offset(offset)
-    ).all()
+    ).scalars()
     return [
         OrderSummary(
-            id=r[0],
-            restaurant_id=r[1],
-            restaurant_name=r[2],
-            status=r[3],
-            grand_total=r[4],
-            item_count=r[5],
-            created_at=r[6],
+            id=o.id,
+            restaurant_id=o.restaurant_id,
+            restaurant_name=o.restaurant.name,
+            status=o.status,
+            grand_total=o.grand_total,
+            item_count=sum(line.quantity for line in o.items),
+            items=[
+                OrderSummaryItem(name=line.item_name, quantity=line.quantity)
+                for line in sorted(o.items, key=lambda line: line.item_name)
+            ],
+            created_at=o.created_at,
         )
-        for r in rows
+        for o in orders
     ]
 
 
@@ -428,12 +421,50 @@ def _record_waste(db: Session, order: Order) -> None:
         menu_repo.add_to_cycle_counter(db, line.menu_item_id, line.cycle_no, wasted=line.quantity)
 
 
-def mark_paid(db: Session, order: Order, now: datetime, settings: Settings | None = None) -> None:
+def revive_for_late_payment(db: Session, order: Order, customer: User, now: datetime, settings: Settings) -> None:
+    """The order expired unpaid and gave everything back, and now its payment has
+    landed. Take it all again: stock, a delivery slot, the coupon. Raises a
+    DomainError if any of it is gone; the caller undoes the rest (a savepoint)
+    and returns the money.
+
+    The customer keeps the price they paid, even if the menu changed since.
+    Same order of locks as place_order: dishes by id, then the slot, then the coupon.
+    """
+    restaurant = db.get(Restaurant, order.restaurant_id)
+    if not restaurant.is_open:
+        raise Conflict("Restaurant is not accepting orders right now")
+    for line in sorted(order.items, key=lambda i: i.menu_item_id):
+        row = menu_repo.consume_atomically(db, line.menu_item_id, order.restaurant_id, line.quantity)
+        if row is None:
+            raise _why_unavailable(db, line.menu_item_id, order.restaurant_id, line.quantity)
+        line.cycle_no = row.cycle_no  # the dish may have been restocked since
+    if order.slot_start is not None:
+        slot, _ = slots.book(
+            db,
+            restaurant,
+            float(order.delivery_latitude),
+            float(order.delivery_longitude),
+            order.distance_km,
+            None if order.is_asap else order.slot_start,
+            now,
+            settings,
+        )
+        order.slot_start, order.slot_end = slot.start, slot.end
+        order.capacity_released_at = None  # it holds a kitchen place again
+    if order.coupon_code:
+        coupons.reapply(db, order)
+    order.cancel_reason = None
+    db.flush()
+
+
+def mark_paid(
+    db: Session, order: Order, now: datetime, settings: Settings | None = None, note: str | None = None
+) -> None:
     """Called by the payments module, inside its transaction, after a successful charge."""
     settings = settings or get_settings()
     order.paid_at = now
     order.accept_by = now + timedelta(seconds=settings.restaurant_accept_timeout_seconds)
-    _apply(db, order, OrderStatus.PAID, "system")
+    _apply(db, order, OrderStatus.PAID, "system", note)
 
 
 def lock_order(db: Session, order_id: uuid.UUID) -> Order:

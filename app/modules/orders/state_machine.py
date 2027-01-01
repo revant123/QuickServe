@@ -16,11 +16,14 @@ ALLOWED = {
     S.DELIVERED: set(),
     S.CANCELLED: set(),
     S.REJECTED: set(),
-    S.PAYMENT_FAILED: set(),
+    # Only when the payment lands late and everything could be reserved again
+    # (orders.service.revive_for_late_payment).
+    S.PAYMENT_FAILED: {S.PAID},
 }
 
-TERMINAL = {s for s, nxt in ALLOWED.items() if not nxt}
 FAILED_ENDINGS = {S.CANCELLED, S.REJECTED, S.PAYMENT_FAILED}
+# Over, as far as anyone looking at the order is concerned.
+TERMINAL = FAILED_ENDINGS | {S.DELIVERED}
 
 # Before cooking starts, a failed order gives its units back to stock.
 # After cooking starts, the food exists: it can't be resold, so it is counted as waste.

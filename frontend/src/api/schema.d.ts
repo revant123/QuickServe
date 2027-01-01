@@ -1982,6 +1982,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/rider/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Rider Heartbeat
+         * @description Riders. "The app is open", every 10 s while online. Kept only in Redis, for
+         *     30 s: miss it, and offers go to the next rider until the app is back.
+         */
+        post: operations["rider_heartbeat_api_v1_rider_heartbeat_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/rider/location": {
         parameters: {
             query?: never;
@@ -1993,7 +2014,7 @@ export interface paths {
         put?: never;
         /**
          * Rider Location
-         * @description Riders. The app's heartbeat while online (every ~30 s, 15 s on a trip), and
+         * @description Riders. The app's location while online (every ~30 s, 15 s on a trip), and
          *     how the rider moves their chosen location. Silent for 20 minutes = offline.
          *     `source` GPS or MANUAL and `accuracy_m` are optional; while online or
          *     delivering the point is also kept for live tracking (30 days).
@@ -4108,6 +4129,8 @@ export interface components {
             id: string;
             /** Item Count */
             item_count: number;
+            /** Items */
+            items: components["schemas"]["OrderSummaryItem"][];
             /**
              * Restaurant Id
              * Format: uuid
@@ -4116,6 +4139,16 @@ export interface components {
             /** Restaurant Name */
             restaurant_name: string;
             status: components["schemas"]["OrderStatus"];
+        };
+        /**
+         * OrderSummaryItem
+         * @description One dish in the order history: "2 x Butter Naan".
+         */
+        OrderSummaryItem: {
+            /** Name */
+            name: string;
+            /** Quantity */
+            quantity: number;
         };
         /**
          * OwnerAccountStatus
@@ -9279,6 +9312,24 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
                 };
+            };
+        };
+    };
+    rider_heartbeat_api_v1_rider_heartbeat_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

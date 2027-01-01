@@ -31,6 +31,9 @@ const NAV: NavItem[] = [
 // On a trip the app reports more often, so the admin's map can draw the route.
 const HEARTBEAT_MS = 30_000
 const HEARTBEAT_ON_TRIP_MS = 15_000
+// "The app is open". The server keeps it for 30 s, so three missed beats in a
+// row and an unanswered offer goes to the next rider.
+const PRESENCE_MS = 10_000
 
 export function RiderApp() {
   const { user, logout } = useAuth()
@@ -73,9 +76,27 @@ function mapsLink(lat: string | null | undefined, lng: string | null | undefined
   return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(destination)}`
 }
 
+/** While online, tell the server the app is open. Browsers slow timers down in a
+ * hidden tab, so a beat also goes out the moment the rider comes back to it. */
+function usePresence(online: boolean) {
+  useEffect(() => {
+    if (!online) return
+    const beat = () => void api.POST('/api/v1/rider/heartbeat').catch(() => undefined) // offline: the next one retries
+    const onShow = () => {
+      if (document.visibilityState === 'visible') beat()
+    }
+    beat()
+    const t = setInterval(beat, PRESENCE_MS)
+    document.addEventListener('visibilitychange', onShow)
+    return () => {
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', onShow)
+    }
+  }, [online])
+}
+
 /** While online, tell the server where we are every 30 s (15 s on a trip).
- * That's also how it knows the app is still open: no heartbeat for 20 minutes
- * counts as offline. A rider who picked an area (not GPS) stays at that spot
+ * Silent for 20 minutes counts as offline (usePresence is the quick check). A rider who picked an area (not GPS) stays at that spot
  * until they change it. Returns when the location was last sent, for the
  * "location shared" note: sharing is never hidden from the rider. */
 function useHeartbeat(online: boolean, onTrip: boolean, spot: Spot | null): Date | null {
@@ -117,6 +138,7 @@ export function RiderHome() {
   const day = useRiderDay()
   const [spot, setSpot] = useState<Spot | null>(loadSpot)
   const onTrip = (day.data?.active.length ?? 0) > 0
+  usePresence((day.data?.online ?? false) || onTrip)
   const sentAt = useHeartbeat((day.data?.online ?? false) || onTrip, onTrip, spot)
 
   if (day.isPending) return <Loading label="Checking your deliveries" />

@@ -2,6 +2,7 @@ import enum
 import uuid
 from datetime import datetime
 from decimal import Decimal
+from typing import TYPE_CHECKING
 
 from sqlalchemy import (
     CheckConstraint,
@@ -19,6 +20,9 @@ from sqlalchemy import (
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, Timestamps, UUIDPrimaryKey
+
+if TYPE_CHECKING:
+    from app.modules.restaurants.model import Restaurant
 
 
 class OrderStatus(str, enum.Enum):
@@ -95,6 +99,8 @@ class Order(UUIDPrimaryKey, Timestamps, Base):
     items: Mapped[list["OrderItem"]] = relationship(
         back_populates="order", cascade="all, delete-orphan", lazy="selectin"
     )
+    # Read-only, and never loaded by accident: ask for it with selectinload().
+    restaurant: Mapped["Restaurant"] = relationship("Restaurant", viewonly=True, lazy="raise")
     events: Mapped[list["OrderStatusEvent"]] = relationship(
         back_populates="order",
         cascade="all, delete-orphan",

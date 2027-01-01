@@ -97,6 +97,13 @@ class OrderOut(BaseModel):
     delivery_code: str | None = None
 
 
+class OrderSummaryItem(BaseModel):
+    """One dish in the order history: "2 x Butter Naan"."""
+
+    name: str
+    quantity: int
+
+
 class OrderSummary(BaseModel):
     """One row of "My orders": enough for the list, without every bill line."""
 
@@ -106,6 +113,7 @@ class OrderSummary(BaseModel):
     status: OrderStatus
     grand_total: Decimal
     item_count: int
+    items: list[OrderSummaryItem]
     created_at: datetime
 
 

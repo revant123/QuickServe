@@ -6,14 +6,17 @@ an Idempotency-Key header, the retry carries the same key, and we return the
 first result instead of creating a second charge.
 """
 
+import logging
 import uuid
+from datetime import datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, lazyload
 
-from app.core.config import Settings
-from app.core.exceptions import Conflict, NotFound
+from app.core.config import Settings, get_settings
+from app.core.exceptions import Conflict, DomainError, NotFound
+from app.core.logging import log_event
 from app.core.metrics import PAYMENTS, after_commit
 from app.database.session import transaction
 from app.modules.menu.repository import db_now
@@ -22,6 +25,8 @@ from app.modules.orders.model import Order, OrderStatus
 from app.modules.payments.model import Payment, PaymentStatus
 from app.modules.payments.schema import SimulatedOutcome
 from app.modules.users.model import User
+
+log = logging.getLogger("quickserve.payments")
 
 
 def _by_key(db: Session, key: str) -> Payment | None:
@@ -40,6 +45,7 @@ def pay(
 
     Only the customer who placed the order can pay for it.
     """
+    settings = settings or get_settings()
     # Only the owner is checked here, so don't load the order's items: the
     # relationship is eager (selectin), and a trace showed order_items being read
     # twice per payment, here and again under the lock below (Phase 15).
@@ -67,12 +73,15 @@ def pay(
                     raise Conflict("This Idempotency-Key was already used for a different order")
                 return winner, True
             now = db_now(db)
-            if order.status is not OrderStatus.PLACED:
-                raise Conflict(f"Order is {order.status.value}; it cannot be paid")
-            if now > order.pay_by:
-                raise Conflict("The payment window for this order has expired")
-
             ok = outcome is SimulatedOutcome.success
+            if order.status not in (OrderStatus.PLACED, OrderStatus.PAYMENT_FAILED):
+                raise Conflict(f"Order is {order.status.value}; it cannot be paid")
+            late = order.status is OrderStatus.PAYMENT_FAILED or now > order.pay_by
+            if late and not ok:
+                raise Conflict("The payment window for this order has expired")
+            if late:
+                return _land_late(db, order, idempotency_key, customer, now, settings), False
+
             payment = Payment(
                 order_id=order.id,
                 amount=order.grand_total,
@@ -95,6 +104,45 @@ def pay(
             return winner, True
         raise Conflict("This order already has a successful payment") from None
     return payment, False
+
+
+def _land_late(
+    db: Session, order: Order, idempotency_key: str, customer: User, now: datetime, settings: Settings
+) -> Payment:
+    """The money arrived after the hold on the stock ran out. Keep the order if
+    everything can be reserved again; otherwise give the money back. Either way
+    the payment is recorded: money must never arrive without a trace.
+
+    Inside pay()'s transaction, holding the order's row lock, so the timeout job
+    can't expire the order halfway through."""
+    returned_because = None
+    if now > order.pay_by + timedelta(seconds=settings.late_payment_grace_seconds):
+        returned_because = "it arrived too long after the order expired"
+    elif order.status is OrderStatus.PAYMENT_FAILED:
+        try:
+            # A savepoint: if the second dish is gone, the first one goes back.
+            with db.begin_nested():
+                orders.revive_for_late_payment(db, order, customer, now, settings)
+        except DomainError as exc:
+            returned_because = exc.message
+    # else: still PLACED, the timeout job hasn't run yet, so the stock is still held.
+
+    payment = Payment(
+        order_id=order.id,
+        amount=order.grand_total,
+        status=PaymentStatus.REFUNDED if returned_because else PaymentStatus.SUCCESS,
+        idempotency_key=idempotency_key,
+        provider_reference=f"MOCK-{uuid.uuid4().hex[:12].upper()}",
+        failure_reason=f"Payment returned: {returned_because}"[:300] if returned_because else None,
+    )
+    db.add(payment)
+    db.flush()
+    result = "returned" if returned_because else "success"
+    after_commit(db, lambda: PAYMENTS.labels(result).inc())
+    if not returned_because:
+        orders.mark_paid(db, order, now, settings, note="Payment landed late; the order was kept")
+    log_event(log, logging.INFO, "late payment", order_id=order.id, result=result, reason=returned_because)
+    return payment
 
 
 def list_for_order(db: Session, order_id: uuid.UUID, user: User) -> list[Payment]:

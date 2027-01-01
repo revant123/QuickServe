@@ -48,6 +48,34 @@ describe('My orders', () => {
     })
   })
 
+  it('shows the dishes in each past order', async () => {
+    sessionStorage.setItem('qs.token', 'test-token')
+    fakeApi((url) => {
+      if (url.pathname === '/api/v1/users/me') return { body: CUSTOMER }
+      if (url.pathname === '/api/v1/orders')
+        return {
+          body: [
+            {
+              id: 'o1',
+              restaurant_id: 'r1',
+              restaurant_name: 'Pal Dhaba',
+              status: 'DELIVERED',
+              grand_total: '420.00',
+              item_count: 3,
+              items: [
+                { name: 'Butter Naan', quantity: 2 },
+                { name: 'Dal Makhani', quantity: 1 },
+              ],
+              created_at: '2027-01-01T10:00:00Z',
+            },
+          ],
+        }
+      return undefined
+    })
+    renderAt('/orders', [{ path: '/orders', element: <OrdersPage /> }])
+    expect(await screen.findByText('2 × Butter Naan, 1 × Dal Makhani')).toBeInTheDocument()
+  })
+
   it("doesn't offer it to someone logged out", async () => {
     fakeApi(() => undefined)
     renderAt('/orders', [{ path: '/orders', element: <OrdersPage /> }])

@@ -2,7 +2,8 @@
 
 Batches are FINAL before any rider sees them. The order of work in one pass:
 
-  1. expire offers nobody answered in time
+  1. expire offers nobody answered in time, and offers to riders whose app has
+     gone silent (no Redis heartbeat for 30 s, presence.py)
   2. batch READY orders that have no batch yet (greedy insertion, planning.py).
      A batch is finalized when it's full, when its oldest order has waited the
      batching window (60-90 s), or when waiting any longer would break a
@@ -43,6 +44,7 @@ from app.core.exceptions import Conflict, InvalidTransition, NotFound
 from app.core.logging import log_event
 from app.core.tracing import tracer
 from app.database.session import transaction
+from app.modules.delivery import presence
 from app.modules.delivery.availability import invalidate
 from app.modules.delivery.config import assumed_minutes, get_config, road_km, rules
 from app.modules.delivery.config import travel as make_travel
@@ -69,6 +71,7 @@ log = logging.getLogger("quickserve.dispatch")
 DISPATCH_LOCK = 18_002
 # The reason on an offer that lapsed because a nearby rider took the batch from the board.
 TAKEN = "Taken by a rider nearby"
+WENT_SILENT = "Rider's app stopped responding"
 
 
 @dataclass
@@ -88,10 +91,10 @@ def _live_assignment_for_batch():
 
 
 def free_riders(db: Session, now: datetime, cfg) -> list[RiderProfile]:
-    """Online, recently seen, and not holding a live offer, a batch, or an old-style order."""
+    """Online, app open right now (presence.py), and not holding a live offer, a batch, or an old-style order."""
     has_live = exists().where(RiderAssignment.rider_id == RiderProfile.user_id, RiderAssignment.status.in_(LIVE))
     has_order = exists().where(Order.rider_id == RiderProfile.user_id, Order.status.in_(ACTIVE))
-    return list(
+    riders = list(
         db.execute(
             select(RiderProfile)
             .join(User, User.id == RiderProfile.user_id)
@@ -105,14 +108,40 @@ def free_riders(db: Session, now: datetime, cfg) -> list[RiderProfile]:
             )
         ).scalars()
     )
+    gone = _silent(db, [p.user_id for p in riders])
+    return [p for p in riders if p.user_id not in gone]
+
+
+def _silent(db: Session, rider_ids: list[uuid.UUID]) -> set[uuid.UUID]:
+    """Riders with no heartbeat in the last 30 s. The simulated demo fleet has no
+    phones to go quiet: it's exempt."""
+    if not rider_ids:
+        return set()
+    return presence.silent(rider_ids) - set(db.execute(fleet_users()).scalars())
 
 
 def _expire_offers(db: Session, now: datetime) -> int:
-    return len(
+    timed_out = len(
         db.execute(
             update(RiderAssignment)
             .where(RiderAssignment.status == AssignmentStatus.OFFERED, RiderAssignment.expires_at < now)
             .values(status=AssignmentStatus.EXPIRED, responded_at=now, reason="No answer in time")
+            .returning(RiderAssignment.id)
+        ).all()
+    )
+    # Don't wait out the clock for a phone that's off: the offer moves on now.
+    # EXPIRED, not REJECTED, so they can be asked again once they're back.
+    open_to = list(
+        db.execute(select(RiderAssignment.rider_id).where(RiderAssignment.status == AssignmentStatus.OFFERED)).scalars()
+    )
+    gone = _silent(db, open_to)
+    if not gone:
+        return timed_out
+    return timed_out + len(
+        db.execute(
+            update(RiderAssignment)
+            .where(RiderAssignment.status == AssignmentStatus.OFFERED, RiderAssignment.rider_id.in_(gone))
+            .values(status=AssignmentStatus.EXPIRED, responded_at=now, reason=WENT_SILENT)
             .returning(RiderAssignment.id)
         ).all()
     )

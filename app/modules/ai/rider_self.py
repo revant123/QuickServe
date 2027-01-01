@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 
 from app.core.config import Settings, get_settings
 from app.database.session import transaction
-from app.modules.delivery import nearby, riders
+from app.modules.delivery import nearby, presence, riders
 from app.modules.delivery.config import get_config
 from app.modules.delivery.model import AssignmentStatus, RiderAccountStatus, RiderAssignment
 from app.modules.menu.repository import db_now
@@ -188,6 +188,9 @@ def why_no_offers(db: Session, rider: User, settings: Settings | None = None) ->
     cfg = get_config(db)
     now = db_now(db)
     stale = timedelta(minutes=cfg.rider_stale_minutes)
+    reporting = (
+        profile.last_seen_at is not None and now - profile.last_seen_at <= stale and not presence.silent([rider.id])
+    )
     has_trip = db.scalar(select(func.count()).where(Order.rider_id == rider.id, Order.status.in_(ACTIVE))) > 0
     offer_waiting = (
         db.scalar(
@@ -214,10 +217,10 @@ def why_no_offers(db: Session, rider: User, settings: Settings | None = None) ->
         ),
         (
             "The app is reporting your location",
-            profile.last_seen_at is not None and now - profile.last_seen_at <= stale,
+            reporting,
             "Reporting."
-            if profile.last_seen_at is not None and now - profile.last_seen_at <= stale
-            else f"The app hasn't reported in the last {cfg.rider_stale_minutes} minutes. Keep it open with location on.",
+            if reporting
+            else "We haven't heard from the app recently. Keep it open on your screen with location on.",
         ),
         (
             "No trip or offer in hand",

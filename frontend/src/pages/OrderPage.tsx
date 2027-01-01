@@ -128,6 +128,12 @@ export function OrderPage() {
             </section>
           )}
 
+          {lastPayment?.status === 'REFUNDED' && (
+            <p className="form-error" role="alert">
+              Your payment of {rupees(lastPayment.amount)} arrived after the order expired, so it was returned. Please order again.
+            </p>
+          )}
+
           {o.status === 'PLACED' && (
             <section className="panel" aria-labelledby="pay-title">
               <div className="panel-body">

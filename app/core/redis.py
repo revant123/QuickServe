@@ -1,13 +1,14 @@
 """One shared Redis client.
 
 Redis is an in-memory key-value store: microsecond reads, keys that expire on
-their own (TTL), and atomic counters. QuickServe uses it for three things that
+their own (TTL), and atomic counters. QuickServe uses it for small things that
 are fine to lose and must be fast:
 
   menu:v2:<restaurant_id>        cached customer menu           (expires in seconds)
   login:fail:email:<email>       failed-login counter            (expires after the window)
   login:fail:ip:<ip>             failed-login counter per IP     (expires after the window)
   auth:revoked:<token id>        logged-out token                (expires when the token would)
+  rider:online:<rider id>        the rider app's heartbeat       (expires 30 s after the last beat)
 
 PostgreSQL stays the source of truth for everything that matters (orders,
 stock, money). If Redis disappears, QuickServe keeps working: the menu comes

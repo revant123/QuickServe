@@ -127,6 +127,13 @@ class Settings(BaseSettings):
     gst_on_commission_percent: Decimal = Decimal("18")
     # An order that is never paid releases its reserved stock after this window.
     unpaid_order_timeout_seconds: int = 600
+    # A payment can still land after that (a slow UPI approval). Up to this long
+    # after the deadline we try to reserve the stock again and keep the order;
+    # later than this, or if something is gone, the money is returned.
+    late_payment_grace_seconds: int = 900
+    # A rider whose app hasn't sent a heartbeat for this long gets no offers, and
+    # an offer they haven't answered moves on (app/modules/delivery/presence.py).
+    rider_presence_ttl_seconds: int = 30
 
     # --- Pricing (Phase 11). See app/modules/pricing/calculator.py and the README. ---
     # Illustrative values modelled on Zomato/Swiggy in 2026. Real platforms tune

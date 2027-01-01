@@ -53,6 +53,7 @@ async def list_my_recent_orders(
                 "status": o.status.value,
                 "total_rupees": str(o.grand_total),
                 "items": o.item_count,
+                "dishes": [f"{i.quantity} x {i.name}" for i in o.items],
                 "placed_at": _local(o.created_at, tz),
             }
             for o in orders.list_my_orders(db, user, limit, 0)

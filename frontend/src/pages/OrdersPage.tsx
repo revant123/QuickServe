@@ -49,6 +49,8 @@ export function OrdersPage() {
                     {new Date(o.created_at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} · {o.item_count} item
                     {o.item_count === 1 ? '' : 's'}
                   </span>
+                  {/* ?? []: an API from before this field may still be live for a minute during a deploy */}
+                  <span className="muted small">{(o.items ?? []).map((i) => `${i.quantity} × ${i.name}`).join(', ')}</span>
                 </div>
                 <div className="right">
                   <strong>{rupees(o.grand_total)}</strong>

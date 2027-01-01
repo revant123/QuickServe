@@ -88,6 +88,7 @@ def test_customer_asks_why_their_order_has_not_arrived(client, db, customer, pai
             "status": "PAID",
             "total_rupees": total,
             "items": 2,
+            "dishes": ["2 x Paneer Tikka"],
             "placed_at": listed[0]["placed_at"],
         }
     ]

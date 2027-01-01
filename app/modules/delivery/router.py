@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.database.session import get_db
 from app.modules.auth.dependencies import get_current_user, require_roles
-from app.modules.delivery import admin, availability, dispatcher, nearby, riders
+from app.modules.delivery import admin, availability, dispatcher, nearby, presence, riders
 from app.modules.delivery.config import get_config
 from app.modules.delivery.schema import (
     DeliverySlotOut,
@@ -62,9 +62,16 @@ def rider_status(body: RiderStatusIn, db: Session = Depends(get_db), user: User 
     return riders.set_status(db, user, body)
 
 
+@router.post("/rider/heartbeat", status_code=204, tags=["riders"])
+def rider_heartbeat(user: User = Depends(require_roles(Role.RIDER))) -> None:
+    """Riders. "The app is open", every 10 s while online. Kept only in Redis, for
+    30 s: miss it, and offers go to the next rider until the app is back."""
+    presence.beat(user.id)
+
+
 @router.post("/rider/location", response_model=RiderProfileOut, tags=["riders"])
 def rider_location(body: LocationIn, db: Session = Depends(get_db), user: User = Depends(require_roles(Role.RIDER))):
-    """Riders. The app's heartbeat while online (every ~30 s, 15 s on a trip), and
+    """Riders. The app's location while online (every ~30 s, 15 s on a trip), and
     how the rider moves their chosen location. Silent for 20 minutes = offline.
     `source` GPS or MANUAL and `accuracy_m` are optional; while online or
     delivering the point is also kept for live tracking (30 days)."""

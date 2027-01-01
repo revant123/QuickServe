@@ -234,6 +234,10 @@ describe("Rider", () => {
     expect(
       api.calls.find((c) => c.path.endsWith("/rider/location"))?.body,
     ).toEqual({ lat: 30.723, lng: 76.7595, source: "MANUAL" });
+    // ...and that the app is open, so an offer isn't handed to someone else.
+    expect(
+      api.calls.some((c) => c.path.endsWith("/rider/heartbeat")),
+    ).toBe(true);
   });
 
   it("lists nearby trips by restaurant, without addresses, and takes one", async () => {
